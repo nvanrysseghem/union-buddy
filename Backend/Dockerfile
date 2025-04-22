@@ -1,18 +1,33 @@
-# Use a minimal Python base image
-FROM python:3.11-slim
+# ── Stage 1: build dependencies ─────────────────────────────────────────────
+FROM python:3.11-slim AS builder
 
-# Set the working directory
 WORKDIR /app
 
-# Copy app files
-COPY requirements.txt requirements.txt
-COPY chatbot_backend_with_cors.py chatbot_backend_with_cors.py
-
-# Install dependencies
+# Install build dependencies
+COPY Backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Expose the default Flask port
+# ── Stage 2: final image ────────────────────────────────────────────────────
+FROM python:3.11-slim
+
+# Set working dir
+WORKDIR /app
+
+# Copy only the installed dependencies from builder
+COPY --from=builder /usr/local/lib/python3.11/site-packages/ /usr/local/lib/python3.11/site-packages/
+COPY --from=builder /usr/local/bin/ /usr/local/bin/
+
+# Copy your backend code
+COPY Backend/ . 
+
+# If your backend imports code or data from Datasets/, uncomment:
+# COPY Datasets/ Datasets/
+
+# (Optional) Copy your .env for local testing  
+# COPY .env .
+
+# Expose Flask/Gunicorn port
 EXPOSE 8080
 
-# Run the app
-CMD ["python", "chatbot_backend_with_cors.py"]
+# Use Gunicorn for production‑grade serving
+CMD ["gunicorn", "chatbot_backend_with_cors:app", "--bind", "0.0.0.0:8080", "--workers=2"]
