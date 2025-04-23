@@ -11,7 +11,7 @@ CORS(app)
 
 client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
 
-# === Environment Variables ===
+# === Environment-Variables ===
 PROJECT_ID = os.getenv("PROJECT_ID")
 LOCATION = os.getenv("LOCATION", "us-central1")
 INDEX_ENDPOINT_ID = os.getenv("INDEX_ENDPOINT_ID")
