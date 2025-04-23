@@ -6,3 +6,4 @@ tqdm
 langchain
 langchain-community
 google-cloud-aiplatform
+gunicorn
