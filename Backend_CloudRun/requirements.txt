@@ -1,9 +1,9 @@
 flask
 flask-cors
+dotenv
 openai>=1.0.0
 PyPDF2
 tqdm
 langchain
-langchain-community
 google-cloud-aiplatform
 gunicorn
