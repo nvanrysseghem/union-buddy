@@ -1,6 +1,6 @@
 flask
 flask-cors
-dotenv
+python-dotenv
 openai>=1.0.0
 PyPDF2
 tqdm
