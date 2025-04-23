@@ -18,8 +18,8 @@ logging.basicConfig(level=logging.INFO, format="[%(levelname)s] %(message)s")
 API_KEY           = os.getenv("OPENAI_API_KEY")
 PROJECT_ID        = os.getenv("PROJECT_ID")
 LOCATION          = os.getenv("LOCATION", "us-central1")
-INDEX_ENDPOINT_ID = os.getenv("INDEX_ENDPOINT_ID")   # full resource path
-DEPLOYED_INDEX_ID = os.getenv("DEPLOYED_INDEX_ID")   # deployed index ID
+INDEX_ENDPOINT_ID = os.getenv("INDEX_ENDPOINT_ID")
+DEPLOYED_INDEX_ID = os.getenv("DEPLOYED_INDEX_ID")
 NUM_NEIGHBORS     = int(os.getenv("NUM_NEIGHBORS", 5))
 
 # Initialize clients
@@ -38,50 +38,42 @@ def health():
 
 @app.route("/chat", methods=["POST"])
 def chat():
-    payload  = request.get_json(silent=True) or {}
-    # Accept various keys
-    question = payload.get("message") or payload.get("question") or payload.get("prompt")
+    payload = request.get_json(silent=True) or {}
+    question = payload.get("message") or payload.get("question")
     if not question:
         return jsonify(error="No message provided"), 400
 
     # 1) Embed the query
     try:
-        emb_resp   = openai_client.embeddings.create(
-            model="text-embedding-3-small",
-            input=[question]
+        emb_resp = openai_client.embeddings.create(
+            model="text-embedding-3-small", input=[question]
         )
         query_vec = emb_resp.data[0].embedding
-    except Exception as e:
-        logging.error(f"Embedding error: {e}")
+    except Exception:
+        logging.exception("Embedding error")
         return jsonify(error="Failed to embed query"), 500
 
     # 2) Retrieve nearest neighbors
     try:
-        result    = endpoint.find_neighbors(
+        result = endpoint.find_neighbors(
             deployed_index_id=DEPLOYED_INDEX_ID,
             queries=[query_vec],
             num_neighbors=NUM_NEIGHBORS
         )
         neighbors = result[0].neighbors
-        contexts  = [
-            json.loads(n.datapoint.datapoint_struct["data"])['text']
+        contexts = [
+            json.loads(n.datapoint.datapoint_struct["data"])["text"]
             for n in neighbors
         ]
-    except Exception as e:
-        logging.error(f"Vector search error: {e}")
+    except Exception:
+        logging.exception("Vector search error")
         return jsonify(error="Vector search failed"), 500
 
     # 3) Build prompt
     context_str = "\n---\n".join(contexts)
-    messages    = [
-        {
-            "role": "system",
-            "content": "You are an assistant answering questions about the UAW-Stellantis contract."
-        },
-        {
-            "role": "user",
-            "content": f"Context:\n{context_str}\n\nQuestion: {question}\nAnswer:"
-        }
+    messages = [
+        {"role":"system","content":"You are an assistant answering questions about the UAW-Stellantis contract."},
+        {"role":"user","content":f"Context:\\n{context_str}\\n\\nQuestion: {question}\\nAnswer:"}
     ]
 
     # 4) Generate completion
@@ -92,9 +84,9 @@ def chat():
             temperature=0.0,
             max_tokens=500
         )
-        answer    = chat_resp.choices[0].message.content.strip()
-    except Exception as e:
-        logging.error(f"Chat completion error: {e}")
+        answer = chat_resp.choices[0].message.content.strip()
+    except Exception:
+        logging.exception("Chat completion error")
         return jsonify(error="Failed to generate answer"), 500
 
     return jsonify(answer=answer)
