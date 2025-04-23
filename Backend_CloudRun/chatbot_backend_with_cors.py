@@ -16,7 +16,7 @@ app = Flask(name) CORS(app)
 
 @app.route("/chat", methods=["POST"]) def chat(): payload = request.get_json(silent=True) or {} question = payload.get("message") if not question: return jsonify(error="No message provided"), 400
 
-# Embed user query
+# Embed user-query
 try:
     emb_resp = openai_client.embeddings.create(
         model="text-embedding-3-small", input=[question]
