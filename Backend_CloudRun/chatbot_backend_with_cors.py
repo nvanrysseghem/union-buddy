@@ -6,7 +6,7 @@ from openai import OpenAI from google.cloud import aiplatform from flask import 
 
 1) Configure logging (INFO by default)
 
-LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper() numeric_level = getattr(logging, LOG_LEVEL, logging.INFO) logging.basicConfig( level=numeric_level, format='[%(levelname)s] %(asctime)s %(name)s: %(message)s', datefmt='%Y-%m-%d %H:%M:%S', ) logger = logging.getLogger(name)
+LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper() numeric_level = getattr(logging, LOG_LEVEL, logging.INFO) logging.basicConfig( level=numeric_level, format="[%(levelname)s] %(asctime)s %(name)s: %(message)s", datefmt="%Y-%m-%d %H:%M:%S", ) logger = logging.getLogger(name)
 
 2) Load your OpenAI API key from env var only
 
@@ -20,11 +20,11 @@ Support either LOCATION or REGION
 
 LOCATION = os.getenv("LOCATION", os.getenv("REGION", "us-central1")) INDEX_ENDPOINT_NAME = os.getenv("INDEX_ENDPOINT_NAME") DEPLOYED_INDEX_ID = os.getenv("DEPLOYED_INDEX_ID") NUM_NEIGHBORS = int(os.getenv("NUM_NEIGHBORS", "5"))
 
-required_configs = { "PROJECT_ID": PROJECT_ID, "INDEX_ENDPOINT_NAME": INDEX_ENDPOINT_NAME, "DEPLOYED_INDEX_ID": DEPLOYED_INDEX_ID, } missing = [key for key, value in required_configs.items() if not value] if missing: logger.error(f"Missing required config: {missing}") sys.exit(1)
+required_configs = { "PROJECT_ID": PROJECT_ID, "INDEX_ENDPOINT_NAME": INDEX_ENDPOINT_NAME, "DEPLOYED_INDEX_ID": DEPLOYED_INDEX_ID, } missing = [key for key, value in required_configs.items() if not value] if missing: logger.error(f"Missing required config: {missing}. Exiting.") sys.exit(1)
 
 4) Initialize OpenAI & Vertex AI clients
 
-openai_client = OpenAI(api_key=API_KEY) aiplatform.init(project=PROJECT_ID, location=LOCATION) endpoint = aiplatform.MatchingEngineIndexEndpoint( index_endpoint_name=INDEX_ENDPOINT_NAME )
+openai_client = OpenAI(api_key=API_KEY) aiplatform.init(project=PROJECT_ID, location=LOCATION) endpoint = aiplatform.MatchingEngineIndexEndpoint(index_endpoint_name=INDEX_ENDPOINT_NAME)
 
 5) Flask app with CORS
 
@@ -86,3 +86,4 @@ except Exception:
 return jsonify(answer=answer)
 
 if name == "main": port = int(os.getenv("PORT", "8080")) app.run(host="0.0.0.0", port=port)
+
