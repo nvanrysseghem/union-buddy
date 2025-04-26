@@ -1,26 +1,26 @@
 #!/usr/bin/env python3 import os import sys import json import logging
 
-——————————————————————————————————————————————
+--------------------------------------------------
 
 1) Configure logging (INFO by default)
 
-——————————————————————————————————————————————
+--------------------------------------------------
 
 logger = logging.getLogger(name) logging.basicConfig( level=os.getenv("LOG_LEVEL", "INFO"), format='[%(levelname)s] %(asctime)s %(name)s: %(message)s', datefmt='%Y-%m-%d %H:%M:%S', )
 
-——————————————————————————————————————————————
+--------------------------------------------------
 
 2) Load your OpenAI API key from env var only
 
-——————————————————————————————————————————————
+--------------------------------------------------
 
 API_KEY = os.getenv("OPENAI_API_KEY") logger.info(f"OPENAI_API_KEY is {'set' if API_KEY else 'NOT set'}") if not API_KEY: logger.error("❌ OPENAI_API_KEY missing. Exiting.") sys.exit(1)
 
-——————————————————————————————————————————————
+--------------------------------------------------
 
 3) Load & validate other config
 
-——————————————————————————————————————————————
+--------------------------------------------------
 
 PROJECT_ID         = os.getenv("PROJECT_ID")
 
@@ -30,11 +30,11 @@ LOCATION           = os.getenv("LOCATION", os.getenv("REGION", "us-central1")) I
 
 missing = [k for k in ("PROJECT_ID","INDEX_ENDPOINT_NAME","DEPLOYED_INDEX_ID") if not globals().get(k)] if missing: logger.error(f"Missing required config: {missing}") sys.exit(1)
 
-——————————————————————————————————————————————
+--------------------------------------------------
 
 4) Initialize OpenAI & Vertex AI clients
 
-——————————————————————————————————————————————
+--------------------------------------------------
 
 from openai import OpenAI from google.cloud import aiplatform
 
@@ -42,11 +42,11 @@ openai_client = OpenAI(api_key=API_KEY) aiplatform.init(project=PROJECT_ID, loca
 
 endpoint = aiplatform.MatchingEngineIndexEndpoint( index_endpoint_name=INDEX_ENDPOINT_NAME )
 
-——————————————————————————————————————————————
+--------------------------------------------------
 
 5) Flask app with CORS
 
-——————————————————————————————————————————————
+--------------------------------------------------
 
 from flask import Flask, request, jsonify from flask_cors import CORS
 
