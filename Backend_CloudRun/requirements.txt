@@ -1,8 +1,5 @@
 flask
 flask-cors
 openai>=1.0.0
-PyPDF2
-tqdm
-langchain
 google-cloud-aiplatform
 gunicorn
