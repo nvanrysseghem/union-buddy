@@ -4,15 +4,15 @@ import os import sys import json import logging
 
 from openai import OpenAI from google.cloud import aiplatform from flask import Flask, request, jsonify from flask_cors import CORS
 
-1) Configure logging (INFO by default)
+Configure logging (INFO by default)
 
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper() numeric_level = getattr(logging, LOG_LEVEL, logging.INFO) logging.basicConfig( level=numeric_level, format="[%(levelname)s] %(asctime)s %(name)s: %(message)s", datefmt="%Y-%m-%d %H:%M:%S", ) logger = logging.getLogger(name)
 
-2) Load your OpenAI API key from env var only
+Load your OpenAI API key from env var only
 
 API_KEY = os.getenv("OPENAI_API_KEY") if API_KEY: logger.info("OPENAI_API_KEY is set") else: logger.error("❌ OPENAI_API_KEY missing. Exiting.") sys.exit(1)
 
-3) Load & validate other config
+Load & validate other config
 
 PROJECT_ID = os.getenv("PROJECT_ID")
 
@@ -22,11 +22,11 @@ LOCATION = os.getenv("LOCATION", os.getenv("REGION", "us-central1")) INDEX_ENDPO
 
 required_configs = { "PROJECT_ID": PROJECT_ID, "INDEX_ENDPOINT_NAME": INDEX_ENDPOINT_NAME, "DEPLOYED_INDEX_ID": DEPLOYED_INDEX_ID, } missing = [key for key, value in required_configs.items() if not value] if missing: logger.error(f"Missing required config: {missing}. Exiting.") sys.exit(1)
 
-4) Initialize OpenAI & Vertex AI clients
+Initialize OpenAI & Vertex AI clients
 
 openai_client = OpenAI(api_key=API_KEY) aiplatform.init(project=PROJECT_ID, location=LOCATION) endpoint = aiplatform.MatchingEngineIndexEndpoint(index_endpoint_name=INDEX_ENDPOINT_NAME)
 
-5) Flask app with CORS
+Flask app with CORS
 
 app = Flask(name) CORS(app)
 
