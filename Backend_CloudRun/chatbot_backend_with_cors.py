@@ -2,27 +2,29 @@
 
 import os import sys import json import logging from flask import Flask, request, jsonify from flask_cors import CORS from openai import OpenAI from google.cloud import aiplatform
 
-Configure logging
+# Configure logging
 
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper() numeric_level = getattr(logging, LOG_LEVEL, logging.INFO)
 
 logging.basicConfig( level=numeric_level, format='[%(levelname)s] %(asctime)s %(name)s: %(message)s', datefmt='%Y-%m-%d %H:%M:%S', ) logger = logging.getLogger(name)
 
-Load environment variables
+# Load environment variables
 
 API_KEY = os.getenv("OPENAI_API_KEY") PROJECT_ID = os.getenv("PROJECT_ID") LOCATION = os.getenv("LOCATION", os.getenv("REGION", "us-central1")) INDEX_ENDPOINT_NAME = os.getenv("INDEX_ENDPOINT_NAME") DEPLOYED_INDEX_ID = os.getenv("DEPLOYED_INDEX_ID") NUM_NEIGHBORS = int(os.getenv("NUM_NEIGHBORS", "5"))
 
 missing = [k for k in ("API_KEY", "PROJECT_ID", "INDEX_ENDPOINT_NAME", "DEPLOYED_INDEX_ID") if not globals().get(k)] if missing: logger.error(f"Missing required config: {missing}") sys.exit(1)
 
-Initialize OpenAI and Vertex AI clients
+# Initialize OpenAI and Vertex AI clients
 
-openai_client = OpenAI(api_key=API_KEY) aiplatform.init(project=PROJECT_ID, location=LOCATION)
+openai_client = OpenAI(api_key=API_KEY)
+aiplatform.init(project=PROJECT_ID, location=LOCATION)
 
 endpoint = aiplatform.MatchingEngineIndexEndpoint( index_endpoint_name=INDEX_ENDPOINT_NAME )
 
-Create Flask app
+# Create Flask app
 
-app = Flask(name) CORS(app)
+app = Flask(name)
+CORS(app)
 
 @app.route("/health", methods=["GET"]) def health(): return jsonify(status="ok")
 
@@ -79,6 +81,6 @@ except Exception:
 
 return jsonify(answer=answer)
 
-Run app
+#Run app
 
 if name == "main": port = int(os.getenv("PORT", "8080")) app.run(host="0.0.0.0", port=port)
