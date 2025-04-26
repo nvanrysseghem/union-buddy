@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
 
-import os import sys import json import logging
-
-from openai import OpenAI from google.cloud import aiplatform from flask import Flask, request, jsonify from flask_cors import CORS
+import os 
+import sys 
+import json 
+import logging
+from openai import OpenAI 
+from google.cloud import aiplatform 
+from flask import Flask, request, jsonify 
+from flask_cors import CORS
 
 Configure logging (INFO by default)
 
