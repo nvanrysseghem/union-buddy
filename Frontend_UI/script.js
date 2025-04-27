@@ -31,13 +31,15 @@ function addMessage(sender, text) {
     const el = document.createElement('div');
     el.className = 'message';
 
-    // Avatars from your Google Storage bucket
-    const avatar = sender === 'user'
-      ? 'https://storage.googleapis.com/unionbuddy.app/user.png'
-      : 'https://storage.googleapis.com/unionbuddy.app/logo.png';
+    // Direct file references for the avatars:
+    const avatarSrc = sender === 'user'
+      ? 'user.png'
+      : 'logo.png';
 
     el.innerHTML = `
-      <div class="avatar"><img src="${avatar}" alt=""/></div>
+      <div class="avatar">
+        <img src="${avatarSrc}" alt="" />
+      </div>
       <div class="text">${text}</div>
     `;
     messagesContainer.appendChild(el);
