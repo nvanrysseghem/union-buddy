@@ -29,18 +29,19 @@ form.addEventListener('submit', async e => {
 function addMessage(sender, text) {
   return new Promise(resolve => {
     const el = document.createElement('div');
-    el.className = `message ${sender}`;
+    el.className = 'message';
+
+    // Avatars from your Google Storage bucket
     const avatar = sender === 'user'
       ? 'https://storage.googleapis.com/unionbuddy.app/user.png'
       : 'https://storage.googleapis.com/unionbuddy.app/logo.png';
 
     el.innerHTML = `
-      <div class="avatar"><img src="${avatar}" alt="${sender}"/></div>
+      <div class="avatar"><img src="${avatar}" alt=""/></div>
       <div class="text">${text}</div>
     `;
     messagesContainer.appendChild(el);
     messagesContainer.scrollTo({ top: messagesContainer.scrollHeight, behavior: 'smooth' });
-    // wait for CSS animation to complete
     el.addEventListener('animationend', () => resolve(), { once: true });
   });
 }
