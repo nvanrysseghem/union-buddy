@@ -87,25 +87,43 @@ def get_embedding(text: str) -> Optional[List[float]]:
 def find_similar_contexts(vector: List[float]) -> Optional[List[str]]:
     """Run a vector search and return the 'text' field from each neighbor datapoint."""
     try:
-        # return_full_datapoint=True to get datapoint_struct
-        resp: List[List[Any]] = index_endpoint.find_neighbors(
+        resp = index_endpoint.find_neighbors(
             deployed_index_id=config["DEPLOYED_INDEX_ID"],
             queries=[vector],
             num_neighbors=config["NUM_NEIGHBORS"],
             return_full_datapoint=True,
         )
-        # resp is a list of neighbor lists, one per query
+        logger.debug(f"Vector search raw response: {resp}")
         if not resp or not resp[0]:
             logger.warning("No neighbors returned.")
             return []
 
+        # Determine list of neighbor objects
+        if hasattr(resp[0], 'neighbors'):
+            neighbors = resp[0].neighbors
+        else:
+            neighbors = resp[0]
+        logger.info(f"Found {len(neighbors)} neighbors")
+
         contexts: List[str] = []
-        for neighbor in resp[0]:  # neighbor is a MatchNeighbor
+        for neighbor in neighbors:
             dp = getattr(neighbor, "datapoint", None)
             if not dp:
+                logger.warning("Neighbor has no datapoint")
                 continue
             # datapoint_struct holds your original payload
-            data_str = getattr(dp, "datapoint_struct", {}).get("data", "{}")
+            data_struct = getattr(dp, "datapoint_struct", None)
+            if not data_struct:
+                logger.warning("Datapoint_struct missing in neighbor")
+                continue
+            # extract JSON string
+            if isinstance(data_struct, dict):
+                data_str = data_struct.get("data", "{}")
+            else:
+                try:
+                    data_str = data_struct.get("data", "{}")
+                except Exception:
+                    data_str = "{}"
             try:
                 data = json.loads(data_str)
                 text = data.get("text", "")
@@ -114,6 +132,7 @@ def find_similar_contexts(vector: List[float]) -> Optional[List[str]]:
             except json.JSONDecodeError as e:
                 logger.warning(f"Failed to parse datapoint JSON: {e}")
 
+        logger.info(f"Extracted contexts: {contexts}")
         return contexts
     except (google_exceptions.GoogleAPIError, google_exceptions.RetryError) as e:
         logger.error(f"Vector search API error: {e}")
@@ -128,6 +147,7 @@ def generate_completion(question: str, contexts: List[str]) -> Optional[str]:
         f"Context:\n---\n{combined}\n\n---\n\n"
         f"Question: {question}\nAnswer:"
     )
+    logger.debug(f"Prompt sent to OpenAI: {prompt}")
     try:
         chat = openai_client.chat.completions.create(
             model=config["CHAT_MODEL"],
