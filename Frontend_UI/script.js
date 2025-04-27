@@ -1,45 +1,46 @@
-// Frontend UI script: Frontend_UI/script.js // Assumes you have an HTML form with id="chat-form" and an input with id="message-input"
+const messagesContainer = document.getElementById('messages');
+const form = document.getElementById('chat-form');
+const input = document.getElementById('message-input');
 
-// Cache DOM elements const messagesContainer = document.getElementById('messages');
+form.addEventListener('submit', async e => {
+  e.preventDefault();
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = '';
 
-document.getElementById('chat-form').addEventListener('submit', function (e) { e.preventDefault(); const input = document.getElementById('message-input'); const message = input.value.trim(); if (!message) return;
+  // show user message
+  await addMessage('user', text);
 
-// Display the user's message
-addMessage('user', message);
-input.value = '';
-
-// Send the message to the backend server
-fetch('https://cloudrun-1031265233885.us-central1.run.app/chat', {
-    method: 'POST',
-    headers: {
-        'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({ message: message })
-})
-.then(response => response.json())
-.then(data => {
-    // Display the assistant's reply
-    addMessage('assistant', data.answer);
-})
-.catch(err => {
-    console.error('Chat error:', err);
-    addMessage('assistant', 'Sorry, something went wrong.');
+  // fetch assistant reply
+  try {
+    const res = await fetch('https://cloudrun-1031265233885.us-central1.run.app/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: text })
+    });
+    const { answer } = await res.json();
+    await addMessage('assistant', answer);
+  } catch (err) {
+    console.error(err);
+    await addMessage('assistant', '😞 Sorry, something went wrong.');
+  }
 });
 
-});
+function addMessage(sender, text) {
+  return new Promise(resolve => {
+    const el = document.createElement('div');
+    el.className = `message ${sender}`;
+    const avatar = sender === 'user'
+      ? 'https://storage.googleapis.com/unionbuddy.app/user.png'
+      : 'https://storage.googleapis.com/unionbuddy.app/logo.png';
 
-// Helper function to append messages to the chat window function addMessage(sender, text) { const messageElement = document.createElement('div'); messageElement.className = message ${sender};
-
-// Choose the avatar based on sender
-let avatarSrc = sender === 'user'
-    ? 'https://storage.googleapis.com/unionbuddy.app/user.png'
-    : 'https://storage.googleapis.com/unionbuddy.app/logo.png';
-
-messageElement.innerHTML = `
-    <div class="avatar"><img src="${avatarSrc}" alt="${sender}"></div>
-    <div class="text">${text}</div>
-`;
-messagesContainer.appendChild(messageElement);
-messagesContainer.scrollTop = messagesContainer.scrollHeight;
-
+    el.innerHTML = `
+      <div class="avatar"><img src="${avatar}" alt="${sender}"/></div>
+      <div class="text">${text}</div>
+    `;
+    messagesContainer.appendChild(el);
+    messagesContainer.scrollTo({ top: messagesContainer.scrollHeight, behavior: 'smooth' });
+    // wait for CSS animation to complete
+    el.addEventListener('animationend', () => resolve(), { once: true });
+  });
 }
