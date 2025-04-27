@@ -44,7 +44,11 @@ def load_config() -> Dict[str, Any]:
         "MAX_TOKENS": int(os.environ.get("MAX_TOKENS", "500")),
         "TEMPERATURE": float(os.environ.get("TEMPERATURE", "0.0")),
     }
-    missing = [k for k in ("OPENAI_API_KEY","PROJECT_ID","INDEX_ENDPOINT_NAME","DEPLOYED_INDEX_ID") if not cfg.get(k)]
+    missing = [
+        k
+        for k in ("OPENAI_API_KEY", "PROJECT_ID", "INDEX_ENDPOINT_NAME", "DEPLOYED_INDEX_ID")
+        if not cfg.get(k)
+    ]
     if missing:
         raise RuntimeError(f"Missing required environment variables: {missing}")
     return cfg
@@ -83,33 +87,35 @@ def find_similar_contexts(
         if not responses:
             logger.warning("Empty find_neighbors response")
             return []
-        result = responses[0]
-        # Extract neighbors in various response shapes
-        if hasattr(result, "neighbors"):
-            neighbors = result.neighbors
-        elif isinstance(result, list):
-            neighbors = result
-        elif isinstance(result, dict) and "neighbors" in result:
-            neighbors = result["neighbors"]
+
+        first = responses[0]
+        # pick neighbors from .neighbors, list, or dict["neighbors"]
+        if hasattr(first, "neighbors"):
+            neighbors = first.neighbors
+        elif isinstance(first, list):
+            neighbors = first
+        elif isinstance(first, dict) and "neighbors" in first:
+            neighbors = first["neighbors"]
         else:
-            logger.warning("Unexpected neighbors format: %r", result)
+            logger.warning("Unexpected neighbors format: %r", first)
             return []
+
         contexts: List[str] = []
         for nb in neighbors:
-            # Try to extract the payload string
             dp = getattr(nb, "datapoint", None) or (nb.get("datapoint") if isinstance(nb, dict) else None)
             struct = getattr(dp, "datapoint_struct", None) or (dp.get("datapoint_struct") if isinstance(dp, dict) else None)
             data_str = struct.get("data") if struct else None
             if not data_str:
                 continue
             try:
-                data = json.loads(data_str)
-                text = data.get("text", "")
+                payload = json.loads(data_str)
+                text = payload.get("text", "")
                 if text:
                     contexts.append(text)
             except Exception as e:
                 logger.warning("Failed to parse neighbor data: %s", e)
         return contexts
+
     except (google_exceptions.GoogleAPIError, google_exceptions.RetryError) as e:
         logger.error("Vector search API error: %s", e)
     except Exception:
@@ -159,12 +165,14 @@ def create_app() -> Flask:
         if not question:
             return jsonify({"error": "No message provided"}), 400
         logger.info("Received question: %s", question)
+
         # Embedding
         try:
             vector = get_embedding(openai_client, cfg["EMBEDDING_MODEL"], question)
         except OpenAIError as e:
             logger.error("Embedding failed: %s", e)
             return jsonify({"error": "Embedding failure"}), 500
+
         # Vector search
         contexts = find_similar_contexts(
             matching_endpoint,
@@ -174,6 +182,7 @@ def create_app() -> Flask:
         )
         if not contexts:
             logger.info("No contexts retrieved; proceeding with empty context")
+
         # Completion
         try:
             answer = generate_completion(
@@ -188,6 +197,7 @@ def create_app() -> Flask:
         except OpenAIError as e:
             logger.error("Completion failed: %s", e)
             return jsonify({"error": "Completion failure"}), 500
+
         return jsonify({"answer": answer})
 
     return app
