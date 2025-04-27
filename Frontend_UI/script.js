@@ -29,21 +29,18 @@ form.addEventListener('submit', async e => {
 function addMessage(sender, text) {
   return new Promise(resolve => {
     const el = document.createElement('div');
-    el.className = 'message';
-
-    // Direct file references for the avatars:
-    const avatarSrc = sender === 'user'
-      ? 'user.png'
-      : 'logo.png';
+    el.className = `message ${sender}`;
+    const avatar = sender === 'user'
+      ? './user.png'
+      : './logo.png';
 
     el.innerHTML = `
-      <div class="avatar">
-        <img src="${avatarSrc}" alt="" />
-      </div>
+      <div class="avatar"><img src="${avatar}" alt="${sender}"/></div>
       <div class="text">${text}</div>
     `;
     messagesContainer.appendChild(el);
     messagesContainer.scrollTo({ top: messagesContainer.scrollHeight, behavior: 'smooth' });
+    // wait for CSS animation to complete
     el.addEventListener('animationend', () => resolve(), { once: true });
   });
 }
