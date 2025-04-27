@@ -2,16 +2,19 @@ const messagesContainer = document.getElementById('messages');
 const form = document.getElementById('chat-form');
 const input = document.getElementById('message-input');
 
+// Base URL for your bucket assets
+const ASSET_BASE = 'https://storage.googleapis.com/frontend_ui';
+
 form.addEventListener('submit', async e => {
   e.preventDefault();
   const text = input.value.trim();
   if (!text) return;
   input.value = '';
 
-  // display the user's message
+  // show user message
   await addMessage('user', text);
 
-  // send to backend and display reply
+  // fetch assistant reply
   try {
     const res = await fetch('https://cloudrun-1031265233885.us-central1.run.app/chat', {
       method: 'POST',
@@ -31,20 +34,22 @@ function addMessage(sender, text) {
     const el = document.createElement('div');
     el.className = `message ${sender}`;
 
-    // point at your bucket assets
-    const base = 'https://storage.googleapis.com/frontend_ui';
-    const avatar = sender === 'user'
-      ? `${base}/user.png`
-      : `${base}/logo.png`;
+    // correct bucket URLs for avatars
+    const avatarUrl = sender === 'user'
+      ? `${ASSET_BASE}/user.png`
+      : `${ASSET_BASE}/logo.png`;
 
     el.innerHTML = `
-      <div class="avatar"><img src="${avatar}" alt="${sender}" /></div>
+      <div class="avatar">
+        <img src="${avatarUrl}" alt="${sender} avatar" />
+      </div>
       <div class="text">${text}</div>
     `;
+
     messagesContainer.appendChild(el);
     messagesContainer.scrollTo({ top: messagesContainer.scrollHeight, behavior: 'smooth' });
 
-    // wait for entry animation to finish before resolving
+    // wait for the CSS animation to finish before resolving
     el.addEventListener('animationend', () => resolve(), { once: true });
   });
 }
