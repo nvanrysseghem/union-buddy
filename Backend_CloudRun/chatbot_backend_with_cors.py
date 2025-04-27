@@ -1,4 +1,4 @@
-# !/usr/bin/env python3
+#!/usr/bin/env python3
 
 import os
 import sys
@@ -19,85 +19,48 @@ LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
 numeric_level = getattr(logging, LOG_LEVEL, logging.INFO)
 logging.basicConfig(
     level=numeric_level,
-    format='[%(levelname)s] %(asctime)s %(name)s: %(message)s',
-    datefmt='%Y-%m-%d %H:%M:%S',
+    format="[%(asctime)s] [%(levelname)s] %(message)s"
 )
 logger = logging.getLogger(__name__)
 
-# Load and validate environment variables
-def load_env_vars() -> Dict[str, Any]:
-    config = {
-        "API_KEY": os.getenv("OPENAI_API_KEY"),
-        "PROJECT_ID": os.getenv("PROJECT_ID"),
-        "LOCATION": os.getenv("LOCATION", os.getenv("REGION", "us-central1")),
-        "INDEX_ENDPOINT_NAME": os.getenv("INDEX_ENDPOINT_NAME"),
-        "DEPLOYED_INDEX_ID": os.getenv("DEPLOYED_INDEX_ID"),
-        "NUM_NEIGHBORS": int(os.getenv("NUM_NEIGHBORS", "5")),
-        "EMBEDDING_MODEL": os.getenv("EMBEDDING_MODEL", "text-embedding-3-small"),
-        "CHAT_MODEL": os.getenv("CHAT_MODEL", "gpt-3.5-turbo"),
-        "SYSTEM_PROMPT": os.getenv("SYSTEM_PROMPT", "You are an assistant about the UAW-Stellantis contract."),
-        "MAX_TOKENS": int(os.getenv("MAX_TOKENS", "500")),
-        "TEMPERATURE": float(os.getenv("TEMPERATURE", "0.0")),
-        "PORT": int(os.getenv("PORT", "8080")),
-    }
+# Load configuration from environment variables
+config = {
+    "OPENAI_API_KEY": os.getenv("OPENAI_API_KEY"),
+    "PROJECT_ID": os.getenv("PROJECT_ID"),
+    "REGION": os.getenv("REGION"),
+    "INDEX_ENDPOINT_ID": os.getenv("INDEX_ENDPOINT_ID"),
+    "DEPLOYED_INDEX_ID": os.getenv("DEPLOYED_INDEX_ID"),
+    "INDEX_ENDPOINT_NAME": os.getenv("INDEX_ENDPOINT_NAME"),
+    "SYSTEM_PROMPT": os.getenv("SYSTEM_PROMPT"),
+    "NUM_NEIGHBORS": int(os.getenv("NUM_NEIGHBORS", "5"))
+}
 
-    required_vars = ["API_KEY", "PROJECT_ID", "INDEX_ENDPOINT_NAME", "DEPLOYED_INDEX_ID"]
-    missing = [k for k in required_vars if not config.get(k)]
-    if missing:
-        logger.error(f"Missing required environment variables: {missing}")
-        sys.exit(1)
+# Initialize Flask app
+app = Flask(__name__)
+CORS(app)
 
-    logger.info("Configuration loaded successfully.")
-    logger.debug(f"Project ID: {config['PROJECT_ID']}, Location: {config['LOCATION']}")
-    return config
+# Initialize OpenAI client
+openai_client = OpenAI(api_key=config["OPENAI_API_KEY"])
 
-config = load_env_vars()
+# Initialize Vertex AI Matching Engine
+aiplatform.init(project=config["PROJECT_ID"], location=config["REGION"])
+endpoint = aiplatform.MatchingEngineIndexEndpoint(
+    endpoint_name=config["INDEX_ENDPOINT_NAME"]
+)
 
-# --- Initialize Clients ---
-
-try:
-    openai_client = OpenAI(api_key=config["API_KEY"])
-    logger.info("OpenAI client initialized.")
-except Exception as e:
-    logger.error(f"Failed to initialize OpenAI client: {e}")
-    sys.exit(1)
-
-try:
-    aiplatform.init(project=config["PROJECT_ID"], location=config["LOCATION"])
-    endpoint = aiplatform.MatchingEngineIndexEndpoint(
-        index_endpoint_name=config["INDEX_ENDPOINT_NAME"]
-    )
-    logger.info("Vertex AI client and Matching Engine endpoint initialized.")
-except Exception as e:
-    logger.error(f"Failed to initialize Vertex AI client or endpoint: {e}")
-    sys.exit(1)
-
-# --- Core Logic Functions ---
-
-def get_embedding(text: str) -> Optional[List[float]]:
-    """Generates embedding for the given text using OpenAI."""
-    try:
-        emb = openai_client.embeddings.create(
-            model=config["EMBEDDING_MODEL"],
-            input=text
-        )
-        return emb.data[0].embedding
-    except OpenAIError as e:
-        logger.error(f"OpenAI embedding error: {e}")
-    except Exception as e:
-        logger.exception(f"Unexpected error during embedding: {e}")
-    return None
 
 def find_similar_contexts(vector: List[float]) -> Optional[List[str]]:
     """Finds similar contexts using Vertex AI Matching Engine."""
     try:
+        # Perform vector search - resp is List[List[Match]] when you query one vector
         resp = endpoint.find_neighbors(
             deployed_index_id=config["DEPLOYED_INDEX_ID"],
             queries=[vector],
             num_neighbors=config["NUM_NEIGHBORS"]
         )
         contexts = []
-        for neighbor in resp[0].neighbors:
+        # resp[0] is already a list of neighbor objects
+        for neighbor in resp[0]:
             try:
                 data_str = neighbor.datapoint.datapoint_struct.get("data", "{}")
                 data_dict = json.loads(data_str)
@@ -113,73 +76,59 @@ def find_similar_contexts(vector: List[float]) -> Optional[List[str]]:
         logger.exception(f"Unexpected error during vector search: {e}")
     return None
 
-def generate_completion(question: str, contexts: List[str]) -> Optional[str]:
-    """Generates a completion based on the question and contexts using OpenAI."""
-    context_string = "\n\n".join(contexts)
-    user_prompt = (
-        f"Context:\n---\n{context_string}\n\n---"
-        f"\n\nQuestion: {question}\nAnswer:"
-    )
 
-    try:
-        chat_resp = openai_client.chat.completions.create(
-            model=config["CHAT_MODEL"],
-            messages=[
-                {"role": "system", "content": config["SYSTEM_PROMPT"]},
-                {"role": "user", "content": user_prompt}
-            ],
-            temperature=config["TEMPERATURE"],
-            max_tokens=config["MAX_TOKENS"]
-        )
-        return chat_resp.choices[0].message.content.strip()
-    except OpenAIError as e:
-        logger.error(f"OpenAI chat completion error: {e}")
-    except Exception as e:
-        logger.exception(f"Unexpected error during chat completion: {e}")
-    return None
-
-# --- Flask App ---
-
-app = Flask(__name__)
-CORS(app)
-
-@app.route("/health", methods=["GET"])
-def health():
-    """Health check endpoint."""
-    return jsonify(status="ok")
-
-@app.route("/chat", methods=["POST"])
+@app.route('/chat', methods=['POST'])
 def chat():
-    """Handles chat requests: embeds question, finds context, generates answer."""
-    payload = request.get_json(silent=True) or {}
-    question = payload.get("message")
+    data = request.json
+    user_query = data.get('message')
+    logger.info(f"Received chat request: '{user_query}'")
 
-    if not question:
-        logger.warning("Chat request received without a message.")
-        return jsonify(error="No message provided"), 400
+    # Embed the user query
+    try:
+        embed_resp = openai_client.embeddings.create(
+            model="text-embedding-ada-002",
+            input=user_query
+        )
+        query_vector = embed_resp['data'][0]['embedding']
+    except OpenAIError as e:
+        logger.error(f"OpenAI embedding error: {e}")
+        return jsonify({'error': 'Embedding failed.'}), 500
 
-    logger.info(f"Received chat request: '{question[:50]}...'")
-
-    vector = get_embedding(question)
-    if vector is None:
-        return jsonify(error="Failed to generate text embedding"), 500
-
-    contexts = find_similar_contexts(vector)
-    if contexts is None:
+    # Find similar contexts via Matching Engine
+    contexts = find_similar_contexts(query_vector)
+    if not contexts:
         logger.warning("Vector search failed or returned no contexts. Proceeding without context.")
         contexts = []
 
-    logger.debug(f"Found {len(contexts)} contexts.")
+    # Build system prompt with contexts
+    system_prompt = config["SYSTEM_PROMPT"]
+    for ctx in contexts:
+        system_prompt += f"\n\n{ctx}"
 
-    answer = generate_completion(question, contexts)
-    if answer is None:
-        return jsonify(error="Failed to generate chat completion"), 500
+    # Call OpenAI chat completion
+    try:
+        chat_resp = openai_client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_query}
+            ],
+            temperature=0.2
+        )
+        answer = chat_resp.choices[0].message.content
+    except OpenAIError as e:
+        logger.error(f"OpenAI chat completion error: {e}")
+        return jsonify({'error': 'Chat completion failed.'}), 500
 
     logger.info("Successfully generated chat response.")
-    return jsonify(answer=answer)
+    return jsonify({'answer': answer})
 
-# --- Run App ---
 
-if __name__ == "__main__":
-    logger.info(f"Starting Flask server on port {config['PORT']}")
-    app.run(host="0.0.0.0", port=config['PORT'], debug=False)
+@app.route('/health', methods=['GET'])
+def health():
+    return jsonify({'status': 'healthy'})
+
+
+if __name__ == '__main__':
+    port = int(os.getenv('PORT', 8080))
+    app.run(host='0.0.0.0', port=port)
