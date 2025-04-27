@@ -23,6 +23,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
+
 def load_env_vars() -> Dict[str, Any]:
     cfg = {
         "API_KEY": os.getenv("OPENAI_API_KEY"),
@@ -59,7 +60,7 @@ except Exception as e:
 
 try:
     aiplatform.init(project=config["PROJECT_ID"], location=config["LOCATION"])
-    endpoint = aiplatform.MatchingEngineIndexEndpoint(
+    index_endpoint = aiplatform.MatchingEngineIndexEndpoint(
         index_endpoint_name=config["INDEX_ENDPOINT_NAME"]
     )
     logger.info("Vertex AI Matching Engine endpoint initialized.")
@@ -71,48 +72,48 @@ except Exception as e:
 
 def get_embedding(text: str) -> Optional[List[float]]:
     try:
-        emb = openai_client.embeddings.create(
+        resp = openai_client.embeddings.create(
             model=config["EMBEDDING_MODEL"],
             input=text
         )
-        return emb.data[0].embedding
+        return resp.data[0].embedding
     except OpenAIError as e:
         logger.error(f"Embedding error: {e}")
     except Exception:
         logger.exception("Unexpected embedding error")
     return None
 
+
 def find_similar_contexts(vector: List[float]) -> Optional[List[str]]:
-    """Run a vector-search and return the raw 'text' fields from each neighbor."""
+    """Run a vector search and return the 'text' field from each neighbor datapoint."""
     try:
-        resp = endpoint.find_neighbors(
+        # return_full_datapoint=True to get datapoint_struct
+        resp: List[List[Any]] = index_endpoint.find_neighbors(
             deployed_index_id=config["DEPLOYED_INDEX_ID"],
             queries=[vector],
-            num_neighbors=config["NUM_NEIGHBORS"]
+            num_neighbors=config["NUM_NEIGHBORS"],
+            return_full_datapoint=True,
         )
-        logger.info(f"find_neighbors response type: {type(resp)}")
-        logger.info(f"find_neighbors response value: {resp!r}")
-        if not resp:
-            logger.warning("find_neighbors returned an empty response.")
+        # resp is a list of neighbor lists, one per query
+        if not resp or not resp[0]:
+            logger.warning("No neighbors returned.")
             return []
-        
-        logger.info(f"find_neighbors resp[0] type: {type(resp[0])}")
-        logger.info(f"find_neighbors resp[0] value: {resp[0]!r}")
 
         contexts: List[str] = []
-        for neighbor in resp[0].neighbors:
+        for neighbor in resp[0]:  # neighbor is a MatchNeighbor
+            dp = getattr(neighbor, "datapoint", None)
+            if not dp:
+                continue
+            # datapoint_struct holds your original payload
+            data_str = getattr(dp, "datapoint_struct", {}).get("data", "{}")
             try:
-                if hasattr(neighbor, 'datapoint') and neighbor.datapoint and hasattr(neighbor.datapoint, 'datapoint_id'): 
-                    logger.info(f"Processing neighbor ID: {neighbor.datapoint.datapoint_id}")
-                    data_str = neighbor.datapoint.datapoint_struct.get("data", "{}")
-                    data = json.loads(data_str)
-                    text = data.get("text", "")
-                    if text:
-                        contexts.append(text)
-                else:
-                    logger.warning(f"Neighbor object lacks expected datapoint structure: {neighbor!r}")
-            except Exception as e:
-                logger.warning(f"Error processing neighbor payload {neighbor!r}: {e}")
+                data = json.loads(data_str)
+                text = data.get("text", "")
+                if text:
+                    contexts.append(text)
+            except json.JSONDecodeError as e:
+                logger.warning(f"Failed to parse datapoint JSON: {e}")
+
         return contexts
     except (google_exceptions.GoogleAPIError, google_exceptions.RetryError) as e:
         logger.error(f"Vector search API error: {e}")
@@ -120,18 +121,19 @@ def find_similar_contexts(vector: List[float]) -> Optional[List[str]]:
         logger.exception("Unexpected error during vector search")
     return None
 
+
 def generate_completion(question: str, contexts: List[str]) -> Optional[str]:
-    ctx = "\n\n".join(contexts)
+    combined = "\n\n".join(contexts)
     prompt = (
-        f"Context:\n---\n{ctx}\n\n---\n\n"
+        f"Context:\n---\n{combined}\n\n---\n\n"
         f"Question: {question}\nAnswer:"
     )
     try:
         chat = openai_client.chat.completions.create(
             model=config["CHAT_MODEL"],
             messages=[
-                {"role":"system","content":config["SYSTEM_PROMPT"]},
-                {"role":"user","content":prompt}
+                {"role": "system", "content": config["SYSTEM_PROMPT"]},
+                {"role": "user", "content": prompt}
             ],
             temperature=config["TEMPERATURE"],
             max_tokens=config["MAX_TOKENS"]
@@ -154,28 +156,24 @@ def health():
 
 @app.route("/chat", methods=["POST"])
 def chat():
-    logger.debug("ENTER /chat")
     payload = request.get_json(silent=True) or {}
     question = payload.get("message")
     if not question:
         return jsonify(error="No message provided"), 400
 
-    logger.info(f"Received chat request: {question!r}")
     vec = get_embedding(question)
     if vec is None:
         return jsonify(error="Embedding failed"), 500
 
     contexts = find_similar_contexts(vec)
     if contexts is None:
-        logger.warning("No contexts found; proceeding without any.")
         contexts = []
-    logger.debug(f"{len(contexts)} context chunks")
+        logger.warning("Proceeding without context due to search error.")
 
     answer = generate_completion(question, contexts)
     if answer is None:
         return jsonify(error="Completion failed"), 500
 
-    logger.info("Reply generated successfully")
     return jsonify(answer=answer)
 
 if __name__ == "__main__":
