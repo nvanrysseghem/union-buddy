@@ -2,7 +2,7 @@ const messagesContainer = document.getElementById('messages');
 const form = document.getElementById('chat-form');
 const input = document.getElementById('message-input');
 
-// Base URL for your bucket assets
+// Confirmed bucket asset base URL
 const ASSET_BASE = 'https://storage.googleapis.com/frontend_ui';
 
 form.addEventListener('submit', async e => {
@@ -11,10 +11,10 @@ form.addEventListener('submit', async e => {
   if (!text) return;
   input.value = '';
 
-  // show user message
+  // Display the user's message
   await addMessage('user', text);
 
-  // fetch assistant reply
+  // Fetch assistant reply
   try {
     const res = await fetch('https://cloudrun-1031265233885.us-central1.run.app/chat', {
       method: 'POST',
@@ -34,7 +34,7 @@ function addMessage(sender, text) {
     const el = document.createElement('div');
     el.className = `message ${sender}`;
 
-    // correct bucket URLs for avatars
+    // Use the confirmed public URLs
     const avatarUrl = sender === 'user'
       ? `${ASSET_BASE}/user.png`
       : `${ASSET_BASE}/logo.png`;
@@ -49,7 +49,7 @@ function addMessage(sender, text) {
     messagesContainer.appendChild(el);
     messagesContainer.scrollTo({ top: messagesContainer.scrollHeight, behavior: 'smooth' });
 
-    // wait for the CSS animation to finish before resolving
+    // Wait for CSS animation to finish before resolving
     el.addEventListener('animationend', () => resolve(), { once: true });
   });
 }
