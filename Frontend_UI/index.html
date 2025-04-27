@@ -4,12 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Union Buddy</title>
+  <!-- bucket‐hosted favicon -->
   <link rel="icon" href="https://storage.googleapis.com/frontend_ui/logo.png" />
-  <link rel="stylesheet" href="styles.css" />
+  <!-- versioned CSS to bust cache -->
+  <link rel="stylesheet" href="styles.css?v=2" />
 </head>
 <body>
   <header>
-    <!-- point at your bucket logo -->
     <img
       src="https://storage.googleapis.com/frontend_ui/logo.png"
       alt="Union Buddy Logo"
@@ -17,6 +18,7 @@
     />
     <h1>Union Buddy</h1>
   </header>
+
   <main class="chat-wrapper">
     <div class="chat-container">
       <div class="messages" id="messages"></div>
@@ -32,6 +34,7 @@
       </form>
     </div>
   </main>
+
   <script src="script.js"></script>
 </body>
 </html>
