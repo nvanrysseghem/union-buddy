@@ -1,28 +1,31 @@
+# cloudbuild.yaml
 options:
+  # route all logs into Cloud Logging (avoids needing a logs bucket)
   logging: CLOUD_LOGGING_ONLY
 
 steps:
-  # 1) Fetch the changed JSON from GCS into the build workspacee
-  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk:slim'
-    entrypoint: gcloud
-    args:
-      - storage
-      - cp
-      - "gs://vertex_indexes/$(buildAttribute \"OBJECT_NAME\")"
-      - .
-
-  # 2) Install deps and run the index-upsert script
-  - name: 'python:3.11-slim'
-    env:
-      - 'PROJECT_ID=animated-spider-427401-f6'
-      - 'REGION=us-central1'
-      - 'INDEX_ID=stellantis_index_deployed_1745717804154'
+  # 1) Fetch the changed JSON from GCS into the build workspace
+  - name: gcr.io/cloud-builders/gsutil
     entrypoint: bash
     args:
       - -c
       - |
-        pip install --no-cache-dir -r Backend_CloudRun/requirements.txt
-        python upsert_index.py --json-path="$(buildAttribute \"OBJECT_NAME\")"
+        gsutil cp gs://vertex_indexes/${_OBJECT_NAME} .
 
+  # 2) Install dependencies and run the index-upsert script
+  - name: python:3.11-slim
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        pip install --no-cache-dir -r Backend_CloudRun/requirements.txt google-cloud-aiplatform
+        export JSON_PATH="${_OBJECT_NAME}"
+        python upsert_index.py --json-path "$JSON_PATH"
+
+# allow the trigger to substitute OBJECT_NAME from the Pub/Sub payload
 substitutions:
-  _BUCKET: vertex_indexes
+  _OBJECT_NAME: ""
+
+# require that this build run as your trigger SA
+# (replace with the full email of your trigger service account)
+serviceAccount: cb-trigger-runner@animated-spider-427401-f6.iam.gserviceaccount.com
