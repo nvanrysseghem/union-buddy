@@ -1,30 +1,95 @@
 # cloudbuild.yaml
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 1) Required options when you specify a custom serviceAccount
 options:
-  # Route logs into the regional user-owned bucket so w e don’t need to explicitly
-  # manage a logs_bucket when using a custom service account.
+  # Send logs to your regional user-owned bucket so you don't need a logs_bucket
   default_logs_bucket_behavior: REGIONAL_USER_OWNED_BUCKET
 
-steps:
-  # 1) Fetch the changed JSON from GCS into the build workspace
-  - name: gcr.io/cloud-builders/gsutil
-    entrypoint: bash
-    args:
-      - -c
-      - |
-        gsutil cp gs://vertex_indexes/${_OBJECT_NAME} .
+# 2) Run all steps as this SA (your dedicated trigger runner)
+serviceAccount: cb-trigger@animated-spider-427401-f6.iam.gserviceaccount.com
 
-  # 2) Install dependencies and run the index-upsert script
-  - name: python:3.11-slim
-    entrypoint: bash
-    args:
-      - -c
-      - |
-        pip install --no-cache-dir -r Backend_CloudRun/requirements.txt google-cloud-aiplatform
-        export JSON_PATH="${_OBJECT_NAME}"
-        python upsert_index.py --json-path "$JSON_PATH"
-
+# ─────────────────────────────────────────────────────────────────────────────
+# Substitutions let your triggers pass parameters in. 
+# - _OBJECT_NAME comes from your Pub/Sub bucket-trigger
+# - _COMMIT_SHA comes from your GitHub-trigger
 substitutions:
-  _OBJECT_NAME: ""
+  _OBJECT_NAME: ""     # e.g. path/to/file.json in your GCS event
+  _COMMIT_SHA: ""      # commit sha from GitHub trigger
 
-# Run the build as your Pub/Sub trigger service account
-serviceAccount: cb-trigger-runner@animated-spider-427401-f6.iam.gserviceaccount.com
+# ─────────────────────────────────────────────────────────────────────────────
+steps:
+
+  # -------------------------
+  # A) Bucket-trigger (Pub/Sub) upsert pipeline
+  #
+  # This will only run when your trigger sets a non-empty _OBJECT_NAME.
+  # Use your Pub/Sub trigger’s “Substitution” mapping to feed OBJECT_NAME.
+  - name: gcr.io/cloud-builders/gsutil
+    id: Fetch-JSON
+    waitFor: ["-"]
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        if [ -n "${_OBJECT_NAME}" ]; then
+          echo "📥 Fetching JSON from GCS: gs://vertex_indexes/${_OBJECT_NAME}"
+          gsutil cp "gs://vertex_indexes/${_OBJECT_NAME}" ./
+        else
+          echo "↩️  Skipping JSON fetch (no _OBJECT_NAME)"
+          exit 0
+        fi
+
+  - name: python:3.11-slim
+    id: Upsert-Index
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        if [ -n "${_OBJECT_NAME}" ]; then
+          echo "💉 Upserting to Vertex AI index from ${_OBJECT_NAME}"
+          pip install --no-cache-dir -r Backend_CloudRun/requirements.txt google-cloud-aiplatform
+          python upsert_index.py --json-path "${_OBJECT_NAME}"
+        else
+          echo "↩️  Skipping upsert (no _OBJECT_NAME)"
+        fi
+
+  # -------------------------
+  # B) GitHub-trigger build → push → deploy pipeline
+  #
+  # This will only run when your trigger sets a non-empty _COMMIT_SHA.
+  # GitHub triggers automatically supply COMMIT_SHA; you don’t need to map it.
+  - name: gcr.io/cloud-builders/docker
+    id: Build-Image
+    waitFor: ["-"]
+    args:
+      - build
+      - --no-cache
+      - -t
+      - us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:${_COMMIT_SHA}
+      - .
+      - -f
+      - Dockerfile
+
+  - name: gcr.io/cloud-builders/docker
+    id: Push-Image
+    args:
+      - push
+      - us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:${_COMMIT_SHA}
+
+  - name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    id: Deploy
+    entrypoint: gcloud
+    args:
+      - run
+      - services
+      - update
+      - cloudrun
+      - --platform=managed
+      - --region=us-central1
+      - --image=us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:${_COMMIT_SHA}
+      - --quiet
+
+# ─────────────────────────────────────────────────────────────────────────────
+# No “images:” or “artifacts:” section needed—Docker steps push directly,
+# and Pub/Sub steps don’t produce a container.
