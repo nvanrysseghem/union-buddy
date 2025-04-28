@@ -12,7 +12,7 @@ steps:
     args:
       - -c
       - |
-        pip install --no-cache-dir -r requirements.txt
+        pip install --no-cache-dir -r Backend_CloudRun/requirements.txt google-cloud-aiplatform
         # Use the fetched JSON file for upsert
         export JSON_PATH="${buildAttributes.OBJECT_NAME}"
         python upsert_index.py --json-path "$JSON_PATH"
