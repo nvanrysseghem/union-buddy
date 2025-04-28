@@ -1,4 +1,3 @@
-# Send logs only to Cloud Logging—no GCS logs bucket needed
 options:
   logging: CLOUD_LOGGING_ONLY
 
@@ -7,7 +6,7 @@ steps:
   - name: 'gcr.io/cloud-builders/gsutil'
     args:
       - cp
-      - gs://vertex_indexes/$(buildAttribute "OBJECT_NAME")
+      - "gs://vertex_indexes/$(buildAttribute \"OBJECT_NAME\")"
       - .
 
   # 2) Install deps and run the index-upsert script
@@ -21,7 +20,7 @@ steps:
       - -c
       - |
         pip install --no-cache-dir -r Backend_CloudRun/requirements.txt
-        python upsert_index.py --json-path="$(buildAttribute "OBJECT_NAME")"
+        python upsert_index.py --json-path="$(buildAttribute \"OBJECT_NAME\")"
 
 substitutions:
   _BUCKET: vertex_indexes
