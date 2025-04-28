@@ -1,6 +1,6 @@
 # cloudbuild.yaml
 options:
-  # Route logs into the regional user-owned bucket so we don’t need to explicitly
+  # Route logs into the regional user-owned bucket so w e don’t need to explicitly
   # manage a logs_bucket when using a custom service account.
   default_logs_bucket_behavior: REGIONAL_USER_OWNED_BUCKET
 
