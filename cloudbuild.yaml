@@ -1,14 +1,14 @@
+options:
+  logging: CLOUD_LOGGING_ONLY
+
 steps:
-  # 1) Fetch the changed JSON from GCS into the build workspace
   - name: 'gcr.io/cloud-builders/gsutil'
     args:
       - cp
       - gs://vertex_indexes/${buildAttributes.OBJECT_NAME}
       - .
 
-  # 2) Install deps and run the index-upsert script
   - name: 'python:3.11-slim'
-    # inject the PROJECT_ID, REGION & INDEX_ID your script needs
     env:
       - 'PROJECT_ID=animated-spider-427401-f6'
       - 'REGION=us-central1'
@@ -18,9 +18,7 @@ steps:
       - -c
       - |
         pip install --no-cache-dir -r Backend_CloudRun/requirements.txt
-        python upsert_index.py \
-          --json-path="${buildAttributes.OBJECT_NAME}"
+        python upsert_index.py --json-path="${buildAttributes.OBJECT_NAME}"
 
-# allow you to reference the bucket name in filters or steps if you like
 substitutions:
   _BUCKET: vertex_indexes
