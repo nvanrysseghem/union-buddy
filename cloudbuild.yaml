@@ -1,7 +1,8 @@
 # cloudbuild.yaml
 options:
-  # route all logs into Cloud Logging (avoids needing a logs bucket)
-  logging: CLOUD_LOGGING_ONLY
+  # Route logs into the regional user-owned bucket so we don’t need to explicitly
+  # manage a logs_bucket when using a custom service account.
+  default_logs_bucket_behavior: REGIONAL_USER_OWNED_BUCKET
 
 steps:
   # 1) Fetch the changed JSON from GCS into the build workspace
@@ -22,10 +23,8 @@ steps:
         export JSON_PATH="${_OBJECT_NAME}"
         python upsert_index.py --json-path "$JSON_PATH"
 
-# allow the trigger to substitute OBJECT_NAME from the Pub/Sub payload
 substitutions:
   _OBJECT_NAME: ""
 
-# require that this build run as your trigger SA
-# (replace with the full email of your trigger service account)
+# Run the build as your Pub/Sub trigger service account
 serviceAccount: cb-trigger-runner@animated-spider-427401-f6.iam.gserviceaccount.com
