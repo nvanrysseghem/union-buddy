@@ -6,17 +6,21 @@ steps:
       - gs://vertex_indexes/${buildAttributes.OBJECT_NAME}
       - .
 
-  # 2) Install dependencies and run the index-upsert script
+  # 2) Install deps and run the index-upsert script
   - name: 'python:3.11-slim'
+    # inject the PROJECT_ID, REGION & INDEX_ID your script needs
+    env:
+      - 'PROJECT_ID=animated-spider-427401-f6'
+      - 'REGION=us-central1'
+      - 'INDEX_ID=stellantis_index_deployed_1745717804154'
     entrypoint: bash
     args:
       - -c
       - |
-        pip install --no-cache-dir -r Backend_CloudRun/requirements.txt google-cloud-aiplatform
-        # Use the fetched JSON file for upsert
-        export JSON_PATH="${buildAttributes.OBJECT_NAME}"
-        python upsert_index.py --json-path "$JSON_PATH"
+        pip install --no-cache-dir -r Backend_CloudRun/requirements.txt
+        python upsert_index.py \
+          --json-path="${buildAttributes.OBJECT_NAME}"
 
-# Parameterize the bucket name (the trigger fires on any JSON file change)
+# allow you to reference the bucket name in filters or steps if you like
 substitutions:
   _BUCKET: vertex_indexes
