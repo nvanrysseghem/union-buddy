@@ -4,23 +4,30 @@ import json
 from google.cloud import aiplatform
 import argparse
 
-def upsert(json_path: str, project: str, region: str, index_id: str):
+def upsert(jsonl_path: str, project: str, region: str, index_id: str):
     # Initialize Vertex AI
     aiplatform.init(project=project, location=region)
     index = aiplatform.MatchingEngineIndex(index_id=index_id)
 
-    # Load your JSON (array of records)
-    with open(json_path, 'r') as f:
-        data = json.load(f)
+    # Load JSONL: one JSON object per line
+    data = []
+    with open(jsonl_path, 'r') as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                record = json.loads(line)
+                data.append(record)
+            except json.JSONDecodeError as e:
+                print(f"Warning: skipped invalid JSON line: {e}")
 
     datapoints = []
     for rec in data:
-        # rec["data"] might itself be a JSON‐string if you wrapped payload in an inner field
-        # Adjust this if your JSON structure is different
+        # Build payload: include text and any other metadata
         payload = {}
         if "text" in rec:
             payload["text"] = rec["text"]
-        # copy any other metadata fields
         for k, v in rec.items():
             if k not in ("id", "embedding", "text"):
                 payload[k] = v
@@ -42,12 +49,12 @@ if __name__ == "__main__":
     parser.add_argument(
         "--json-path",
         required=True,
-        help="Path to the JSON file from GCS to upsert"
+        help="Path to the JSONL file from GCS to upsert"
     )
     args = parser.parse_args()
 
     upsert(
-        json_path=args.json_path,
+        jsonl_path=args.json_path,
         project=os.getenv("PROJECT_ID"),
         region=os.getenv("REGION", "us-central1"),
         index_id=os.getenv("INDEX_ID")
