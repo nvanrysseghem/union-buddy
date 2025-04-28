@@ -2,7 +2,7 @@ options:
   logging: CLOUD_LOGGING_ONLY
 
 steps:
-  # 1) Fetch the changed JSON from GCS into the build workspa cee
+  # 1) Fetch the changed JSON from GCS into the build workspacee
   - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk:slim'
     entrypoint: gcloud
     args:
