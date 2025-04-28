@@ -1,7 +1,7 @@
 # cloudbuild.yaml
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 1) REQUIRED: when you specify a custom serviceAccount,
+# 1) REQUIRED: when you specify a custom serviceAcc ount,
 #    you MUST choose one of these three logging modes. We'll use REGIONAL_USER_OWNED_BUCKET.
 options:
   default_logs_bucket_behavior: REGIONAL_USER_OWNED_BUCKET
