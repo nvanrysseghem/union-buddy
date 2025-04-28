@@ -3,8 +3,10 @@ options:
 
 steps:
   # 1) Fetch the changed JSON from GCS into the build workspace
-  - name: 'gcr.io/cloud-builders/gsutil'
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk:slim'
+    entrypoint: gcloud
     args:
+      - storage
       - cp
       - "gs://vertex_indexes/$(buildAttribute \"OBJECT_NAME\")"
       - .
