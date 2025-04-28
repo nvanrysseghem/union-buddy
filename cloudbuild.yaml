@@ -1,29 +1,22 @@
 steps:
-  # 1) Fetch the changed PDF from GCS into workspace root
+  # 1) Fetch the changed JSON from GCS into the build workspace
   - name: 'gcr.io/cloud-builders/gsutil'
     args:
       - cp
       - gs://vertex_indexes/${buildAttributes.OBJECT_NAME}
       - .
 
-  # 2) Install dependencies and re-run the embedding script
+  # 2) Install dependencies and run the index-upsert script
   - name: 'python:3.11-slim'
     entrypoint: bash
     args:
       - -c
       - |
         pip install --no-cache-dir -r requirements.txt
-        # Set PDF_PATH to the fetched file
-        export PDF_PATH="${buildAttributes.OBJECT_NAME}"
-        python embed.py
+        # Use the fetched JSON file for upsert
+        export JSON_PATH="${buildAttributes.OBJECT_NAME}"
+        python upsert_index.py --json-path "$JSON_PATH"
 
-  # 3) Upload the newly generated JSONL back to the bucket
-  - name: 'gcr.io/cloud-builders/gsutil'
-    args:
-      - cp
-      - contract_vectors.jsonl
-      - gs://vertex_indexes/contract_vectors.jsonl
-
-# Allow substitution of bucket name if you'd like to parameterize
+# Parameterize the bucket name (the trigger fires on any JSON file change)
 substitutions:
   _BUCKET: vertex_indexes
