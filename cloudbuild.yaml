@@ -8,12 +8,12 @@ steps:
     args:
       - -eux
       - |
-        echo "Listing everything under gs://vertex_indexes/..."
-        gsutil ls gs://vertex_indexes/**
+        echo "Listing everything under gs://vertex_indexes/vertex_indexes/…"
+        gsutil ls gs://vertex_indexes/vertex_indexes/
 
         echo "Copying PDF and JSONL from bucket to workspace…"
-        gsutil cp gs://vertex_indexes/*/Stellantis_National_Hourly.pdf .
-        gsutil cp gs://vertex_indexes/*/Stellantis_National_Hourly.jsonl .
+        gsutil cp gs://vertex_indexes/vertex_indexes/Stellantis_National_Hourly.pdf .
+        gsutil cp gs://vertex_indexes/vertex_indexes/Stellantis_National_Hourly.jsonl .
 
   - id: "Install-Deps"
     name: "python:3.11-slim"
@@ -28,14 +28,14 @@ steps:
     args:
       - build
       - -t
-      - us-central1-docker.pkg.dev/${PROJECT_ID}/union_buddy/cloudrun
+      - us-central1-docker.pkg.dev/${PROJECT_ID}/union-buddy/cloudrun
       - .
 
   - id: "Push-Image"
     name: "gcr.io/cloud-builders/docker"
     args:
       - push
-      - us-central1-docker.pkg.dev/${PROJECT_ID}/union_buddy/cloudrun
+      - us-central1-docker.pkg.dev/${PROJECT_ID}/union-buddy/cloudrun
 
   - id: "Deploy"
     name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
@@ -44,11 +44,11 @@ steps:
       - -eux
       - |
         gcloud run deploy union-buddy \
-          --image us-central1-docker.pkg.dev/${PROJECT_ID}/union_buddy/cloudrun \
+          --image us-central1-docker.pkg.dev/${PROJECT_ID}/union-buddy/cloudrun \
           --region us-central1 \
           --platform managed \
           --allow-unauthenticated \
-          --set-env-vars=BUCKET=vertex_indexes,PDF_PATH=Stellantis_National_Hourly.pdf,JSONL_PATH=Stellantis_National_Hourly.jsonl
+          --set-env-vars=BUCKET=vertex_indexes,PDF_PATH=vertex_indexes/Stellantis_National_Hourly.pdf,JSONL_PATH=vertex_indexes/Stellantis_National_Hourly.jsonl
 
 images:
-  - us-central1-docker.pkg.dev/${PROJECT_ID}/union_buddy/cloudrun
+  - us-central1-docker.pkg.dev/${PROJECT_ID}/union-buddy/cloudrun
