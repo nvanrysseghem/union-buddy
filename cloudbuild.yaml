@@ -1,20 +1,14 @@
 # cloudbuild.yaml
-options:
-  # (You can omit this if you don't set a custom service account)
-  # default_logs_bucket_behavior: REGIONAL_USER_OWNED_BUCKET
-
 steps:
-  # 0) Download your PDF from GCS
   - id: Download-PDF
     name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
     entrypoint: bash
     args:
       - -eux
       - |
-        echo "Downloading PDF from gs://vertex-indexes/Stellantis_National_Hourly.pdf"
+        echo "Downloading PDF…"
         gsutil cp gs://vertex-indexes/Stellantis_National_Hourly.pdf ./Stellantis_National_Hourly.pdf
 
-  # 1) Ingest JSON into Matching Engine
   - id: Ingest-Index
     name: python:3.11-slim
     entrypoint: bash
@@ -25,26 +19,22 @@ steps:
         python embed.py \
           --pdf_path=./Stellantis_National_Hourly.pdf \
           --output_jsonl=Stellantis_National_Hourly.jsonl
-        # then upload JSONL to GCS for your next step:
         gsutil cp Stellantis_National_Hourly.jsonl gs://vertex-indexes/
 
-  # 2) Build your Docker image
   - id: Build-Image
     name: gcr.io/cloud-builders/docker
     args:
       - build
       - -t
-      - us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$COMMIT_SHA
+      - us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA
       - .
 
-  # 3) Push it to Artifact Registry
   - id: Push-Image
     name: gcr.io/cloud-builders/docker
     args:
       - push
-      - us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$COMMIT_SHA
+      - us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA
 
-  # 4) Deploy to Cloud Run
   - id: Deploy
     name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
     entrypoint: bash
@@ -52,21 +42,17 @@ steps:
       - -eux
       - |
         gcloud run deploy cloudrun \
-          --image us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$COMMIT_SHA \
+          --image us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA \
           --region us-central1 \
           --platform managed \
           --allow-unauthenticated \
-          --set-env-vars=OPENAI_API_KEY=sk-…,\
-PROJECT_ID=animated-spider-427401-f6,\
-REGION=us-central1,\
-DEPLOYED_INDEX_ID=Stellantis_Index,\
-INDEX_ENDPOINT_NAME=projects/1031265233885/locations/us-central1/indexEndpoints/16890697625894912,\
-SYSTEM_PROMPT="You are Union Buddy…" 
+          --set-env-vars OPENAI_API_KEY=sk-… \
+                          PROJECT_ID=animated-spider-427401-f6 \
+                          REGION=us-central1 \
+                          DEPLOYED_INDEX_ID=Stellantis_Index \
+                          INDEX_ENDPOINT_NAME=projects/1031265233885/locations/us-central1/indexEndpoints/16890697625894912 \
+                          SYSTEM_PROMPT="You are Union Buddy…"
 
+# Use the built-in SHORT_SHA substitution
 substitutions:
-  _COMMIT_SHA: $SHORT_SHA  # Or simply use $SHORT_SHA directly in your args
-
-# If you're specifying a custom service account, uncomment & adjust:
-# serviceAccount: cb-trigger-runner@animated-spider-427401-f6.iam.gserviceaccount.com
-
-# No need for build.logs_bucket if you omit serviceAccount
+  _SHORT_SHA: $SHORT_SHA
