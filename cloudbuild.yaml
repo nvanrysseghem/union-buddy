@@ -3,23 +3,21 @@ options:
   default_logs_bucket_behavior: "REGIONAL_USER_OWNED_BUCKET"
 
 steps:
-  # 0. Download the PDF & JSONL from your GCS bucket
   - id: "Download-Assets"
     name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
     entrypoint: bash
     args:
       - -eux
       - |
-        echo "Listing gs://vertex_indexes:"
-        gsutil ls gs://vertex_indexes/
+        echo "Listing gs://vertex_indexes/vertex_indexes/"
+        gsutil ls gs://vertex_indexes/vertex_indexes/
 
         echo "Downloading Stellantis_National_Hourly.pdf…"
-        gsutil cp gs://vertex_indexes/Stellantis_National_Hourly.pdf .
+        gsutil cp gs://vertex_indexes/vertex_indexes/Stellantis_National_Hourly.pdf .
 
         echo "Downloading Stellantis_National_Hourly.jsonl…"
-        gsutil cp gs://vertex_indexes/Stellantis_National_Hourly.jsonl .
+        gsutil cp gs://vertex_indexes/vertex_indexes/Stellantis_National_Hourly.jsonl .
 
-  # 1. Install Python deps (for ingest.py)
   - id: "Install-Deps"
     name: "python:3.11-slim"
     entrypoint: bash
@@ -28,11 +26,6 @@ steps:
       - |
         pip install --no-cache-dir -r requirements.txt
 
-        # (Optional) run your ingest locally here if you want to generate anything at build time:
-        # python ingest.py --pdf-path=Stellantis_National_Hourly.pdf \
-        #                  --output_jsonl=Stellantis_National_Hourly.jsonl
-
-  # 2. Build your container image
   - id: "Build-Image"
     name: "gcr.io/cloud-builders/docker"
     args:
@@ -41,14 +34,12 @@ steps:
       - "us-central1-docker.pkg.dev/${PROJECT_ID}/union_buddy/cloudrun"
       - "."
 
-  # 3. Push it up to Artifact Registry
   - id: "Push-Image"
     name: "gcr.io/cloud-builders/docker"
     args:
       - push
       - "us-central1-docker.pkg.dev/${PROJECT_ID}/union_buddy/cloudrun"
 
-  # 4. Deploy to Cloud Run (allow unauthenticated for testing)
   - id: "Deploy"
     name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
     entrypoint: bash
@@ -60,7 +51,7 @@ steps:
           --region us-central1 \
           --platform managed \
           --allow-unauthenticated \
-          --set-env-vars=BUCKET=vertex_indexes,PDF_NAME=Stellantis_National_Hourly.pdf,JSONL_NAME=Stellantis_National_Hourly.jsonl
+          --set-env-vars=BUCKET=vertex_indexes,PDF_PATH=vertex_indexes/Stellantis_National_Hourly.pdf,JSONL_PATH=vertex_indexes/Stellantis_National_Hourly.jsonl
 
 images:
   - "us-central1-docker.pkg.dev/${PROJECT_ID}/union_buddy/cloudrun"
