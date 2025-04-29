@@ -1,4 +1,7 @@
 # cloudbuild.yaml
+options:
+  default_logs_bucket_behavior: REGIONAL_USER_OWNED_BUCKET
+
 steps:
   - id: Download-PDF
     name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
@@ -46,13 +49,12 @@ steps:
           --region us-central1 \
           --platform managed \
           --allow-unauthenticated \
-          --set-env-vars OPENAI_API_KEY=sk-… \
-                          PROJECT_ID=animated-spider-427401-f6 \
-                          REGION=us-central1 \
-                          DEPLOYED_INDEX_ID=Stellantis_Index \
-                          INDEX_ENDPOINT_NAME=projects/1031265233885/locations/us-central1/indexEndpoints/16890697625894912 \
-                          SYSTEM_PROMPT="You are Union Buddy…"
+          --set-env-vars OPENAI_API_KEY=sk-…,\
+PROJECT_ID=animated-spider-427401-f6,\
+REGION=us-central1,\
+DEPLOYED_INDEX_ID=Stellantis_Index,\
+INDEX_ENDPOINT_NAME=projects/1031265233885/locations/us-central1/indexEndpoints/16890697625894912,\
+SYSTEM_PROMPT="You are Union Buddy…"
 
-# Use the built-in SHORT_SHA substitution
 substitutions:
   _SHORT_SHA: $SHORT_SHA
