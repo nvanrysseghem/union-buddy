@@ -1,49 +1,71 @@
 # cloudbuild.yaml
-options:
-  logging: CLOUD_LOGGING_ONLY
+substitutions:  # still required for $PROJECT_ID (built-in) and $COMMIT_SHA if you like
+  _COMMIT_SHA: "${SHORT_SHA}"
 
 steps:
-  # 1) Ingest each JSON in your GCS bucket into Matching Engine
+  # 1) Install dependencies and run the ingest script
   - id: "Upsert-Index"
     name: "python:3.11-slim"
     entrypoint: "bash"
     args:
       - "-c"
       - |
-        pip install --no-cache-dir google-cloud-aiplatform
-        python3 ingest.py \
-          --project=$PROJECT_ID \
-          --region=$REGION \
-          --endpoint=$INDEX_ENDPOINT_NAME \
-          --bucket=$BUCKET_NAME \
-          --pattern="**/*.json"
+        set -e
 
-  # 2) Build your container
+        # Hard-coded values:
+        PROJECT_ID="animated-spider-427401-f6"
+        REGION="us-central1"
+        INDEX_ENDPOINT="projects/1031265233885/locations/us-central1/indexEndpoints/16890697625894912"
+        BUCKET="vertex-indexes"
+        PATTERN="**/*.json"
+
+        pip install --no-cache-dir google-cloud-aiplatform
+
+        python3 ingest.py \
+          --project="${PROJECT_ID}" \
+          --region="${REGION}" \
+          --endpoint="${INDEX_ENDPOINT}" \
+          --bucket="${BUCKET}" \
+          --pattern="${PATTERN}"
+
+  # 2) Build your Docker image
   - id: "Build-Image"
     name: "gcr.io/cloud-builders/docker"
     args:
-      - build
-      - --tag=us-central1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA
-      - .
+      [
+        "build",
+        "-t",
+        "us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:${SHORT_SHA}",
+        "."
+      ]
 
-  # 3) Push the container
+  # 3) Push it to Artifact Registry
   - id: "Push-Image"
     name: "gcr.io/cloud-builders/docker"
     args:
-      - push
-      - us-central1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA
+      [
+        "push",
+        "us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:${SHORT_SHA}"
+      ]
 
-  # 4) Deploy to Cloud Run
+  # 4) Deploy to Cloud Run (allow unauthenticated for testing)
   - id: "Deploy"
     name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
     entrypoint: "bash"
     args:
       - "-c"
       - |
+        set -e
+
         gcloud run deploy cloudrun \
-          --image=us-central1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA \
-          --region=$REGION \
+          --project="animated-spider-427401-f6" \
+          --region="us-central1" \
+          --image="us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:${SHORT_SHA}" \
           --platform=managed \
-          --allow-unauthenticated
+          --allow-unauthenticated \
+          --update-env-vars=OPENAI_API_KEY,PROJECT_ID=animated-spider-427401-f6,REGION=us-central1,DEPLOYED_INDEX_ID=stellantis_index_deployed_1745717804154,INDEX_ENDPOINT_NAME=projects/1031265233885/locations/us-central1/indexEndpoints/16890697625894912,SYSTEM_PROMPT
+
+images:
+  - "us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:${SHORT_SHA}"
 
 timeout: "1200s"
