@@ -54,7 +54,7 @@ PROJECT_ID=animated-spider-427401-f6,\
 REGION=us-central1,\
 DEPLOYED_INDEX_ID=Stellantis_Index,\
 INDEX_ENDPOINT_NAME=projects/1031265233885/locations/us-central1/indexEndpoints/16890697625894912,\
-SYSTEM_PROMPT="You are Union Buddy…"
+SYSTEM_PROMPT="You are Union Buddy, a knowledgeable UAW-Stellantis contract assistant…"
 
-substitutions:
-  _SHORT_SHA: $SHORT_SHA
+images:
+  - us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA
