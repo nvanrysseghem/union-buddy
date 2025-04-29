@@ -10,7 +10,6 @@ steps:
       - "-c"
       - |
         set -e
-        # hard-coded
         PROJECT_ID="animated-spider-427401-f6"
         REGION="us-central1"
         INDEX_ENDPOINT="projects/1031265233885/locations/us-central1/indexEndpoints/16890697625894912"
@@ -19,29 +18,25 @@ steps:
 
         pip install --no-cache-dir google-cloud-aiplatform
         python3 ingest.py \
-          --project="${PROJECT_ID}" \
-          --region="${REGION}" \
-          --endpoint="${INDEX_ENDPOINT}" \
-          --bucket="${BUCKET}" \
-          --pattern="${PATTERN}"
+          --project="$PROJECT_ID" \
+          --region="$REGION" \
+          --endpoint="$INDEX_ENDPOINT" \
+          --bucket="$BUCKET" \
+          --pattern="$PATTERN"
 
   - id: "Build-Image"
     name: "gcr.io/cloud-builders/docker"
     args:
-      [
-        "build",
-        "-t",
-        "us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:${SHORT_SHA}",
-        "."
-      ]
+      - "build"
+      - "-t"
+      - "us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:latest"
+      - "."
 
   - id: "Push-Image"
     name: "gcr.io/cloud-builders/docker"
     args:
-      [
-        "push",
-        "us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:${SHORT_SHA}"
-      ]
+      - "push"
+      - "us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:latest"
 
   - id: "Deploy"
     name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
@@ -53,18 +48,12 @@ steps:
         gcloud run deploy cloudrun \
           --project="animated-spider-427401-f6" \
           --region="us-central1" \
-          --image="us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:${SHORT_SHA}" \
+          --image="us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:latest" \
           --platform=managed \
           --allow-unauthenticated \
-          --update-env-vars=\
-OPENAI_API_KEY,\
-PROJECT_ID=animated-spider-427401-f6,\
-REGION=us-central1,\
-DEPLOYED_INDEX_ID=stellantis_index_deployed_1745717804154,\
-INDEX_ENDPOINT_NAME=projects/1031265233885/locations/us-central1/indexEndpoints/16890697625894912,\
-SYSTEM_PROMPT
+          --update-env-vars="OPENAI_API_KEY,PROJECT_ID=animated-spider-427401-f6,REGION=us-central1,DEPLOYED_INDEX_ID=stellantis_index_deployed_1745717804154,INDEX_ENDPOINT_NAME=projects/1031265233885/locations/us-central1/indexEndpoints/16890697625894912,SYSTEM_PROMPT"
 
 images:
-  - "us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:${SHORT_SHA}"
+  - "us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:latest"
 
 timeout: "1200s"
