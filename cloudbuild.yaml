@@ -2,18 +2,15 @@ options:
   default_logs_bucket_behavior: REGIONAL_USER_OWNED_BUCKET
 
 steps:
-  # 1) Download the PDF from GCS into the workspace
   - id: Download-PDF
     name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
     entrypoint: bash
     args:
       - -eux
       - |
-        echo "Downloading PDF…"
-        gsutil cp gs://vertex_indexes/Stellantis_National_Hourly.pdf \
-          ./Stellantis_National_Hourly.pdf
+        echo "Downloading Stellantis_National_Hourly.pdf from GCS"
+        gsutil cp gs://vertex_indexes/Stellantis_National_Hourly.pdf .
 
-  # 2) Run the ingest script to produce a JSONL
   - id: Ingest-Index
     name: python:3.11-slim
     entrypoint: bash
@@ -21,14 +18,10 @@ steps:
       - -eux
       - |
         pip install --no-cache-dir -r requirements.txt
-        python embed.py \
-          --pdf_path=./Stellantis_National_Hourly.pdf \
-          --output_jsonl=Stellantis_National_Hourly.jsonl
-        echo "Uploading index JSONL back to GCS…"
-        gsutil cp Stellantis_National_Hourly.jsonl \
-          gs://vertex_indexes/
+        python embed.py --pdf_path=Stellantis_National_Hourly.pdf \
+                        --output_jsonl=Stellantis_National_Hourly.jsonl
+        gsutil cp Stellantis_National_Hourly.jsonl gs://vertex_indexes/
 
-  # 3) Build your container image
   - id: Build-Image
     name: gcr.io/cloud-builders/docker
     args:
@@ -37,14 +30,12 @@ steps:
       - us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA
       - .
 
-  # 4) Push the image
   - id: Push-Image
     name: gcr.io/cloud-builders/docker
     args:
       - push
       - us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA
 
-  # 5) Deploy to Cloud Run
   - id: Deploy
     name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
     entrypoint: bash
@@ -56,9 +47,9 @@ steps:
           --region=us-central1 \
           --platform=managed \
           --allow-unauthenticated \
-          --set-env-vars="OPENAI_API_KEY=sk-…,PROJECT_ID=animated-spider-427401-f6,REGION=us-central1" \
-          --set-env-vars="DEPLOYED_INDEX_ID=Stellantis_Index,INDEX_ENDPOINT_NAME=projects/1031265233885/locations/us-central1/indexEndpoints/16890697625894912" \
-          --set-env-vars="SYSTEM_PROMPT=You are Union Buddy, a knowledgeable UAW-Stellantis contract assistant. When a user asks a question, retrieve the exact contract text verbatim, include clause numbers, and summarize clearly. Do not invent."
+          --set-env-vars=OPENAI_API_KEY=sk-...,PROJECT_ID=animated-spider-427401-f6,REGION=us-central1 \
+          --set-env-vars=DEPLOYED_INDEX_ID=Stellantis_Index,INDEX_ENDPOINT_NAME=projects/1031265233885/locations/us-central1/indexEndpoints/16890697625894912 \
+          --set-env-vars=SYSTEM_PROMPT="You are Union Buddy, a contract assistant. Quote verbatim, include clause numbers, summarize clearly. Do not invent."
 
 images:
   - us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA
