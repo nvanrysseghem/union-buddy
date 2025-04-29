@@ -1,3 +1,6 @@
+options:
+  default_logs_bucket_behavior: REGIONAL_USER_OWNED_BUCKET
+
 substitutions:
   _BUCKET: "vertex-indexes"
   _PDF_GLOB: "Stellantis_*.pdf"
@@ -5,17 +8,15 @@ substitutions:
   _JSONL: "Stellantis_National_Hourly.jsonl"
 
 steps:
-# 0) Download the PDF
 - id: Download-PDF
   name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
   entrypoint: bash
   args:
     - -eux
     - |
-      echo "Downloading PDF from gs://$$_BUCKET/$_PDF_GLOB → $_PDF_LOCAL"
+      echo "Downloading PDF…"
       gsutil cp gs://$$_BUCKET/$_PDF_GLOB ./$_PDF_LOCAL
 
-# 1) Ingest into Matching Engine
 - id: Ingest-Index
   name: python:3.11-slim
   entrypoint: bash
@@ -27,7 +28,6 @@ steps:
         --pdf_path=$_PDF_LOCAL \
         --output_jsonl=$_JSONL
 
-# 2) Build the Docker image
 - id: Build-Image
   name: gcr.io/cloud-builders/docker
   args:
@@ -36,14 +36,12 @@ steps:
     - us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA
     - .
 
-# 3) Push it
 - id: Push-Image
   name: gcr.io/cloud-builders/docker
   args:
     - push
     - us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA
 
-# 4) Deploy to Cloud Run
 - id: Deploy
   name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
   entrypoint: bash
