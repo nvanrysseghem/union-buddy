@@ -1,55 +1,72 @@
 # cloudbuild.yaml
-options:
-  default_logs_bucket_behavior: REGIONAL_USER_OWNED_BUCKET
 
+substitutions:
+  _SERVICE:           "cloudrun"
+  _REGION:            "us-central1"
+  _REPO_NAME:         "union_buddy"
+  _INDEX_BUCKET:      "vertex-indexes"
+  _DEPLOYED_INDEX:    "Stellantis_Index"
+  _INDEX_ENDPOINT:    "projects/${PROJECT_ID}/locations/${_REGION}/indexEndpoints/16890697625894912"
+options:
+  logging: CLOUD_LOGGING_ONLY
 steps:
-  # 1) Ingest each JSON in your GCS bucket into Matching Engine
-  - id: "Upsert-Index"
-    name: "python:3.11-slim"
+  # 1) If a new JSON shows up in your bucket, upsert it into Matching Engine
+  - name: "python:3.11-slim"
+    id: "Upsert-Index"
     entrypoint: "bash"
     args:
       - "-c"
       - |
-        pip install --no-cache-dir google-cloud-storage google-cloud-aiplatform
-        chmod +x ingest.py
-        for f in $(gsutil ls gs://vertex-indexes/*.json); do
-          OBJ=$(basename "$f")
-          python ingest.py \
-            --project "animated-spider-427401-f6" \
-            --region "us-central1" \
-            --bucket "vertex-indexes" \
-            --object "$OBJ" \
-            --index-id "Stellantis_Index"
+        for OBJ in $(gsutil ls gs://${_INDEX_BUCKET}/*.json); do
+          echo "Upserting $OBJ..."
+          python3 ingest.py \
+            --file="$OBJ" \
+            --project_id="$PROJECT_ID" \
+            --region="${_REGION}" \
+            --index_id="${_DEPLOYED_INDEX}" \
+            --endpoint="${_INDEX_ENDPOINT}"
         done
 
-  # 2) Build your Docker image tagged with the commit SHA
-  - id: "Build-Image"
-    name: "gcr.io/cloud-builders/docker"
+  # 2) Build your container image
+  - name: "gcr.io/cloud-builders/docker"
+    id: "Build-Image"
     args:
-      - "build"
-      - "-t"
-      - "us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA"
-      - "."
+      [
+        "build",
+        "-t",
+        "us-central1-docker.pkg.dev/${PROJECT_ID}/cloud-run-source-deploy/${_REPO_NAME}/${_SERVICE}:${SHORT_SHA}",
+        ".",
+      ]
 
-  # 3) Push it
-  - id: "Push-Image"
-    name: "gcr.io/cloud-builders/docker"
+  # 3) Push it up to Artifact Registry
+  - name: "gcr.io/cloud-builders/docker"
+    id: "Push-Image"
     args:
-      - "push"
-      - "us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA"
+      [
+        "push",
+        "us-central1-docker.pkg.dev/${PROJECT_ID}/cloud-run-source-deploy/${_REPO_NAME}/${_SERVICE}:${SHORT_SHA}"
+      ]
 
-  # 4) Deploy to Cloud Run service “cloudrun”
-  - id: "Deploy"
-    name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
+  # 4) Deploy to Cloud Run (public for testing)
+  - name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
+    id: "Deploy"
     entrypoint: "bash"
     args:
       - "-c"
       - |
-        gcloud run services update cloudrun \
-          --image us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA \
-          --region="us-central1" \
+        gcloud run deploy ${_SERVICE} \
+          --image=us-central1-docker.pkg.dev/${PROJECT_ID}/cloud-run-source-deploy/${_REPO_NAME}/${_SERVICE}:${SHORT_SHA} \
+          --region=${_REGION} \
           --platform=managed \
-          --project="animated-spider-427401-f6"
+          --allow-unauthenticated \
+          --set-env-vars=\
+OPENAI_API_KEY=$OPENAI_API_KEY,\
+PROJECT_ID=$PROJECT_ID,\
+REGION=${_REGION},\
+DEPLOYED_INDEX_ID=${_DEPLOYED_INDEX},\
+INDEX_ENDPOINT_NAME="${_INDEX_ENDPOINT}",\
+SYSTEM_PROMPT="$SYSTEM_PROMPT"
 
 images:
-  - "us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA"
+  - "us-central1-docker.pkg.dev/${PROJECT_ID}/cloud-run-source-deploy/${_REPO_NAME}/${_SERVICE}:${SHORT_SHA}"
+timeout: "1200s"
