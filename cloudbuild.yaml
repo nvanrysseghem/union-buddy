@@ -1,88 +1,55 @@
 # cloudbuild.yaml
-
 options:
   default_logs_bucket_behavior: REGIONAL_USER_OWNED_BUCKET
 
-serviceAccount: cb-trigger@animated-spider-427401-f6.iam.gserviceaccount.com
-
-substitutions:
-  _OBJECT_NAME: ""    # set by your Pub/Sub trigger
-  _COMMIT_SHA: ""     # set automatically by your GitHub trigger
-
 steps:
-  # ────────────────────────────────────────────────────
-  # PUB/SUB ➔ UPSERT
-  - name: gcr.io/cloud-builders/gsutil
-    id: Fetch-JSON
-    entrypoint: bash
+  # 1) Ingest each JSON in your GCS bucket into Matching Engine
+  - id: "Upsert-Index"
+    name: "python:3.11-slim"
+    entrypoint: "bash"
     args:
-      - -c
+      - "-c"
       - |
-        if [ -n "${_OBJECT_NAME}" ]; then
-          echo "📥 Fetching JSON: gs://vertex_indexes/${_OBJECT_NAME}"
-          gsutil cp "gs://vertex_indexes/${_OBJECT_NAME}" ./
-        else
-          echo "↩️  No OBJECT_NAME; skipping fetch"
-        fi
+        pip install --no-cache-dir google-cloud-storage google-cloud-aiplatform
+        chmod +x ingest.py
+        for f in $(gsutil ls gs://vertex-indexes/*.json); do
+          OBJ=$(basename "$f")
+          python ingest.py \
+            --project "$PROJECT_ID" \
+            --region "$REGION" \
+            --bucket "vertex-indexes" \
+            --object "$OBJ" \
+            --index-id "Stellantis_Index"
+        done
 
-  - name: python:3.11-slim
-    id: Upsert-Index
-    entrypoint: bash
+  # 2) Build your Docker image tagged with the commit SHA
+  - id: "Build-Image"
+    name: "gcr.io/cloud-builders/docker"
     args:
-      - -c
-      - |
-        if [ -n "${_OBJECT_NAME}" ]; then
-          echo "💉 Upserting index from ${_OBJECT_NAME}"
-          pip install --no-cache-dir -r Backend_CloudRun/requirements.txt google-cloud-aiplatform
-          python upsert_index.py --json-path "${_OBJECT_NAME}"
-        else
-          echo "↩️  No OBJECT_NAME; skipping upsert"
-        fi
+      - "build"
+      - "-t"
+      - "us-central1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA"
+      - "."
 
-  # ────────────────────────────────────────────────────
-  # GITHUB ➔ BUILD, PUSH, DEPLOY
-  - name: gcr.io/cloud-builders/docker
-    id: Build-Image
-    entrypoint: bash
+  # 3) Push it
+  - id: "Push-Image"
+    name: "gcr.io/cloud-builders/docker"
     args:
-      - -c
-      - |
-        if [ -n "${_COMMIT_SHA}" ]; then
-          echo "🐳 Building image for commit ${_COMMIT_SHA}"
-          docker build --no-cache \
-            -t us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:${_COMMIT_SHA} \
-            -f Dockerfile \
-            .
-        else
-          echo "↩️  No COMMIT_SHA; skipping Docker build"
-        fi
+      - "push"
+      - "us-central1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA"
 
-  - name: gcr.io/cloud-builders/docker
-    id: Push-Image
-    entrypoint: bash
+  # 4) Deploy to Cloud Run service “cloudrun”
+  - id: "Deploy"
+    name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
+    entrypoint: "bash"
     args:
-      - -c
+      - "-c"
       - |
-        if [ -n "${_COMMIT_SHA}" ]; then
-          echo "📤 Pushing image"
-          docker push us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:${_COMMIT_SHA}
-        else
-          echo "↩️  No COMMIT_SHA; skipping push"
-        fi
+        gcloud run services update cloudrun \
+          --image us-central1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA \
+          --region="$REGION" \
+          --platform=managed \
+          --project="$PROJECT_ID"
 
-  - name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
-    id: Deploy
-    entrypoint: bash
-    args:
-      - -c
-      - |
-        if [ -n "${_COMMIT_SHA}" ]; then
-          echo "🚀 Deploying to Cloud Run"
-          gcloud run services update cloudrun \
-            --platform=managed \
-            --region=us-central1 \
-            --image=us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:${_COMMIT_SHA} \
-            --quiet
-        else
-          echo "↩️  No COMMIT_SHA; skipping deploy"
-        fi
+images:
+  - "us-central1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA"
