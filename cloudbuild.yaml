@@ -1,4 +1,5 @@
-# Tell Cloud Build to use a regional, user-owned logs bucket
+# cloudbuild.yaml
+# Ensure you satisfy the “build.service_account” logs-bucket requirement
 options:
   defaultLogsBucketBehavior: REGIONAL_USER_OWNED_BUCKET
 
@@ -10,29 +11,32 @@ steps:
     args:
       - "-c"
       - |
+        # install dependencies
         pip install --no-cache-dir google-cloud-aiplatform openai
+        # run the ingest script with all required flags
         python ingest.py \
           --project animated-spider-427401-f6 \
           --region us-central1 \
           --bucket vertex_indexes \
           --index-id Stellantis_Index \
-          --index-endpoint projects/1031265233885/locations/us-central1/indexEndpoints/16890697625894912
+          --index-endpoint projects/1031265233885/locations/us-central1/indexEndpoints/16890697625894912 \
+          --deployed-index stellantis_index_deployed_1745717804154
 
   # 2) Build your Docker image
   - id: "Build-Image"
     name: "gcr.io/cloud-builders/docker"
     args:
       - build
-      - '-t'
-      - us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$COMMIT_SHA
-      - .
+      - "-t"
+      - "us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$COMMIT_SHA"
+      - "."
 
-  # 3) Push to Artifact Registry
+  # 3) Push your image
   - id: "Push-Image"
     name: "gcr.io/cloud-builders/docker"
     args:
       - push
-      - us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$COMMIT_SHA
+      - "us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$COMMIT_SHA"
 
   # 4) Deploy to Cloud Run
   - id: "Deploy"
@@ -47,6 +51,4 @@ steps:
           --platform managed \
           --allow-unauthenticated
 
-# If you're specifying a custom service account for this build trigger,
-# Cloud Build will need a place to store logs. The above options block
-# picks a regional, user-owned bucket automatically.
+# No substitutions block—everything’s hard-coded
