@@ -1,5 +1,0 @@
-flask
-flask-cors
-openai>=1.0.0
-google-cloud-aiplatform
-gunicorn
