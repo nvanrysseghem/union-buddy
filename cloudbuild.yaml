@@ -1,9 +1,11 @@
 # cloudbuild.yaml
-substitutions:  # still required for $PROJECT_ID (built-in) and $COMMIT_SHA if you like
+options:
+  default_logs_bucket_behavior: REGIONAL_USER_OWNED_BUCKET
+
+substitutions:
   _COMMIT_SHA: "${SHORT_SHA}"
 
 steps:
-  # 1) Install dependencies and run the ingest script
   - id: "Upsert-Index"
     name: "python:3.11-slim"
     entrypoint: "bash"
@@ -11,16 +13,12 @@ steps:
       - "-c"
       - |
         set -e
-
-        # Hard-coded values:
         PROJECT_ID="animated-spider-427401-f6"
         REGION="us-central1"
         INDEX_ENDPOINT="projects/1031265233885/locations/us-central1/indexEndpoints/16890697625894912"
         BUCKET="vertex-indexes"
         PATTERN="**/*.json"
-
         pip install --no-cache-dir google-cloud-aiplatform
-
         python3 ingest.py \
           --project="${PROJECT_ID}" \
           --region="${REGION}" \
@@ -28,7 +26,6 @@ steps:
           --bucket="${BUCKET}" \
           --pattern="${PATTERN}"
 
-  # 2) Build your Docker image
   - id: "Build-Image"
     name: "gcr.io/cloud-builders/docker"
     args:
@@ -39,7 +36,6 @@ steps:
         "."
       ]
 
-  # 3) Push it to Artifact Registry
   - id: "Push-Image"
     name: "gcr.io/cloud-builders/docker"
     args:
@@ -48,7 +44,6 @@ steps:
         "us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:${SHORT_SHA}"
       ]
 
-  # 4) Deploy to Cloud Run (allow unauthenticated for testing)
   - id: "Deploy"
     name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
     entrypoint: "bash"
@@ -56,7 +51,6 @@ steps:
       - "-c"
       - |
         set -e
-
         gcloud run deploy cloudrun \
           --project="animated-spider-427401-f6" \
           --region="us-central1" \
