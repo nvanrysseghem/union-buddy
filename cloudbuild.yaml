@@ -1,54 +1,68 @@
+# cloudbuild.yaml
+# 1) If you're specifying a build.service_account (via trigger),
+#    you must also choose one of the 'logs bucket' options.
 options:
   default_logs_bucket_behavior: REGIONAL_USER_OWNED_BUCKET
 
 steps:
+  # 1) Ingest + index up your JSONL via your ingest.py
   - id: "Ingest-Index"
     name: "python:3.11-slim"
     entrypoint: "bash"
     args:
       - "-c"
       - |
-        set -e
+        set -eux
+
+        # install python deps
         pip install --no-cache-dir -r requirements.txt
-        # run embed script from Backend_CloudRun
+
+        # run your embed script (reads OPENAI_API_KEY from env at runtime)
         python Backend_CloudRun/embed.py \
           --pdf_path="Stellantis_National_Hourly.pdf" \
-          --output_jsonl="contract_vectors.jsonl" \
-          --openai_api_key="$OPENAI_API_KEY"
+          --output_jsonl="contract_vectors.jsonl"
+
+        # ingest into Matching Engine
         python ingest.py \
           --project="animated-spider-427401-f6" \
           --region="us-central1" \
-          --index_endpoint="projects/1031265233885/locations/us-central1/indexEndpoints/YOUR_INDEX_ENDPOINT_ID" \
+          --index_endpoint="projects/1031265233885/locations/us-central1/indexEndpoints/16890697625894912" \
           --jsonl="contract_vectors.jsonl"
 
+  # 2) Build your Docker image
   - id: "Build-Image"
     name: "gcr.io/cloud-builders/docker"
     args:
-      - build
-      - "-t"
-      - "us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA"
-      - "."
+      [
+        "build",
+        "-t", "us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA",
+        "."
+      ]
 
+  # 3) Push the image to Artifact Registry
   - id: "Push-Image"
     name: "gcr.io/cloud-builders/docker"
     args:
-      - push
-      - "us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA"
+      [
+        "push",
+        "us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA"
+      ]
 
+  # 4) Deploy to Cloud Run
   - id: "Deploy"
     name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
     entrypoint: "bash"
     args:
       - "-c"
       - |
-        set -e
-        gcloud run deploy cloudrun \
+        set -eux
+
+        gcloud run services update cloudrun \
           --project=animated-spider-427401-f6 \
           --region=us-central1 \
           --image=us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA \
           --platform=managed \
-          --allow-unauthenticated \
-          --service-account=1031265233885-compute@developer.gserviceaccount.com
+          --allow-unauthenticated
 
 images:
   - "us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA"
