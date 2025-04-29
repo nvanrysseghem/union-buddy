@@ -14,8 +14,8 @@ steps:
   args:
     - -eux
     - |
-      echo "Downloading PDF from gs://${_BUCKET}/${_PDF_GLOB}…"
-      gsutil cp gs://${_BUCKET}/${_PDF_GLOB} ./${_PDF_LOCAL}
+      echo "Downloading PDF from gs://${_BUCKET}/Vertex_Index/${_PDF_GLOB}…"
+      gsutil cp gs://${_BUCKET}/Vertex_Index/${_PDF_GLOB} ./${_PDF_LOCAL}
 
 - id: Ingest-Index
   name: python:3.11-slim
