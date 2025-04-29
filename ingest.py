@@ -1,34 +1,28 @@
-#!/usr/bin/env python3
 import argparse
-from google.cloud import storage, aiplatform
+from google.cloud import aiplatform
+import openai
+import json
+import os
 
-def parse_args():
-    p = argparse.ArgumentParser(description="Upsert JSON into Matching Engine")
-    p.add_argument("--project",   required=True)
-    p.add_argument("--region",    required=True)
-    p.add_argument("--bucket",    required=True)
-    p.add_argument("--object",    required=True)
-    p.add_argument("--index-id",  required=True)
-    return p.parse_args()
-
-def main():
-    args = parse_args()
-
-    # Init clients
-    storage_client = storage.Client(project=args.project)
-    aiplatform.init(project=args.project, location=args.region)
-
-    # Download JSON from GCS
-    blob = storage_client.bucket(args.bucket).blob(args.object)
-    data = blob.download_as_text()
-
-    # Upsert into Matching Engine Index
-    index_endpoint = aiplatform.MatchingEngineIndexEndpoint(
-        index_endpoint_name=f"projects/{args.project}/locations/{args.region}/indexEndpoints/{args.index_id}"
-    )
-    # TODO: replace the following with real upsert call:
-    # index_endpoint.upsert(datapoints=[{"id": args.object, "featureVector": ..., "payload": data}])
-    print(f"[Ingest] would upsert '{args.object}' into index '{args.index_id}'")
+def upsert_json(bucket, index_endpoint, deployed_index, project, region):
+    # your ingest logic here...
+    pass
 
 if __name__ == "__main__":
-    main()
+    p = argparse.ArgumentParser()
+    p.add_argument("--project", required=True)
+    p.add_argument("--region", required=True)
+    p.add_argument("--bucket", required=True)
+    p.add_argument("--index-endpoint", required=True)
+    p.add_argument("--deployed-index", required=True)
+    args = p.parse_args()
+
+    openai.api_key = os.getenv("OPENAI_API_KEY")
+    aiplatform.init(project=args.project, location=args.region)
+    upsert_json(
+        bucket=args.bucket,
+        index_endpoint=args.index_endpoint,
+        deployed_index=args.deployed_index,
+        project=args.project,
+        region=args.region,
+    )
