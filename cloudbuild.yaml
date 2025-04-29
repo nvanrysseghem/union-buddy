@@ -39,14 +39,14 @@ steps:
       - "push"
       - "gcr.io/animated-spider-427401-f6/union-buddy:latest"
 
-  # 4) Deploy to Cloud Run
+  # 4) Deploy to your existing "cloudrun" service
   - id: "Deploy"
     name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
     entrypoint: "bash"
     args:
       - "-euxc"
       - |
-        gcloud run deploy union-buddy \
+        gcloud run deploy cloudrun \
           --image=gcr.io/animated-spider-427401-f6/union-buddy:latest \
           --region=us-central1 \
           --platform=managed \
