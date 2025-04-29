@@ -1,3 +1,7 @@
+# Tell Cloud Build to use a regional, user-owned logs bucket
+options:
+  defaultLogsBucketBehavior: REGIONAL_USER_OWNED_BUCKET
+
 steps:
   # 1) Ingest each JSON in your GCS bucket into Matching Engine
   - id: "Ingest-Index"
@@ -6,10 +10,7 @@ steps:
     args:
       - "-c"
       - |
-        # Install everything your script needs
         pip install --no-cache-dir google-cloud-aiplatform openai
-        
-        # Run your ingest script
         python ingest.py \
           --project animated-spider-427401-f6 \
           --region us-central1 \
@@ -25,7 +26,7 @@ steps:
       - '-t'
       - us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$COMMIT_SHA
       - .
-  
+
   # 3) Push to Artifact Registry
   - id: "Push-Image"
     name: "gcr.io/cloud-builders/docker"
@@ -45,3 +46,7 @@ steps:
           --region us-central1 \
           --platform managed \
           --allow-unauthenticated
+
+# If you're specifying a custom service account for this build trigger,
+# Cloud Build will need a place to store logs. The above options block
+# picks a regional, user-owned bucket automatically.
