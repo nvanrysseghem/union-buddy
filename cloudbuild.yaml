@@ -1,65 +1,57 @@
 # cloudbuild.yaml
+options:
+  # if you’re specifying a custom service account, you must also set
+  # a logs_bucket or default_logs_bucket_behavior, or use CLOUD_LOGGING_ONLY/NONE.
+  logging: CLOUD_LOGGING_ONLY
 
-# 1) Upsert JSON into Matching Engine on bucket changes
-# 2) Build & push image, then deploy to Cloud Run on GitHub pushes to main
 steps:
-  # ───────── Upsert-Index ─────────
+  # 1) Ingest each JSON in your GCS bucket into Matching Engine
   - id: "Upsert-Index"
     name: "python:3.11-slim"
     entrypoint: "bash"
     args:
       - "-c"
       - |
-        if [[ -n "$OBJECT_NAME" ]]; then
-          pip install --no-cache-dir google-cloud-storage google-cloud-aiplatform openai
-          python ingest.py \
-            --bucket="$BUCKET_ID" \
-            --object="$OBJECT_NAME" \
-            --index-endpoint="$INDEX_ENDPOINT_NAME" \
-            --deployed-index-id="$DEPLOYED_INDEX_ID"
-        else
-          echo "↩️  No OBJECT_NAME; skipping upsert"
-        fi
+        pip install --no-cache-dir google-cloud-aiplatform
+        python3 ingest.py \
+          --project=$PROJECT_ID \
+          --region=$REGION \
+          --endpoint=$INDEX_ENDPOINT_NAME \
+          --bucket=$BUCKET_NAME \
+          --pattern="**/*.json"
 
-  # ───────── Build-Image ─────────
+  # 2) Build your container
   - id: "Build-Image"
     name: "gcr.io/cloud-builders/docker"
-    waitFor: ["Upsert-Index"]
     args:
-      - "build"
-      - "-t"
-      - "${_REGION}-docker.pkg.dev/${PROJECT_ID}/cloud-run-source-deploy/${_SERVICE}/${_SERVICE}:$SHORT_SHA"
-      - "."
+      - build
+      - --tag=us-central1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/union_buddy/cloudrun:$COMMIT_SHA
+      - .
 
-  # ───────── Push-Image ─────────
+  # 3) Push the container
   - id: "Push-Image"
     name: "gcr.io/cloud-builders/docker"
     args:
-      - "push"
-      - "${_REGION}-docker.pkg.dev/${PROJECT_ID}/cloud-run-source-deploy/${_SERVICE}/${_SERVICE}:$SHORT_SHA"
+      - push
+      - us-central1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/union_buddy/cloudrun:$COMMIT_SHA
 
-  # ───────── Deploy to Cloud Run ─────────
+  # 4) Deploy to Cloud Run
   - id: "Deploy"
     name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
     entrypoint: "bash"
     args:
       - "-c"
       - |
-        gcloud run services update "${_SERVICE}" \
-          --image="${_REGION}-docker.pkg.dev/${PROJECT_ID}/cloud-run-source-deploy/${_SERVICE}/${_SERVICE}:$SHORT_SHA" \
-          --region="${_REGION}" \
+        gcloud run deploy cloudrun \
+          --image=us-central1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/union_buddy/cloudrun:$COMMIT_SHA \
+          --region=$REGION \
           --platform=managed \
           --allow-unauthenticated
 
-options:
-  default_logs_bucket_behavior: REGIONAL_USER_OWNED_BUCKET
-
-# substitutions for your GitHub trigger:
+# Use only built-in substitutions here:
 substitutions:
-  _SERVICE: "cloudrun"
-  _REGION: "us-central1"
-  # You already set these in your Cloud Run environment:
-  # PROJECT_ID comes from $PROJECT_ID
-  # INDEX_ENDPOINT_NAME and DEPLOYED_INDEX_ID from env vars
+  _REGION: $REGION        # if you ever really need custom ones, register them on your trigger
+  _COMMIT_SHA: $SHORT_SHA  # but these two are just aliases for clarity
 
+# Timeout can be raised if your ingest takes a while
 timeout: "1200s"
