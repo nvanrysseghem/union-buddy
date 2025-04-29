@@ -26,17 +26,19 @@ logging.basicConfig(level=logging.INFO, format="[%(levelname)s] %(message)s")
 openai.api_key = os.getenv("OPENAI_API_KEY")
 
 # Regex to identify section headings (e.g., "Clause 5: Vacation Benefits")
-SECTION_REGEX = re.compile(r"(Clause\s+\d+[^\n]+?)(?=(Clause\s+\d+|Section\s+\d+|$))", re.S)
-CLAUSE_REGEX = re.compile(r"(?:Clause|Section)?\s*(\d+(?:\.\d+)*)[^
-]*")
-
+SECTION_REGEX = re.compile(
+    r"(Clause\s+\d+[^\n]+?)(?=(Clause\s+\d+|Section\s+\d+|$))",
+    re.S
+)
+CLAUSE_REGEX = re.compile(
+    r"(?:Clause|Section)?\s*(\d+(?:\.\d+)*)[^\n]*"
+)
 
 def extract_text_by_page(path: Path):
     """Extracts raw text from each page using pdfplumber for better table handling."""
     with pdfplumber.open(str(path)) as pdf:
         for i, page in enumerate(pdf.pages, start=1):
             yield i, page.extract_text() or ""
-
 
 def split_sections(text: str):
     """Splits page text into contract sections by heading."""
@@ -51,7 +53,6 @@ def split_sections(text: str):
         sections.append(text[start:end].strip())
     return sections
 
-
 def split_chunks(text: str):
     """Further split large sections into overlapping chunks."""
     splitter = RecursiveCharacterTextSplitter(
@@ -61,11 +62,9 @@ def split_chunks(text: str):
     )
     return splitter.create_documents([text])
 
-
 def find_clauses(text: str):
     """Extract clause numbers present in the text."""
     return list({m.group(1) for m in CLAUSE_REGEX.finditer(text)})
-
 
 def embed_text(text: str):
     """Generates embedding with retry logic."""
@@ -78,7 +77,6 @@ def embed_text(text: str):
             time.sleep(RETRY_DELAY)
     logging.error("Embedding failed after retries.")
     return None
-
 
 def main():
     logging.info(f"Reading PDF: {PDF_PATH}")
@@ -93,9 +91,11 @@ def main():
             heading = heading_match.group(0) if heading_match else f"Page {page_num} Section {sec_idx}"
 
             # If section is small, keep as one chunk; otherwise split
-            docs = ([type('D', (), {'page_content': section})] 
-                    if len(section) <= CHUNK_SIZE 
-                    else split_chunks(section))
+            docs = (
+                [type('D', (), {'page_content': section})]
+                if len(section) <= CHUNK_SIZE
+                else split_chunks(section)
+            )
 
             for idx, doc in enumerate(docs):
                 content = doc.page_content
@@ -120,7 +120,6 @@ def main():
         for item in entries:
             f.write(json.dumps(item) + "\n")
     logging.info("Done.")
-
 
 if __name__ == "__main__":
     main()
