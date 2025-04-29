@@ -1,5 +1,5 @@
 options:
-  # satisfy the 'build.service_account' requirement
+  # satisfy the 'build.service_account' requirem ent
   default_logs_bucket_behavior: REGIONAL_USER_OWNED_BUCKET
 
 steps:
