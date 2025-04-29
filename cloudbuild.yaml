@@ -1,17 +1,15 @@
-# cloudbuild.yaml
-options:
-  # required when you’re using a non-default service account
-  default_logs_bucket_behavior: REGIONAL_USER_OWNED_BUCKET
-
-# 1) Ingest each JSON in your GCS bucket into Matching Engine
 steps:
+  # 1) Ingest each JSON in your GCS bucket into Matching Engine
   - id: "Ingest-Index"
     name: "python:3.11-slim"
     entrypoint: "bash"
     args:
       - "-c"
       - |
-        pip install --no-cache-dir google-cloud-aiplatform
+        # Install everything your script needs
+        pip install --no-cache-dir google-cloud-aiplatform openai
+        
+        # Run your ingest script
         python ingest.py \
           --project animated-spider-427401-f6 \
           --region us-central1 \
@@ -19,27 +17,23 @@ steps:
           --index-id Stellantis_Index \
           --index-endpoint projects/1031265233885/locations/us-central1/indexEndpoints/16890697625894912
 
-# 2) Build your container image
+  # 2) Build your Docker image
   - id: "Build-Image"
     name: "gcr.io/cloud-builders/docker"
     args:
-      [
-        "build",
-        "-t",
-        "us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:latest",
-        "."
-      ]
-
-# 3) Push it to Artifact Registry
+      - build
+      - '-t'
+      - us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$COMMIT_SHA
+      - .
+  
+  # 3) Push to Artifact Registry
   - id: "Push-Image"
     name: "gcr.io/cloud-builders/docker"
     args:
-      [
-        "push",
-        "us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:latest"
-      ]
+      - push
+      - us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$COMMIT_SHA
 
-# 4) Deploy to Cloud Run (allow unauthenticated for testing)
+  # 4) Deploy to Cloud Run
   - id: "Deploy"
     name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
     entrypoint: "bash"
@@ -47,12 +41,7 @@ steps:
       - "-c"
       - |
         gcloud run deploy cloudrun \
-          --project=animated-spider-427401-f6 \
-          --region=us-central1 \
-          --image=us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:latest \
-          --platform=managed \
-          --allow-unauthenticated \
-          --service-account=1031265233885-compute@developer.gserviceaccount.com \
-          --update-env-vars=OPENAI_API_KEY=YOUR_KEY,PROJECT_ID=animated-spider-427401-f6,REGION=us-central1,DEPLOYED_INDEX_ID=stellantis_index_deployed_1745717804154,INDEX_ENDPOINT_NAME=projects/1031265233885/locations/us-central1/indexEndpoints/16890697625894912
-
-timeout: "1200s"
+          --image us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$COMMIT_SHA \
+          --region us-central1 \
+          --platform managed \
+          --allow-unauthenticated
