@@ -1,63 +1,64 @@
+# cloudbuild.yaml
 options:
-  # satisfy the 'build.service_account' requirem ent
-  default_logs_bucket_behavior: REGIONAL_USER_OWNED_BUCKET
+  # Ensure you don’t need to specify a logs bucket yourself
+  defaultLogsBucketBehavior: REGIONAL_USER_OWNED_BUCKET
 
 steps:
-  # 0. Download only the PDF from your bucket
-  - id: Download-PDF
-    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
-    entrypoint: bash
+  # 0) Download the PDF from your bucket
+  - id: "Download-PDF"
+    name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
+    entrypoint: "bash"
     args:
-      - -eux
+      - "-euc"
       - |
         echo "Listing bucket contents…"
         gsutil ls gs://vertex_indexes
         echo "Downloading Stellantis_National_Hourly.pdf…"
         gsutil cp gs://vertex_indexes/Stellantis_National_Hourly.pdf .
 
-  # 1. Ingest: install deps & run ingest.py to create the JSONL
-  - id: Ingest-Index
-    name: python:3.11-slim
-    entrypoint: bash
+  # 1) Ingest the PDF into JSONL with your embed script
+  - id: "Ingest-Index"
+    name: "python:3.11-slim"
+    entrypoint: "bash"
     args:
-      - -eux
+      - "-euc"
       - |
         pip install --no-cache-dir -r requirements.txt
-        python ingest.py \
+        # Embed script assumes embed.py at repo root
+        python embed.py \
           --pdf_path=Stellantis_National_Hourly.pdf \
           --output_jsonl=Stellantis_National_Hourly.jsonl
 
-  # 2. Build your Docker image
-  - id: Build-Image
-    name: gcr.io/cloud-builders/docker
+  # 2) Build your Docker image
+  - id: "Build-Image"
+    name: "gcr.io/cloud-builders/docker"
     args:
-      - build
-      - -t
-      - us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA
-      - .
+      [
+        "build",
+        "-t", "us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:latest",
+        "."
+      ]
 
-  # 3. Push the image
-  - id: Push-Image
-    name: gcr.io/cloud-builders/docker
+  # 3) Push it to Artifact Registry
+  - id: "Push-Image"
+    name: "gcr.io/cloud-builders/docker"
     args:
-      - push
-      - us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA
+      [
+        "push",
+        "us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:latest"
+      ]
 
-  # 4. Deploy to Cloud Run
-  - id: Deploy
-    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
-    entrypoint: bash
+  # 4) Deploy the new revision to Cloud Run
+  - id: "Deploy"
+    name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
+    entrypoint: "bash"
     args:
-      - -eux
+      - "-euc"
       - |
         gcloud run deploy cloudrun \
-          --image us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA \
-          --region us-central1 \
-          --platform managed \
+          --region=us-central1 \
+          --image=us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:latest \
+          --platform=managed \
           --allow-unauthenticated
 
-substitutions:
-  _SHORT_SHA: $SHORT_SHA
-
-images:
-  - us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA
+timeout: "1200s"
