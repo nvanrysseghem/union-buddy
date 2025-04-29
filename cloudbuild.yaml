@@ -29,15 +29,15 @@ steps:
     args:
       - "build"
       - "-t"
-      - "us-central1-docker.pkg.dev/animated-spider-427401-f6/unionbuddy/union-buddy:latest"
+      - "gcr.io/animated-spider-427401-f6/union-buddy:latest"
       - "."
 
-  # 3) Push the image to Artifact Registry
+  # 3) Push the image to Container Registry
   - id: "Push-Image"
     name: "gcr.io/cloud-builders/docker"
     args:
       - "push"
-      - "us-central1-docker.pkg.dev/animated-spider-427401-f6/unionbuddy/union-buddy:latest"
+      - "gcr.io/animated-spider-427401-f6/union-buddy:latest"
 
   # 4) Deploy to Cloud Run
   - id: "Deploy"
@@ -47,7 +47,7 @@ steps:
       - "-euxc"
       - |
         gcloud run deploy union-buddy \
-          --image=us-central1-docker.pkg.dev/animated-spider-427401-f6/unionbuddy/union-buddy:latest \
+          --image=gcr.io/animated-spider-427401-f6/union-buddy:latest \
           --region=us-central1 \
           --platform=managed \
           --allow-unauthenticated
@@ -58,4 +58,4 @@ options:
 
 # Declare the built image for the trigger
 images:
-  - "us-central1-docker.pkg.dev/animated-spider-427401-f6/unionbuddy/union-buddy:latest"
+  - "gcr.io/animated-spider-427401-f6/union-buddy:latest"
