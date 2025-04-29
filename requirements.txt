@@ -1,0 +1,9 @@
+flask
+flask-cors
+openai>=1.0.0
+pdfplumber
+tqdm
+langchain
+python-dotenv
+google-cloud-aiplatform
+gunicorn
