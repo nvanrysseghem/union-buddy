@@ -1,19 +1,21 @@
 options:
+  # satisfy the 'build.service_account' requirement
   default_logs_bucket_behavior: REGIONAL_USER_OWNED_BUCKET
 
 steps:
+  # 0. Download only the PDF from your bucket
   - id: Download-PDF
     name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
     entrypoint: bash
     args:
       - -eux
       - |
-        echo "Which gsutil?" ; which gsutil
-        echo "gsutil version:" ; gsutil version -l
-        echo "Listing bucket contents:" ; gsutil ls gs://vertex_indexes
-        echo "Downloading Stellantis_National_Hourly.pdf…" 
+        echo "Listing bucket contents…"
+        gsutil ls gs://vertex_indexes
+        echo "Downloading Stellantis_National_Hourly.pdf…"
         gsutil cp gs://vertex_indexes/Stellantis_National_Hourly.pdf .
 
+  # 1. Ingest: install deps & run ingest.py to create the JSONL
   - id: Ingest-Index
     name: python:3.11-slim
     entrypoint: bash
@@ -25,6 +27,7 @@ steps:
           --pdf_path=Stellantis_National_Hourly.pdf \
           --output_jsonl=Stellantis_National_Hourly.jsonl
 
+  # 2. Build your Docker image
   - id: Build-Image
     name: gcr.io/cloud-builders/docker
     args:
@@ -33,12 +36,14 @@ steps:
       - us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA
       - .
 
+  # 3. Push the image
   - id: Push-Image
     name: gcr.io/cloud-builders/docker
     args:
       - push
       - us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA
 
+  # 4. Deploy to Cloud Run
   - id: Deploy
     name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
     entrypoint: bash
