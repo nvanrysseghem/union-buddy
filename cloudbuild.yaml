@@ -1,72 +1,65 @@
 # cloudbuild.yaml
 
-substitutions:
-  _SERVICE:           "cloudrun"
-  _REGION:            "us-central1"
-  _REPO_NAME:         "union_buddy"
-  _INDEX_BUCKET:      "vertex-indexes"
-  _DEPLOYED_INDEX:    "Stellantis_Index"
-  _INDEX_ENDPOINT:    "projects/${PROJECT_ID}/locations/${_REGION}/indexEndpoints/16890697625894912"
-options:
-  logging: CLOUD_LOGGING_ONLY
+# 1) Upsert JSON into Matching Engine on bucket changes
+# 2) Build & push image, then deploy to Cloud Run on GitHub pushes to main
 steps:
-  # 1) If a new JSON shows up in your bucket, upsert it into Matching Engine
-  - name: "python:3.11-slim"
-    id: "Upsert-Index"
+  # ───────── Upsert-Index ─────────
+  - id: "Upsert-Index"
+    name: "python:3.11-slim"
     entrypoint: "bash"
     args:
       - "-c"
       - |
-        for OBJ in $(gsutil ls gs://${_INDEX_BUCKET}/*.json); do
-          echo "Upserting $OBJ..."
-          python3 ingest.py \
-            --file="$OBJ" \
-            --project_id="$PROJECT_ID" \
-            --region="${_REGION}" \
-            --index_id="${_DEPLOYED_INDEX}" \
-            --endpoint="${_INDEX_ENDPOINT}"
-        done
+        if [[ -n "$OBJECT_NAME" ]]; then
+          pip install --no-cache-dir google-cloud-storage google-cloud-aiplatform openai
+          python ingest.py \
+            --bucket="$BUCKET_ID" \
+            --object="$OBJECT_NAME" \
+            --index-endpoint="$INDEX_ENDPOINT_NAME" \
+            --deployed-index-id="$DEPLOYED_INDEX_ID"
+        else
+          echo "↩️  No OBJECT_NAME; skipping upsert"
+        fi
 
-  # 2) Build your container image
-  - name: "gcr.io/cloud-builders/docker"
-    id: "Build-Image"
+  # ───────── Build-Image ─────────
+  - id: "Build-Image"
+    name: "gcr.io/cloud-builders/docker"
+    waitFor: ["Upsert-Index"]
     args:
-      [
-        "build",
-        "-t",
-        "us-central1-docker.pkg.dev/${PROJECT_ID}/cloud-run-source-deploy/${_REPO_NAME}/${_SERVICE}:${SHORT_SHA}",
-        ".",
-      ]
+      - "build"
+      - "-t"
+      - "${_REGION}-docker.pkg.dev/${PROJECT_ID}/cloud-run-source-deploy/${_SERVICE}/${_SERVICE}:$SHORT_SHA"
+      - "."
 
-  # 3) Push it up to Artifact Registry
-  - name: "gcr.io/cloud-builders/docker"
-    id: "Push-Image"
+  # ───────── Push-Image ─────────
+  - id: "Push-Image"
+    name: "gcr.io/cloud-builders/docker"
     args:
-      [
-        "push",
-        "us-central1-docker.pkg.dev/${PROJECT_ID}/cloud-run-source-deploy/${_REPO_NAME}/${_SERVICE}:${SHORT_SHA}"
-      ]
+      - "push"
+      - "${_REGION}-docker.pkg.dev/${PROJECT_ID}/cloud-run-source-deploy/${_SERVICE}/${_SERVICE}:$SHORT_SHA"
 
-  # 4) Deploy to Cloud Run (public for testing)
-  - name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
-    id: "Deploy"
+  # ───────── Deploy to Cloud Run ─────────
+  - id: "Deploy"
+    name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
     entrypoint: "bash"
     args:
       - "-c"
       - |
-        gcloud run deploy ${_SERVICE} \
-          --image=us-central1-docker.pkg.dev/${PROJECT_ID}/cloud-run-source-deploy/${_REPO_NAME}/${_SERVICE}:${SHORT_SHA} \
-          --region=${_REGION} \
+        gcloud run services update "${_SERVICE}" \
+          --image="${_REGION}-docker.pkg.dev/${PROJECT_ID}/cloud-run-source-deploy/${_SERVICE}/${_SERVICE}:$SHORT_SHA" \
+          --region="${_REGION}" \
           --platform=managed \
-          --allow-unauthenticated \
-          --set-env-vars=\
-OPENAI_API_KEY=$OPENAI_API_KEY,\
-PROJECT_ID=$PROJECT_ID,\
-REGION=${_REGION},\
-DEPLOYED_INDEX_ID=${_DEPLOYED_INDEX},\
-INDEX_ENDPOINT_NAME="${_INDEX_ENDPOINT}",\
-SYSTEM_PROMPT="$SYSTEM_PROMPT"
+          --allow-unauthenticated
 
-images:
-  - "us-central1-docker.pkg.dev/${PROJECT_ID}/cloud-run-source-deploy/${_REPO_NAME}/${_SERVICE}:${SHORT_SHA}"
+options:
+  default_logs_bucket_behavior: REGIONAL_USER_OWNED_BUCKET
+
+# substitutions for your GitHub trigger:
+substitutions:
+  _SERVICE: "cloudrun"
+  _REGION: "us-central1"
+  # You already set these in your Cloud Run environment:
+  # PROJECT_ID comes from $PROJECT_ID
+  # INDEX_ENDPOINT_NAME and DEPLOYED_INDEX_ID from env vars
+
 timeout: "1200s"
