@@ -1,62 +1,60 @@
-# cloudbuild.yaml
-options:
-  # use the regional user-owned logs bucket so we don't have to
-  # specify build.logs_bucket or service_account here
-  default_logs_bucket_behavior: REGIONAL_USER_OWNED_BUCKET
+substitutions:
+  _BUCKET: "vertex-indexes"
+  _PDF_GLOB: "Stellantis_*.pdf"
+  _PDF_LOCAL: "Stellantis_National_Hourly.pdf"
+  _JSONL: "Stellantis_National_Hourly.jsonl"
 
 steps:
-  # 0) Download the PDF that triggered this build
-  - id: Download-PDF
-    name: 'gcr.io/google.com/cloudsdktool/cloud-sdk:slim'
-    entrypoint: bash
-    args:
-      - -eux
-      - |
-        echo "Bucket: $_BUCKET  Object: $_OBJECT_NAME"
-        gsutil cp "gs://$_BUCKET/$_OBJECT_NAME" ./Stellantis_National_Hourly.pdf
+# 0) Download the PDF
+- id: Download-PDF
+  name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+  entrypoint: bash
+  args:
+    - -eux
+    - |
+      echo "Downloading PDF from gs://$$_BUCKET/$_PDF_GLOB → $_PDF_LOCAL"
+      gsutil cp gs://$$_BUCKET/$_PDF_GLOB ./$_PDF_LOCAL
 
-  # 1) Ingest into Matching Engine via our embed script
-  - id: Ingest-Index
-    name: 'python:3.11-slim'
-    entrypoint: bash
-    args:
-      - -eux
-      - |
-        pip install --no-cache-dir -r requirements.txt
-        python embed.py \
-          --pdf_path=Stellantis_National_Hourly.pdf \
-          --output_jsonl=Stellantis_National_Hourly.jsonl
+# 1) Ingest into Matching Engine
+- id: Ingest-Index
+  name: python:3.11-slim
+  entrypoint: bash
+  args:
+    - -eux
+    - |
+      pip install --no-cache-dir -r requirements.txt
+      python embed.py \
+        --pdf_path=$_PDF_LOCAL \
+        --output_jsonl=$_JSONL
 
-  # 2) Build & tag container
-  - id: Build-Image
-    name: 'gcr.io/cloud-builders/docker'
-    args:
-      - build
-      - -t
-      - us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA
-      - .
+# 2) Build the Docker image
+- id: Build-Image
+  name: gcr.io/cloud-builders/docker
+  args:
+    - build
+    - -t
+    - us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA
+    - .
 
-  # 3) Push container
-  - id: Push-Image
-    name: 'gcr.io/cloud-builders/docker'
-    args:
-      - push
-      - us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA
+# 3) Push it
+- id: Push-Image
+  name: gcr.io/cloud-builders/docker
+  args:
+    - push
+    - us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA
 
-  # 4) Deploy to Cloud Run
-  - id: Deploy
-    name: 'gcr.io/google.com/cloudsdktool/cloud-sdk:slim'
-    entrypoint: bash
-    args:
-      - -eux
-      - |
-        gcloud run deploy cloudrun \
-          --image=us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA \
-          --region=us-central1 \
-          --platform=managed \
-          --allow-unauthenticated
+# 4) Deploy to Cloud Run
+- id: Deploy
+  name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+  entrypoint: bash
+  args:
+    - -eux
+    - |
+      gcloud run deploy cloudrun \
+        --image us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA \
+        --region us-central1 \
+        --platform managed \
+        --allow-unauthenticated
 
-# Let Cloud Build substitute _BUCKET, _OBJECT_NAME, $SHORT_SHA for us:
-substitutions:
-  _BUCKET: vertex-indexes
-# Note: $_OBJECT_NAME is provided automatically for GCS-triggered builds
+images:
+  - us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA
