@@ -4,24 +4,26 @@ options:
   default_logs_bucket_behavior: REGIONAL_USER_OWNED_BUCKET
 
 steps:
-  # 0. Download the pre-uploaded PDF and JSONL from GCS
+  # 0. Download the pre-uploaded PDF + JSONL from GCS
   - id: "Download-Assets"
     name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
     entrypoint: "bash"
     args:
-      - "-eux"
+      - "-c"
       - |
+        set -eux
         echo "Downloading Stellantis_National_Hourly.pdf and JSONL…"
-        gsutil cp gs://vertex_indexes/Stellantis_National_Hourly.pdf       .
-        gsutil cp gs://vertex_indexes/Stellantis_National_Hourly.jsonl      .
+        gsutil cp gs://vertex_indexes/Stellantis_National_Hourly.pdf .
+        gsutil cp gs://vertex_indexes/Stellantis_National_Hourly.jsonl .
 
-  # 1. Install Python deps & run any local setup (if needed)
+  # 1. Install Python deps
   - id: "Install-Deps"
     name: "python:3.11-slim"
     entrypoint: "bash"
     args:
-      - "-eux"
+      - "-c"
       - |
+        set -eux
         pip install --no-cache-dir -r requirements.txt
 
   # 2. Build your Docker image
@@ -33,20 +35,21 @@ steps:
       - "us-central1-docker.pkg.dev/animated-spider-427401-f6/union_buddy/cloudrun:${SHORT_SHA}"
       - "."
 
-  # 3. Push it to Artifact Registry
+  # 3. Push it
   - id: "Push-Image"
     name: "gcr.io/cloud-builders/docker"
     args:
       - "push"
       - "us-central1-docker.pkg.dev/animated-spider-427401-f6/union_buddy/cloudrun:${SHORT_SHA}"
 
-  # 4. Deploy to Cloud Run, pointing at the image and reading env vars already set
+  # 4. Deploy to Cloud Run
   - id: "Deploy"
     name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
     entrypoint: "bash"
     args:
-      - "-eux"
+      - "-c"
       - |
+        set -eux
         gcloud run deploy cloudrun \
           --image us-central1-docker.pkg.dev/animated-spider-427401-f6/union_buddy/cloudrun:${SHORT_SHA} \
           --region us-central1 \
