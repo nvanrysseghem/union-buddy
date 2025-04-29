@@ -1,6 +1,4 @@
 # cloudbuild.yaml
-# 1) If you're specifying a build.service_account (via trigger),
-#    you must also choose one of the 'logs bucket' options.
 options:
   default_logs_bucket_behavior: REGIONAL_USER_OWNED_BUCKET
 
@@ -13,6 +11,10 @@ steps:
       - "-c"
       - |
         set -eux
+
+        # just to confirm where we are and what's here
+        echo "PWD=$(pwd)"
+        ls -R .
 
         # install python deps
         pip install --no-cache-dir -r requirements.txt
