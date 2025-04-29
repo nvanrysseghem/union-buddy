@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env py thon3
 import os
 import json
 import re
