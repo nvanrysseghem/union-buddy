@@ -3,68 +3,64 @@ options:
   default_logs_bucket_behavior: REGIONAL_USER_OWNED_BUCKET
 
 steps:
-  # 1) Ingest + index up your JSONL via your ingest.py
-  - id: "Ingest-Index"
-    name: "python:3.11-slim"
-    entrypoint: "bash"
-    args:
-      - "-c"
-      - |
-        set -eux
+# 1) Ingest JSONL into Matching Engine
+- id: "Ingest-Index"
+  name: "python:3.11-slim"
+  entrypoint: "bash"
+  args:
+    - "-c"
+    - |
+      set -eux
 
-        # just to confirm where we are and what's here
-        echo "PWD=$(pwd)"
-        ls -R .
+      echo "Workspace root:"
+      ls -R .
 
-        # install python deps
-        pip install --no-cache-dir -r requirements.txt
+      echo "Vertex_Index directory:"
+      ls Vertex_Index
 
-        # run your embed script (reads OPENAI_API_KEY from env at runtime)
-        python Backend_CloudRun/embed.py \
-          --pdf_path="Stellantis_National_Hourly.pdf" \
-          --output_jsonl="contract_vectors.jsonl"
+      pip install --no-cache-dir -r requirements.txt
 
-        # ingest into Matching Engine
-        python ingest.py \
-          --project="animated-spider-427401-f6" \
-          --region="us-central1" \
-          --index_endpoint="projects/1031265233885/locations/us-central1/indexEndpoints/16890697625894912" \
-          --jsonl="contract_vectors.jsonl"
+      # Run embed.py from Vertex_Index/
+      python Vertex_Index/embed.py \
+        --pdf_path=Vertex_Index/Stellantis_National_Hourly.pdf \
+        --output_jsonl=contract_vectors.jsonl
 
-  # 2) Build your Docker image
-  - id: "Build-Image"
-    name: "gcr.io/cloud-builders/docker"
-    args:
-      [
-        "build",
-        "-t", "us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA",
-        "."
-      ]
+      # Call your ingest script
+      python ingest.py \
+        --project=animated-spider-427401-f6 \
+        --region=us-central1 \
+        --index_endpoint=projects/1031265233885/locations/us-central1/indexEndpoints/16890697625894912 \
+        --jsonl=contract_vectors.jsonl
 
-  # 3) Push the image to Artifact Registry
-  - id: "Push-Image"
-    name: "gcr.io/cloud-builders/docker"
-    args:
-      [
-        "push",
-        "us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA"
-      ]
+# 2) Build the Docker image
+- id: "Build-Image"
+  name: "gcr.io/cloud-builders/docker"
+  args:
+    - "build"
+    - "-t"
+    - "us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$(git rev-parse --short=12 HEAD)"
+    - "."
 
-  # 4) Deploy to Cloud Run
-  - id: "Deploy"
-    name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
-    entrypoint: "bash"
-    args:
-      - "-c"
-      - |
-        set -eux
+# 3) Push the image
+- id: "Push-Image"
+  name: "gcr.io/cloud-builders/docker"
+  args:
+    - "push"
+    - "us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$(git rev-parse --short=12 HEAD)"
 
-        gcloud run services update cloudrun \
-          --project=animated-spider-427401-f6 \
-          --region=us-central1 \
-          --image=us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA \
-          --platform=managed \
-          --allow-unauthenticated
+# 4) Deploy to Cloud Run
+- id: "Deploy"
+  name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
+  entrypoint: "bash"
+  args:
+    - "-c"
+    - |
+      set -eux
+      gcloud run deploy cloudrun \
+        --image us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$(git rev-parse --short=12 HEAD) \
+        --region us-central1 \
+        --platform managed \
+        --allow-unauthenticated
 
-images:
-  - "us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA"
+# No substitutions needed—everything’s hard-coded above
+# cloudbuild.yaml ends here
