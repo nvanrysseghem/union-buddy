@@ -2,22 +2,21 @@
 options:
   default_logs_bucket_behavior: REGIONAL_USER_OWNED_BUCKET
 
-substitutions:
-  _COMMIT_SHA: "${SHORT_SHA}"
-
 steps:
-  - id: "Upsert-Index"
+  - id: "Ingest-Index"
     name: "python:3.11-slim"
     entrypoint: "bash"
     args:
       - "-c"
       - |
         set -e
+        # hard-coded
         PROJECT_ID="animated-spider-427401-f6"
         REGION="us-central1"
         INDEX_ENDPOINT="projects/1031265233885/locations/us-central1/indexEndpoints/16890697625894912"
         BUCKET="vertex-indexes"
         PATTERN="**/*.json"
+
         pip install --no-cache-dir google-cloud-aiplatform
         python3 ingest.py \
           --project="${PROJECT_ID}" \
@@ -57,7 +56,13 @@ steps:
           --image="us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:${SHORT_SHA}" \
           --platform=managed \
           --allow-unauthenticated \
-          --update-env-vars=OPENAI_API_KEY,PROJECT_ID=animated-spider-427401-f6,REGION=us-central1,DEPLOYED_INDEX_ID=stellantis_index_deployed_1745717804154,INDEX_ENDPOINT_NAME=projects/1031265233885/locations/us-central1/indexEndpoints/16890697625894912,SYSTEM_PROMPT
+          --update-env-vars=\
+OPENAI_API_KEY,\
+PROJECT_ID=animated-spider-427401-f6,\
+REGION=us-central1,\
+DEPLOYED_INDEX_ID=stellantis_index_deployed_1745717804154,\
+INDEX_ENDPOINT_NAME=projects/1031265233885/locations/us-central1/indexEndpoints/16890697625894912,\
+SYSTEM_PROMPT
 
 images:
   - "us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:${SHORT_SHA}"
