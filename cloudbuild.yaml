@@ -1,58 +1,72 @@
+# cloudbuild.yaml
 options:
-  default_logs_bucket_behavior: REGIONAL_USER_OWNED_BUCKET
-
-substitutions:
-  _BUCKET: "vertex-indexes"
-  _PDF_GLOB: "Stellantis_*.pdf"
-  _PDF_LOCAL: "Stellantis_National_Hourly.pdf"
-  _JSONL: "Stellantis_National_Hourly.jsonl"
+  # (You can omit this if you don't set a custom service account)
+  # default_logs_bucket_behavior: REGIONAL_USER_OWNED_BUCKET
 
 steps:
-- id: Download-PDF
-  name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
-  entrypoint: bash
-  args:
-    - -eux
-    - |
-      echo "Downloading PDF from gs://${_BUCKET}/Vertex_Index/${_PDF_GLOB}…"
-      gsutil cp gs://${_BUCKET}/Vertex_Index/${_PDF_GLOB} ./${_PDF_LOCAL}
+  # 0) Download your PDF from GCS
+  - id: Download-PDF
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: bash
+    args:
+      - -eux
+      - |
+        echo "Downloading PDF from gs://vertex-indexes/Stellantis_National_Hourly.pdf"
+        gsutil cp gs://vertex-indexes/Stellantis_National_Hourly.pdf ./Stellantis_National_Hourly.pdf
 
-- id: Ingest-Index
-  name: python:3.11-slim
-  entrypoint: bash
-  args:
-    - -eux
-    - |
-      pip install --no-cache-dir -r requirements.txt
-      python embed.py \
-        --pdf_path=${_PDF_LOCAL} \
-        --output_jsonl=${_JSONL}
+  # 1) Ingest JSON into Matching Engine
+  - id: Ingest-Index
+    name: python:3.11-slim
+    entrypoint: bash
+    args:
+      - -eux
+      - |
+        pip install --no-cache-dir -r requirements.txt
+        python embed.py \
+          --pdf_path=./Stellantis_National_Hourly.pdf \
+          --output_jsonl=Stellantis_National_Hourly.jsonl
+        # then upload JSONL to GCS for your next step:
+        gsutil cp Stellantis_National_Hourly.jsonl gs://vertex-indexes/
 
-- id: Build-Image
-  name: gcr.io/cloud-builders/docker
-  args:
-    - build
-    - -t
-    - us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA
-    - .
+  # 2) Build your Docker image
+  - id: Build-Image
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -t
+      - us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$COMMIT_SHA
+      - .
 
-- id: Push-Image
-  name: gcr.io/cloud-builders/docker
-  args:
-    - push
-    - us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA
+  # 3) Push it to Artifact Registry
+  - id: Push-Image
+    name: gcr.io/cloud-builders/docker
+    args:
+      - push
+      - us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$COMMIT_SHA
 
-- id: Deploy
-  name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
-  entrypoint: bash
-  args:
-    - -eux
-    - |
-      gcloud run deploy cloudrun \
-        --image us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA \
-        --region us-central1 \
-        --platform managed \
-        --allow-unauthenticated
+  # 4) Deploy to Cloud Run
+  - id: Deploy
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: bash
+    args:
+      - -eux
+      - |
+        gcloud run deploy cloudrun \
+          --image us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$COMMIT_SHA \
+          --region us-central1 \
+          --platform managed \
+          --allow-unauthenticated \
+          --set-env-vars=OPENAI_API_KEY=sk-…,\
+PROJECT_ID=animated-spider-427401-f6,\
+REGION=us-central1,\
+DEPLOYED_INDEX_ID=Stellantis_Index,\
+INDEX_ENDPOINT_NAME=projects/1031265233885/locations/us-central1/indexEndpoints/16890697625894912,\
+SYSTEM_PROMPT="You are Union Buddy…" 
 
-images:
-- us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA
+substitutions:
+  _COMMIT_SHA: $SHORT_SHA  # Or simply use $SHORT_SHA directly in your args
+
+# If you're specifying a custom service account, uncomment & adjust:
+# serviceAccount: cb-trigger-runner@animated-spider-427401-f6.iam.gserviceaccount.com
+
+# No need for build.logs_bucket if you omit serviceAccount
