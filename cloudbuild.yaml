@@ -15,8 +15,8 @@ steps:
         for f in $(gsutil ls gs://vertex-indexes/*.json); do
           OBJ=$(basename "$f")
           python ingest.py \
-            --project "$PROJECT_ID" \
-            --region "$REGION" \
+            --project "animated-spider-427401-f6" \
+            --region "us-central1" \
             --bucket "vertex-indexes" \
             --object "$OBJ" \
             --index-id "Stellantis_Index"
@@ -28,7 +28,7 @@ steps:
     args:
       - "build"
       - "-t"
-      - "us-central1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA"
+      - "us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA"
       - "."
 
   # 3) Push it
@@ -36,7 +36,7 @@ steps:
     name: "gcr.io/cloud-builders/docker"
     args:
       - "push"
-      - "us-central1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA"
+      - "us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA"
 
   # 4) Deploy to Cloud Run service “cloudrun”
   - id: "Deploy"
@@ -46,10 +46,10 @@ steps:
       - "-c"
       - |
         gcloud run services update cloudrun \
-          --image us-central1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA \
-          --region="$REGION" \
+          --image us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA \
+          --region="us-central1" \
           --platform=managed \
-          --project="$PROJECT_ID"
+          --project="animated-spider-427401-f6"
 
 images:
-  - "us-central1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA"
+  - "us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA"
