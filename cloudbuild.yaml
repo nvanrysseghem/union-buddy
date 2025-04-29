@@ -1,55 +1,61 @@
+# cloudbuild.yaml
+
 steps:
-# 0) Download your PDF + JSONL from the bucket into the build workspace
-- id: "Download-Assets"
-  name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
-  entrypoint: "bash"
-  args:
-    - "-euxc"
-    - |
-      echo "Listing everything under gs://vertex_indexes/"
-      gsutil ls gs://vertex_indexes/
-      echo "Copying PDF and JSONL from bucket to workspace..."
-      gsutil cp gs://vertex_indexes/Stellantis_National_Hourly.pdf .
-      gsutil cp gs://vertex_indexes/Stellantis_National_Hourly.jsonl .
+  # 0) Download your PDF + JSONL from the bucket into the build workspace
+  - id: "Download-Assets"
+    name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
+    entrypoint: "bash"
+    args:
+      - "-euxc"
+      - |
+        echo "Listing objects in gs://vertex_indexes/"
+        gsutil ls gs://vertex_indexes/
+        echo "Copying PDF and JSONL to workspace..."
+        gsutil cp gs://vertex_indexes/Stellantis_National_Hourly.pdf .
+        gsutil cp gs://vertex_indexes/Stellantis_National_Hourly.jsonl .
 
-# 1) Install Python dependencies
-- id: "Install-Deps"
-  name: "python:3.9"
-  entrypoint: "bash"
-  args:
-    - "-euxc"
-    - |
-      pip install --no-cache-dir -r requirements.txt
+  # 1) Install Python dependencies
+  - id: "Install-Deps"
+    name: "python:3.9"
+    entrypoint: "bash"
+    args:
+      - "-euxc"
+      - |
+        pip install --no-cache-dir -r requirements.txt
 
-# 2) Build your container image
-- id: "Build-Image"
-  name: "gcr.io/cloud-builders/docker"
-  args:
-    - "build"
-    - "-t"
-    - "us-central1-docker.pkg.dev/animated-spider-427401-f6/unionbuddy/union-buddy:latest"
-    - "."
+  # 2) Build the Docker image
+  - id: "Build-Image"
+    name: "gcr.io/cloud-builders/docker"
+    args:
+      - "build"
+      - "-t"
+      - "us-central1-docker.pkg.dev/animated-spider-427401-f6/unionbuddy/union-buddy:latest"
+      - "."
 
-# 3) Push the image to Artifact Registry
-- id: "Push-Image"
-  name: "gcr.io/cloud-builders/docker"
-  args:
-    - "push"
-    - "us-central1-docker.pkg.dev/animated-spider-427401-f6/unionbuddy/union-buddy:latest"
+  # 3) Push the image to Artifact Registry
+  - id: "Push-Image"
+    name: "gcr.io/cloud-builders/docker"
+    args:
+      - "push"
+      - "us-central1-docker.pkg.dev/animated-spider-427401-f6/unionbuddy/union-buddy:latest"
 
-# 4) Deploy to Cloud Run
-- id: "Deploy"
-  name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
-  entrypoint: "bash"
-  args:
-    - "-euxc"
-    - |
-      gcloud run deploy union-buddy \
-        --image us-central1-docker.pkg.dev/animated-spider-427401-f6/unionbuddy/union-buddy:latest \
-        --region us-central1 \
-        --platform managed \
-        --allow-unauthenticated
+  # 4) Deploy to Cloud Run
+  - id: "Deploy"
+    name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
+    entrypoint: "bash"
+    args:
+      - "-euxc"
+      - |
+        gcloud run deploy union-buddy \
+          --image=us-central1-docker.pkg.dev/animated-spider-427401-f6/unionbuddy/union-buddy:latest \
+          --region=us-central1 \
+          --platform=managed \
+          --allow-unauthenticated
 
-# Declare the image for the trigger's “images:” so it can be used by later steps
+# Use Cloud Logging only (no logs bucket required)
+options:
+  logging: CLOUD_LOGGING_ONLY
+
+# Declare the built image for the trigger
 images:
   - "us-central1-docker.pkg.dev/animated-spider-427401-f6/unionbuddy/union-buddy:latest"
