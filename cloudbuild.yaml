@@ -2,7 +2,6 @@ options:
   default_logs_bucket_behavior: REGIONAL_USER_OWNED_BUCKET
 
 steps:
-  # 1) Ingest + upsert vectors
   - id: "Ingest-Index"
     name: "python:3.11-slim"
     entrypoint: "bash"
@@ -11,33 +10,31 @@ steps:
       - |
         set -e
         pip install --no-cache-dir -r requirements.txt
-        python embed.py \
+        # run embed script from Backend_CloudRun
+        python Backend_CloudRun/embed.py \
           --pdf_path="Stellantis_National_Hourly.pdf" \
           --output_jsonl="contract_vectors.jsonl" \
           --openai_api_key="$OPENAI_API_KEY"
-        python ingest_to_vertex.py \
+        python ingest.py \
           --project="animated-spider-427401-f6" \
           --region="us-central1" \
           --index_endpoint="projects/1031265233885/locations/us-central1/indexEndpoints/YOUR_INDEX_ENDPOINT_ID" \
           --jsonl="contract_vectors.jsonl"
 
-  # 2) Build container from Backend_CloudRun folder
   - id: "Build-Image"
     name: "gcr.io/cloud-builders/docker"
     args:
       - build
       - "-t"
       - "us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA"
-      - "Backend_CloudRun"
+      - "."
 
-  # 3) Push image
   - id: "Push-Image"
     name: "gcr.io/cloud-builders/docker"
     args:
       - push
       - "us-central1-docker.pkg.dev/animated-spider-427401-f6/cloud-run-source-deploy/union_buddy/cloudrun:$SHORT_SHA"
 
-  # 4) Deploy to Cloud Run
   - id: "Deploy"
     name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
     entrypoint: "bash"
