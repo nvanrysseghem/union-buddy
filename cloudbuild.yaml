@@ -1,7 +1,7 @@
 # cloudbuild.yaml
 
 steps:
-  # 0) Download your PDF + JSONL from GCS
+  # 0) Download your PDF + JSONL into the workspace
   - id: "Download-Assets"
     name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
     entrypoint: "bash"
@@ -26,12 +26,12 @@ steps:
         echo "Installing Python dependencies…"
         pip install --no-cache-dir -r requirements.txt
 
-        echo "Running ingest.py with the full index_endpoint path…"
+        echo "Running ingest.py against your INDEX…"
         python ingest.py \
           --project="$PROJECT_ID" \
           --region="us-central1" \
-          --index_endpoint="projects/$PROJECT_ID/locations/us-central1/indexEndpoints/16890697625894912" \
-          --jsonl="Stellantis_National_Hourly.jsonl"
+          --index_endpoint="projects/${PROJECT_ID}/locations/us-central1/indexes/5017926977588297728" \
+          --jsonl="gs://vertex_indexes/Stellantis_National_Hourly.jsonl"
 
   # 2) Build your Docker image
   - id: "Build-Image"
@@ -42,14 +42,14 @@ steps:
       - gcr.io/animated-spider-427401-f6/union-buddy:latest
       - .
 
-  # 3) Push it to Container Registry
+  # 3) Push the image to Container Registry
   - id: "Push-Image"
     name: "gcr.io/cloud-builders/docker"
     args:
       - push
       - gcr.io/animated-spider-427401-f6/union-buddy:latest
 
-  # 4) Deploy your new image to Cloud Run
+  # 4) Deploy your container to Cloud Run
   - id: "Deploy"
     name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
     entrypoint: "bash"
@@ -66,7 +66,7 @@ steps:
 options:
   logging: CLOUD_LOGGING_ONLY
 
-# Declare the built image for the build metadata
+# Declare the built image as a build artifact
 images:
   - gcr.io/animated-spider-427401-f6/union-buddy:latest
 
