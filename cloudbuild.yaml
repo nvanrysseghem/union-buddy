@@ -1,77 +1,34 @@
 # cloudbuild.yaml
-
 steps:
-  # 0) Download your PDF + JSONL into the workspace
-  - id: "Download-Assets"
-    name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
-    entrypoint: "bash"
+  # 1) Install dependencies
+  - name: python:3.9
+    id: "Install dependencies"
+    entrypoint: pip
     args:
-      - "-euxc"
-      - |
-        echo "Listing gs://vertex_indexes/…"
-        gsutil ls gs://vertex_indexes/
-        echo "Copying assets into workspace…"
-        gsutil cp gs://vertex_indexes/Stellantis_National_Hourly.pdf .
-        gsutil cp gs://vertex_indexes/Stellantis_National_Hourly.jsonl .
+      - install
+      - --upgrade
+      - google-cloud-aiplatform
+      - google-cloud-storage
 
-  # 1) Install deps AND run ingest.py (SECRET mounted)
-  - id: "Ingest"
-    name: "python:3.9"
-    entrypoint: "bash"
-    secretEnv:
-      - "OPENAI_API_KEY"
+  # 2) Run the ingest script
+  - name: python:3.9
+    id: "Ingest vectors"
+    entrypoint: python
     args:
-      - "-euxc"
-      - |
-        echo "Installing Python dependencies…"
-        pip install --no-cache-dir -r requirements.txt
+      - ingest.py
+      - --project=${_PROJECT_ID}
+      - --region=${_REGION}
+      - --index_endpoint=${_INDEX_ENDPOINT}
+      - --jsonl=${_JSONL_URI}
 
-        echo "Running ingest.py against your INDEX…"
-        python ingest.py \
-          --project="$PROJECT_ID" \
-          --region="us-central1" \
-          --index_endpoint="projects/${PROJECT_ID}/locations/us-central1/indexes/5017926977588297728" \
-          --jsonl="gs://vertex_indexes/Stellantis_National_Hourly.jsonl"
+# You can override these in your trigger, or keep them here as defaults
+substitutions:
+  _PROJECT_ID: "animated-spider-427401-f6"
+  _REGION: "us-central1"
+  # The full Matching Engine index resource name:
+  _INDEX_ENDPOINT: "projects/1031265233885/locations/us-central1/indexes/5017926977588297728"
+  # Where your JSONL lives:
+  _JSONL_URI: "gs://YOUR_BUCKET_NAME/Stellantis_National_Hourly.jsonl"
 
-  # 2) Build your Docker image
-  - id: "Build-Image"
-    name: "gcr.io/cloud-builders/docker"
-    args:
-      - build
-      - -t
-      - gcr.io/animated-spider-427401-f6/union-buddy:latest
-      - .
-
-  # 3) Push the image to Container Registry
-  - id: "Push-Image"
-    name: "gcr.io/cloud-builders/docker"
-    args:
-      - push
-      - gcr.io/animated-spider-427401-f6/union-buddy:latest
-
-  # 4) Deploy your container to Cloud Run
-  - id: "Deploy"
-    name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
-    entrypoint: "bash"
-    args:
-      - "-euxc"
-      - |
-        gcloud run deploy cloudrun \
-          --image=gcr.io/animated-spider-427401-f6/union-buddy:latest \
-          --region=us-central1 \
-          --platform=managed \
-          --allow-unauthenticated
-
-# Only stream logs to Cloud Logging
-options:
-  logging: CLOUD_LOGGING_ONLY
-
-# Declare the built image as a build artifact
-images:
-  - gcr.io/animated-spider-427401-f6/union-buddy:latest
-
-# === Secret Manager integration (numeric project number) ===
-availableSecrets:
-  secretManager:
-    - versionName: projects/1031265233885/secrets/OPENAI_API_KEY/versions/latest
-      env: OPENAI_API_KEY
+# (optional) give yourself a little more time if you have lots of vectors
+timeout: "1200s"
