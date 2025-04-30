@@ -1,14 +1,17 @@
 FROM python:3.11-slim
 
+# set working directory
 WORKDIR /app
 
-# Install dependencies
+# install dependencies
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Copy root files + Backend_CloudRun folder
+# copy all of the application code
 COPY . .
-# (this brings in ingest.py, Backend_CloudRun/embed.py, chatbot code, etc.)
 
+# expose the port your app runs on
 EXPOSE 8080
+
+# start up gunicorn pointing at your Flask app
 CMD ["gunicorn", "chatbot_backend_with_cors:app", "--bind", "0.0.0.0:8080", "--workers=2"]
