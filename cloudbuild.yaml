@@ -14,20 +14,32 @@ steps:
         gsutil cp gs://vertex_indexes/Stellantis_National_Hourly.pdf .
         gsutil cp gs://vertex_indexes/Stellantis_National_Hourly.jsonl .
 
-  # 1) Install Python dependencies (now has OPENAI_API_KEY in env)
+  # 1) Install Python dependencies
   - id: "Install-Deps"
     name: "python:3.9"
-    env:
-      - "OPENAI_API_KEY=$$OPENAI_API_KEY"
     entrypoint: "bash"
+    # <-- mount the secret into the env
+    secretEnv:
+      - "OPENAI_API_KEY"
     args:
       - "-euxc"
       - |
+        echo "Installing dependencies…"
         pip install --no-cache-dir -r requirements.txt
-        # you can also run ingestion here if desired:
-        # python ingest.py
 
-  # 2) Build the Docker image
+  # 2) Run your ingestion script (now has OPENAI_API_KEY available)
+  - id: "Ingest"
+    name: "python:3.9"
+    entrypoint: "bash"
+    secretEnv:
+      - "OPENAI_API_KEY"
+    args:
+      - "-euxc"
+      - |
+        echo "Running ingest.py…"
+        python ingest.py
+
+  # 3) Build the Docker image
   - id: "Build-Image"
     name: "gcr.io/cloud-builders/docker"
     args:
@@ -36,14 +48,14 @@ steps:
       - "gcr.io/animated-spider-427401-f6/union-buddy:latest"
       - "."
 
-  # 3) Push the image to Container Registry
+  # 4) Push the image to Container Registry
   - id: "Push-Image"
     name: "gcr.io/cloud-builders/docker"
     args:
       - "push"
       - "gcr.io/animated-spider-427401-f6/union-buddy:latest"
 
-  # 4) Deploy to your existing "cloudrun" service
+  # 5) Deploy to Cloud Run
   - id: "Deploy"
     name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
     entrypoint: "bash"
@@ -56,11 +68,11 @@ steps:
           --platform=managed \
           --allow-unauthenticated
 
-# Use Cloud Logging only (no logs bucket required)
+# only Cloud Logging
 options:
   logging: CLOUD_LOGGING_ONLY
 
-# Declare the built image for the trigger
+# images to declare for this build
 images:
   - "gcr.io/animated-spider-427401-f6/union-buddy:latest"
 
