@@ -14,14 +14,18 @@ steps:
         gsutil cp gs://vertex_indexes/Stellantis_National_Hourly.pdf .
         gsutil cp gs://vertex_indexes/Stellantis_National_Hourly.jsonl .
 
-  # 1) Install Python dependencies
+  # 1) Install Python dependencies (now has OPENAI_API_KEY in env)
   - id: "Install-Deps"
     name: "python:3.9"
+    env:
+      - "OPENAI_API_KEY=$$OPENAI_API_KEY"
     entrypoint: "bash"
     args:
       - "-euxc"
       - |
         pip install --no-cache-dir -r requirements.txt
+        # you can also run ingestion here if desired:
+        # python ingest.py
 
   # 2) Build the Docker image
   - id: "Build-Image"
@@ -59,3 +63,9 @@ options:
 # Declare the built image for the trigger
 images:
   - "gcr.io/animated-spider-427401-f6/union-buddy:latest"
+
+# === SECRET MANAGER INTEGRATION ===
+availableSecrets:
+  secretManager:
+    - versionName: projects/1031265233885/secrets/OPENAI_API_KEY/versions/latest
+      env: OPENAI_API_KEY
