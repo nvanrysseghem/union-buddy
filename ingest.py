@@ -3,6 +3,7 @@ import argparse
 import json
 from google.cloud import aiplatform, storage
 
+
 def download_jsonl(gcs_uri: str, dst: str) -> str:
     """
     Download a JSONL file from Google Cloud Storage to a local path.
@@ -15,7 +16,7 @@ def download_jsonl(gcs_uri: str, dst: str) -> str:
         The local file path where the JSONL was downloaded.
     """
     client = storage.Client()
-    # Remove "gs://" and split into bucket and blob path
+    # strip off "gs://"
     _, path = gcs_uri.split("gs://", 1)
     bucket_name, blob_path = path.split("/", 1)
     bucket = client.bucket(bucket_name)
@@ -35,25 +36,25 @@ def ingest(project: str, region: str, index_name: str, jsonl_path: str):
             'projects/PROJECT_ID/locations/REGION/indexes/INDEX_ID'.
         jsonl_path: Local path or GCS URI to the JSONL file with 'id' and 'embedding'.
     """
-    # Download JSONL if it's a GCS URI
+    # If they passed a GCS URI, download it locally
     if jsonl_path.startswith("gs://"):
-        local_path = "/tmp/data.jsonl"
-        print(f"Downloading JSONL from {jsonl_path} to {local_path}")
-        jsonl_path = download_jsonl(jsonl_path, local_path)
+        local_tmp = "/tmp/data.jsonl"
+        print(f"Downloading JSONL from {jsonl_path} to {local_tmp}")
+        jsonl_path = download_jsonl(jsonl_path, local_tmp)
 
     # Initialize Vertex AI
     aiplatform.init(project=project, location=region)
 
-    # Reference the Matching Engine index for upserting
+    # Reference the index
     index = aiplatform.MatchingEngineIndex(index_name=index_name)
 
-    # Load datapoints from the JSONL file
-    with open(jsonl_path, 'r') as f:
+    # Load datapoints
+    with open(jsonl_path, "r") as f:
         points = [json.loads(line) for line in f]
-    ids = [p['id'] for p in points]
-    vectors = [p['embedding'] for p in points]
+    ids = [p["id"] for p in points]
+    vectors = [p["embedding"] for p in points]
 
-    # Upsert vectors into the index
+    # Upsert
     index.upsert(datapoints=list(zip(ids, vectors)))
     print(f"Upserted {len(points)} vectors into {index_name}.")
 
@@ -68,7 +69,7 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "--region", required=True,
-        help="GCP region, e.g. us-central1."
+        help="GCP region (e.g., us-central1)."
     )
     parser.add_argument(
         "--index_endpoint", dest="index_name", required=True,
