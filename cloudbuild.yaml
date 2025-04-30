@@ -1,6 +1,6 @@
 steps:
 - name: python:3.9
-  id: "Install & Batch-Ingest"
+  id: Install & Batch‐Ingest
   entrypoint: bash
   args:
   - -c
@@ -16,9 +16,9 @@ options:
   logging: CLOUD_LOGGING_ONLY
 
 substitutions:
-  _PROJECT_ID:      "animated-spider-427401-f6"
-  _REGION:          "us-central1"
-  _INDEX_ENDPOINT:  "projects/1031265233885/locations/us-central1/indexes/5017926977588297728"
-  _GCS_PREFIX:      "gs://vertex_indexes/"   # <-- your bucket root or sub-folder
+  _PROJECT_ID:     "animated-spider-427401-f6"
+  _REGION:         "us-central1"
+  _INDEX_ENDPOINT: "projects/1031265233885/locations/us-central1/indexes/5017926977588297728"
+  _GCS_PREFIX:     "gs://vertex_indexes/"
 
 timeout: "1200s"
