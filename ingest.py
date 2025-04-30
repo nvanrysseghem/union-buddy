@@ -1,9 +1,3 @@
-from google.cloud.aiplatform_v1.types import IndexDatapoint
-``` :contentReference[oaicite:0]{index=0}
-
-With that one-line swap, the rest of the code you already have will work unchanged:
-
-```python
 #!/usr/bin/env python3
 import argparse
 import json
@@ -39,17 +33,18 @@ def ingest(project: str, region: str, index_name: str, jsonl_path: str):
     print(f"Upserted {len(datapoint_objs)} vectors into {index_name}.")
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(
-        description="Ingest vectors into a Matching Engine index."
-    )
-    parser.add_argument("--project", required=True, help="GCP project ID.")
-    parser.add_argument("--region", required=True, help="GCP region (e.g., us-central1).")
+    parser = argparse.ArgumentParser(description="Ingest vectors into a Matching Engine index.")
+    parser.add_argument("--project",        required=True, help="GCP project ID.")
+    parser.add_argument("--region",         required=True, help="GCP region (e.g., us-central1).")
     parser.add_argument(
-        "--index_endpoint", dest="index_name", required=True,
+        "--index_endpoint",
+        dest="index_name",
+        required=True,
         help="Full resource name of the Matching Engine index."
     )
     parser.add_argument(
-        "--jsonl", required=True,
+        "--jsonl",
+        required=True,
         help="Path (local or gs://) to a JSONL file with 'id' and 'embedding'."
     )
     args = parser.parse_args()
