@@ -1,7 +1,7 @@
 # cloudbuild.yaml
 
 steps:
-  # 0) Download your PDF + JSONL from the bucket into the build workspace
+  # 0) Download your PDF + JSONL into the workspace
   - id: "Download-Assets"
     name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
     entrypoint: "bash"
@@ -14,11 +14,10 @@ steps:
         gsutil cp gs://vertex_indexes/Stellantis_National_Hourly.pdf .
         gsutil cp gs://vertex_indexes/Stellantis_National_Hourly.jsonl .
 
-  # 1) Install Python dependencies
+  # 1) Install Python dependencies (SECRET mounted)
   - id: "Install-Deps"
     name: "python:3.9"
     entrypoint: "bash"
-    # <-- mount the secret into the env
     secretEnv:
       - "OPENAI_API_KEY"
     args:
@@ -27,7 +26,7 @@ steps:
         echo "Installing dependencies…"
         pip install --no-cache-dir -r requirements.txt
 
-  # 2) Run your ingestion script (now has OPENAI_API_KEY available)
+  # 2) Run ingestion script (now has OPENAI_API_KEY)
   - id: "Ingest"
     name: "python:3.9"
     entrypoint: "bash"
@@ -39,21 +38,21 @@ steps:
         echo "Running ingest.py…"
         python ingest.py
 
-  # 3) Build the Docker image
+  # 3) Build Docker image
   - id: "Build-Image"
     name: "gcr.io/cloud-builders/docker"
     args:
-      - "build"
-      - "-t"
-      - "gcr.io/animated-spider-427401-f6/union-buddy:latest"
-      - "."
+      - build
+      - -t
+      - gcr.io/animated-spider-427401-f6/union-buddy:latest
+      - .
 
-  # 4) Push the image to Container Registry
+  # 4) Push image
   - id: "Push-Image"
     name: "gcr.io/cloud-builders/docker"
     args:
-      - "push"
-      - "gcr.io/animated-spider-427401-f6/union-buddy:latest"
+      - push
+      - gcr.io/animated-spider-427401-f6/union-buddy:latest
 
   # 5) Deploy to Cloud Run
   - id: "Deploy"
@@ -68,16 +67,16 @@ steps:
           --platform=managed \
           --allow-unauthenticated
 
-# only Cloud Logging
+# Only log to Cloud Logging
 options:
   logging: CLOUD_LOGGING_ONLY
 
-# images to declare for this build
+# Declare the built image
 images:
-  - "gcr.io/animated-spider-427401-f6/union-buddy:latest"
+  - gcr.io/animated-spider-427401-f6/union-buddy:latest
 
-# === SECRET MANAGER INTEGRATION ===
+# === Secret Manager integration ===
 availableSecrets:
   secretManager:
-    - versionName: projects/1031265233885/secrets/OPENAI_API_KEY/versions/latest
+    - versionName: projects/animated-spider-427401-f6/secrets/OPENAI_API_KEY/versions/latest
       env: OPENAI_API_KEY
