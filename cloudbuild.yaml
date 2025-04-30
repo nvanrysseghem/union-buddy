@@ -25,8 +25,13 @@ steps:
       - |
         echo "Installing Python dependencies…"
         pip install --no-cache-dir -r requirements.txt
-        echo "Running ingest.py…"
-        python ingest.py
+
+        echo "Running ingest.py with the full index_endpoint path…"
+        python ingest.py \
+          --project="$PROJECT_ID" \
+          --region="us-central1" \
+          --index_endpoint="projects/$PROJECT_ID/locations/us-central1/indexEndpoints/16890697625894912" \
+          --jsonl="Stellantis_National_Hourly.jsonl"
 
   # 2) Build your Docker image
   - id: "Build-Image"
@@ -44,7 +49,7 @@ steps:
       - push
       - gcr.io/animated-spider-427401-f6/union-buddy:latest
 
-  # 4) Deploy to Cloud Run
+  # 4) Deploy your new image to Cloud Run
   - id: "Deploy"
     name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
     entrypoint: "bash"
@@ -57,12 +62,15 @@ steps:
           --platform=managed \
           --allow-unauthenticated
 
+# Only stream logs to Cloud Logging
 options:
   logging: CLOUD_LOGGING_ONLY
 
+# Declare the built image for the build metadata
 images:
   - gcr.io/animated-spider-427401-f6/union-buddy:latest
 
+# === Secret Manager integration (numeric project number) ===
 availableSecrets:
   secretManager:
     - versionName: projects/1031265233885/secrets/OPENAI_API_KEY/versions/latest
