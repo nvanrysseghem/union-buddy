@@ -75,8 +75,8 @@ options:
 images:
   - gcr.io/animated-spider-427401-f6/union-buddy:latest
 
-# === Secret Manager integration ===
+# === Secret Manager integration (using numeric project number) ===
 availableSecrets:
   secretManager:
-    - versionName: projects/animated-spider-427401-f6/secrets/OPENAI_API_KEY/versions/latest
+    - versionName: projects/1031265233885/secrets/OPENAI_API_KEY/versions/latest
       env: OPENAI_API_KEY
