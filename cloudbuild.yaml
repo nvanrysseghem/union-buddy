@@ -1,32 +1,26 @@
 steps:
-  # 1) Install dependencies
   - name: python:3.9
-    id: "Install dependencies"
-    entrypoint: pip
+    id: "Install & Ingest"
+    entrypoint: bash
     args:
-      - install
-      - --upgrade
-      - google-cloud-aiplatform
-      - google-cloud-storage
-
-  # 2) Run the ingest script
-  - name: python:3.9
-    id: "Ingest vectors"
-    entrypoint: python
-    args:
-      - ingest.py
-      - --project=${_PROJECT_ID}
-      - --region=${_REGION}
-      - --index_endpoint=${_INDEX_ENDPOINT}
-      - --jsonl=${_JSONL_URI}
+      - -c
+      - |
+        pip install --upgrade \
+          google-cloud-aiplatform \
+          google-cloud-storage && \
+        python ingest.py \
+          --project=${_PROJECT_ID} \
+          --region=${_REGION} \
+          --index_endpoint=${_INDEX_ENDPOINT} \
+          --jsonl=${_JSONL_URI}
 
 options:
   logging: CLOUD_LOGGING_ONLY
 
 substitutions:
-  _PROJECT_ID: "animated-spider-427401-f6"
-  _REGION: "us-central1"
+  _PROJECT_ID:     "animated-spider-427401-f6"
+  _REGION:         "us-central1"
   _INDEX_ENDPOINT: "projects/1031265233885/locations/us-central1/indexes/5017926977588297728"
-  _JSONL_URI: "gs://YOUR_BUCKET_NAME/Stellantis_National_Hourly.jsonl"
+  _JSONL_URI:      "gs://YOUR_BUCKET_NAME/Stellantis_National_Hourly.jsonl"
 
 timeout: "1200s"
