@@ -1,24 +1,24 @@
 steps:
 - name: python:3.9
-  id: Install & Batch‐Ingest
+  id: Install & Batch-Ingest
   entrypoint: bash
   args:
-  - -c
-  - |
-    pip install --upgrade google-cloud-aiplatform && \
-    python ingest.py \
-      --project=${_PROJECT_ID} \
-      --region=${_REGION} \
-      --index_endpoint=${_INDEX_ENDPOINT} \
-      --gcs_prefix=${_GCS_PREFIX}
+    - -c
+    - |
+      pip install --upgrade google-cloud-aiplatform && \
+      python ingest.py \
+        --project=${_PROJECT_ID} \
+        --region=${_REGION} \
+        --index_endpoint=${_INDEX_ENDPOINT} \
+        --gcs_prefix=${_GCS_PREFIX}
 
 options:
   logging: CLOUD_LOGGING_ONLY
 
 substitutions:
-  _PROJECT_ID:     "animated-spider-427401-f6"
-  _REGION:         "us-central1"
+  _PROJECT_ID: "animated-spider-427401-f6"
+  _REGION: "us-central1"
   _INDEX_ENDPOINT: "projects/1031265233885/locations/us-central1/indexes/5017926977588297728"
-  _GCS_PREFIX:     "gs://vertex_indexes/"
+  _GCS_PREFIX: "gs://vertex_indexes/"
 
-timeout: "1200s"
+timeout: "1800s"
