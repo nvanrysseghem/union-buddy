@@ -1,17 +1,18 @@
 import os
+import json
+import requests
 from flask import Flask, request, jsonify
 from flask_cors import CORS
-
-# Only import heavy clients inside functions so they don't fail at import-time
-# from openai import OpenAI, OpenAIError
-# from google.cloud import aiplatform
-# from google.api_core import exceptions as google_exceptions
 
 app = Flask(__name__)
 CORS(app)
 
-# Lazy-loaded clients
 _openai_client = None
+
+VECTOR_SEARCH_ENDPOINT = os.environ.get("VECTOR_SEARCH_ENDPOINT")  # Example: https://us-central1-aiplatform.googleapis.com/v1/projects/YOUR_PROJECT_ID/locations/us-central1/indexEndpoints/YOUR_INDEX_ID:findNeighbors
+OPENAI_EMBED_MODEL = "text-embedding-3-small"
+OPENAI_CHAT_MODEL = "gpt-4o"
+
 
 def get_openai_client():
     global _openai_client
@@ -27,39 +28,64 @@ def get_openai_client():
             _openai_client = None
     return _openai_client
 
+
 def embed_text(text: str):
     client = get_openai_client()
     if client is None:
         raise RuntimeError("Embedding client unavailable")
-    # replace with your actual embedding call
-    resp = client.embeddings.create(model="your-embed-model", input=[text])
-    return resp["data"][0]["embedding"]
+    resp = client.embeddings.create(model=OPENAI_EMBED_MODEL, input=[text])
+    return resp.data[0].embedding
+
 
 def find_similar_contexts(vec):
-    # Example stub: replace with your Vertex AI or other vector-search call
-    # You could lazy-init your aiplatform client here in the same pattern
-    # and wrap in try/except.
-    return ["context1", "context2"]
+    if not VECTOR_SEARCH_ENDPOINT:
+        raise RuntimeError("VECTOR_SEARCH_ENDPOINT not set")
+
+    headers = {
+        "Authorization": f"Bearer {os.environ.get('VERTEX_AI_TOKEN')}",
+        "Content-Type": "application/json"
+    }
+
+    payload = {
+        "deployedIndexId": os.environ.get("DEPLOYED_INDEX_ID"),
+        "queries": [{
+            "datapoint": {"featureVector": vec},
+            "neighborCount": 5
+        }]
+    }
+
+    try:
+        response = requests.post(VECTOR_SEARCH_ENDPOINT, headers=headers, data=json.dumps(payload))
+        response.raise_for_status()
+        matches = response.json().get("nearestNeighbors", [])[0].get("neighbors", [])
+        return [n["datapoint"]["datapointPayload"]["text"] for n in matches if "text" in n["datapoint"].get("datapointPayload", {})]
+    except Exception as e:
+        app.logger.error("Vertex search failed", exc_info=e)
+        raise
+
 
 def generate_completion(question: str, contexts: list[str]):
     client = get_openai_client()
     if client is None:
         raise RuntimeError("Completion client unavailable")
-    prompt = "\n\n".join(contexts) + "\n\nQ: " + question + "\nA:"
+
+    prompt = "\n\n".join(contexts) + f"\n\nQ: {question}\nA:"
+
     try:
         resp = client.chat.completions.create(
-            model="your-chat-model",
-            messages=[{"role":"user","content":prompt}],
+            model=OPENAI_CHAT_MODEL,
+            messages=[{"role": "user", "content": prompt}]
         )
         return resp.choices[0].message.content
     except Exception as e:
         app.logger.error("Completion failed", exc_info=e)
         raise
 
+
 @app.route("/health", methods=["GET"])
 def health():
-    # Bare minimum health-check
     return jsonify(status="ok"), 200
+
 
 @app.route("/chat", methods=["POST"])
 def chat():
@@ -85,7 +111,7 @@ def chat():
 
     return jsonify(answer=answer), 200
 
+
 if __name__ == "__main__":
-    # Local dev: respect PORT env var or default to 8080
     port = int(os.environ.get("PORT", 8080))
     app.run(host="0.0.0.0", port=port, debug=False)
