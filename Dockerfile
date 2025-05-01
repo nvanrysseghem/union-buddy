@@ -1,17 +1,17 @@
+# Use official Python image
 FROM python:3.11-slim
 
-# set working directory
+# Set the working directory in the container
 WORKDIR /app
 
-# install dependencies
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-
-# copy all of the application code
+# Copy current directory contents into the container
 COPY . .
 
-# expose the port your app runs on
+# Install any needed packages specified in requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Make port 8080 available to the world outside this container
 EXPOSE 8080
 
-# start up gunicorn pointing at your Flask app
-CMD ["gunicorn", "chatbot_backend_with_cors:app", "--bind", "0.0.0.0:8080", "--workers=2"]
+# Run the Flask app using Gunicorn
+CMD ["gunicorn", "--bind", "0.0.0.0:8080", "chatbot_backend_with_cors:app"]
