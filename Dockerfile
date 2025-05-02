@@ -1,20 +1,17 @@
 FROM python:3.11-slim
 
-# Set working directory
-WORKDIR /app
+# Create a directory to hold the application
+WORKDIR /usr/src/app
 
-# Copy ONLY the necessary files
-COPY chatbot_backend_with_cors.py /app/
-COPY requirements.txt /app/
+# Copy specific files needed for the application
+COPY chatbot_backend_with_cors.py ./
+COPY requirements.txt ./
 
-# Install Python dependencies
+# Install dependencies
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Make sure the Python file is executable
-RUN chmod +x /app/chatbot_backend_with_cors.py
+# Make sure Python file is executable
+RUN chmod +x ./chatbot_backend_with_cors.py
 
-# Set environment variables
-ENV PORT=8080
-
-# Run the app with debug logging
-CMD ["gunicorn", "--bind", "0.0.0.0:8080", "--log-level", "debug", "chatbot_backend_with_cors:app"]
+# Run the application - use the PORT env var from Cloud Run
+CMD exec gunicorn --bind :$PORT --workers 1 --threads 8 --timeout 0 chatbot_backend_with_cors:app
