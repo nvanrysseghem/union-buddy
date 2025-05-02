@@ -1,4 +1,4 @@
-# Recreate the fix ed version of chatbot_backend_with_cors.py after kernel reset
+# Recreate the fixed version of chatbot_backend_with_cors.py after kernel reset
 fixed_backend_path = "/mnt/data/chatbot_backend_with_cors_fixed.py"
 
 fixed_code = """\
