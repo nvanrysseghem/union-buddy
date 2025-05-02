@@ -13,5 +13,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Make the file executable
 RUN chmod +x ./chatbot_backend_with_cors.py
 
-# Run with PYTHONPATH set to include current directory
-CMD exec gunicorn --bind :$PORT --workers 1 --threads 8 --pythonpath /usr/src/app chatbot_backend_with_cors:app
+# Set Python to buffer stdout and stderr
+ENV PYTHONUNBUFFERED=1
+
+# Run with correct module path 
+CMD exec gunicorn --bind :$PORT --workers 1 --threads 8 chatbot_backend_with_cors:app
