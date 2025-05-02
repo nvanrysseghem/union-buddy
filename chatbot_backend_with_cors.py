@@ -1,8 +1,4 @@
 # Trigger new deploy
-# Recreate the fixed version of chatbot_backend_with_cors.py after kernel reset
-fixed_backend_path = "/mnt/data/chatbot_backend_with_cors_fixed.py"
-
-fixed_code = """\
 import os
 import json
 import requests
@@ -84,7 +80,7 @@ def generate_completion(question: str, contexts: list[str]):
     if client is None:
         raise RuntimeError("Completion client unavailable")
 
-    prompt = "\\n\\n".join(contexts) + f"\\n\\nQ: {question}\\nA:"
+    prompt = "\n\n".join(contexts) + f"\n\nQ: {question}\nA:"
 
     try:
         resp = client.chat.completions.create(
