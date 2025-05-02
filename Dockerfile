@@ -1,17 +1,21 @@
 FROM python:3.11-slim
 
-# Create a directory to hold the application
+# Create app directory
 WORKDIR /usr/src/app
 
-# Copy specific files needed for the application
-COPY chatbot_backend_with_cors.py ./
+# Copy files
 COPY requirements.txt ./
+COPY chatbot_backend_with_cors.py ./
 
 # Install dependencies
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Make sure Python file is executable
+# Make the file executable
 RUN chmod +x ./chatbot_backend_with_cors.py
 
-# Run the application - use the PORT env var from Cloud Run
-CMD exec gunicorn --bind :$PORT --workers 1 --threads 8 --timeout 0 chatbot_backend_with_cors:app
+# Fix the issue: Create a Python package structure
+# This allows Python to find the module
+RUN mv chatbot_backend_with_cors.py app.py
+
+# Run using the renamed file
+CMD exec gunicorn --bind :$PORT --workers 1 --threads 8 app:app
