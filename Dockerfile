@@ -1,13 +1,23 @@
 FROM python:3.11-slim
 
-# Set correct working dir where chatbot_backend_with_cors.py is located
+# Set working directory
 WORKDIR /app
 
-# Copy contents into /app
-COPY Union_Buddy-main /app
+# Copy all files from the repository root
+COPY . /app/
 
-# Install Python deps
+# Install Python dependencies
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Run the app
-CMD ["gunicorn", "--bind", "0.0.0.0:8080", "chatbot_backend_with_cors:app"]
+# Verify the application file exists
+RUN ls -la /app && \
+    if [ ! -f "/app/chatbot_backend_with_cors.py" ]; then \
+    echo "ERROR: chatbot_backend_with_cors.py not found in /app"; \
+    exit 1; \
+    fi
+
+# Set environment variables
+ENV PORT=8080
+
+# Run the app with increased logging
+CMD ["gunicorn", "--bind", "0.0.0.0:8080", "--log-level", "debug", "chatbot_backend_with_cors:app"]
