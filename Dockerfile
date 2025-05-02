@@ -1,13 +1,13 @@
 FROM python:3.11-slim
 
-# Set working directory to root
-WORKDIR /
+# Set correct working dir where chatbot_backend_with_cors.py is located
+WORKDIR /app
 
-# Copy your entire repo into the container root
-COPY . .
+# Copy contents into /app
+COPY Union_Buddy-main /app
 
-# Install dependencies
+# Install Python deps
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Run your Flask app via Gunicorn, from the root
+# Run the app
 CMD ["gunicorn", "--bind", "0.0.0.0:8080", "chatbot_backend_with_cors:app"]
