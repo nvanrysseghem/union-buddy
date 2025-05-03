@@ -1,95 +1,87 @@
 import os
-import json
-import requests
-import google.auth
-import google.auth.transport.requests
 from flask import Flask, request, jsonify
 from flask_cors import CORS
-from openai import OpenAI
+import google.auth
+import google.auth.transport.requests
+import requests
+import openai
 
 app = Flask(__name__)
 CORS(app)
 
-# Initialize OpenAI client correctly
-client = OpenAI(api_key=os.environ["OPENAI_API_KEY"])
-
-# Read environment variables
-VECTOR_SEARCH_ENDPOINT = os.environ.get("VECTOR_SEARCH_ENDPOINT")
+# Environment variables
 PROJECT_ID = os.environ.get("PROJECT_ID")
 REGION = os.environ.get("REGION")
 INDEX_ID = os.environ.get("INDEX_ID")
+INDEX_ENDPOINT = os.environ.get("INDEX_ENDPOINT")
+VECTOR_SEARCH_ENDPOINT = os.environ.get("VECTOR_SEARCH_ENDPOINT")
+OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY")
 
-# Token request session
-credentials, _ = google.auth.default()
-authed_session = google.auth.transport.requests.AuthorizedSession(credentials)
+# Google Auth
+credentials, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
+credentials.refresh(google.auth.transport.requests.Request())
+token = credentials.token
 
-@app.route("/")
-def health_check():
-    return jsonify(status="ok"), 200
+# Embedding function
+def embed_text(text):
+    openai.api_key = OPENAI_API_KEY
+    response = openai.embeddings.create(
+        model="text-embedding-3-small",
+        input=text
+    )
+    return response.data[0].embedding
+
+# Answer generation from neighbors
+def generate_answer(question, neighbors):
+    context = "\n\n".join(
+        neighbor.get("datapoint", {}).get("restricts", [{}])[0].get("allow", [""])[0]
+        for neighbor in neighbors
+    )
+    prompt = f"Answer the following question using the contract context below.\n\nContext:\n{context}\n\nQuestion:\n{question}"
+    response = openai.chat.completions.create(
+        model="gpt-4",
+        messages=[{{"role": "user", "content": prompt}}]
+    )
+    return response.choices[0].message.content
 
 @app.route("/chat", methods=["POST"])
 def chat():
-    data = request.get_json()
-    user_query = data.get("query", "")
-    if not user_query:
-        return jsonify({"error": "No query provided"}), 400
-
-    # Step 1: Embed the user query
     try:
-        embedding_response = client.embeddings.create(
-            model="text-embedding-3-small",
-            input=user_query
-        )
-        user_embedding = embedding_response.data[0].embedding
-    except Exception as e:
-        return jsonify({"error": f"Embedding service error: {str(e)}"}), 500
+        user_query = request.json.get("query", "")
+        if not user_query:
+            return jsonify({{"error": "Query not provided"}}), 400
 
-    # Step 2: Query Vertex AI Vector Search
-    try:
-        index_endpoint = f"{VECTOR_SEARCH_ENDPOINT}/projects/{PROJECT_ID}/locations/{REGION}/indexes/{INDEX_ID}:query"
-        payload = {
-            "query": {
-                "embedding": user_embedding,
-                "top_k": 5,
-                "neighbor_count": 5
-            }
-        }
+        user_vector = embed_text(user_query)
 
-        headers = {
+        index_url = f"{VECTOR_SEARCH_ENDPOINT}/projects/{PROJECT_ID}/locations/{REGION}/indexEndpoints/{INDEX_ENDPOINT}:findNeighbors"
+        headers = {{
+            "Authorization": f"Bearer {token}",
             "Content-Type": "application/json"
-        }
+        }}
+        payload = {{
+            "deployedIndexId": INDEX_ID,
+            "queries": [
+                {{
+                    "datapoint": {{
+                        "datapointId": "user_query",
+                        "featureVector": user_vector
+                    }},
+                    "neighborCount": 5
+                }}
+            ]
+        }}
 
-        response = authed_session.post(index_endpoint, headers=headers, json=payload)
-        response.raise_for_status()
-        search_results = response.json()
+        response = requests.post(index_url, headers=headers, json=payload)
+        if response.status_code != 200:
+            return jsonify({{"error": "Vertex AI query failed", "details": response.text}}), 500
+
+        response_data = response.json()
+        neighbors = response_data.get("nearestNeighbors", [])[0].get("neighbors", [])
+
+        answer = generate_answer(user_query, neighbors)
+        return jsonify({{"answer": answer, "neighbors": neighbors}})
     except Exception as e:
-        return jsonify({"error": f"Vector Search error: {str(e)}"}), 500
-
-    # Step 3: Generate the answer
-    try:
-        context_chunks = []
-        for neighbor in search_results.get("neighbors", []):
-            for datapoint in neighbor.get("datapoints", []):
-                context_chunks.append(datapoint.get("datapoint", {}).get("context", ""))
-
-        context = "\n\n".join(context_chunks)
-        prompt = f"Answer the question using the following contract excerpts:\n{context}\n\nQuestion: {user_query}"
-
-        chat_response = client.chat.completions.create(
-            model="gpt-4",
-            messages=[
-                {"role": "system", "content": "You are a helpful contract assistant."},
-                {"role": "user", "content": prompt}
-            ],
-            temperature=0.3
-        )
-
-        answer = chat_response.choices[0].message.content
-    except Exception as e:
-        return jsonify({"error": f"OpenAI chat error: {str(e)}"}), 500
-
-    return jsonify(answer=answer), 200
+        return jsonify({{"error": str(e)}}), 500
 
 if __name__ == "__main__":
-    port = int(os.environ.get("PORT", 8080))
-    app.run(host="0.0.0.0", port=port, debug=False)
+    app.run(debug=False, port=8080, host="0.0.0.0")
