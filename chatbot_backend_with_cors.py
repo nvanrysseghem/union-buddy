@@ -65,9 +65,9 @@ def chat():
 
         user_vector = embed_text(user_query)
 
-        # VECTOR_SEARCH_ENDPOINT already contains: https://us-central1-aiplatform.googleapis.com/v1
-        # We need to construct: /projects/{PROJECT_ID}/locations/{REGION}/indexEndpoints/{INDEX_ENDPOINT}:findNeighbors
-        index_url = f"{VECTOR_SEARCH_ENDPOINT}/projects/{PROJECT_ID}/locations/{REGION}/indexEndpoints/{INDEX_ENDPOINT}:findNeighbors"
+        # VECTOR_SEARCH_ENDPOINT already contains the full URL including :findNeighbors
+        # So we use it directly
+        index_url = VECTOR_SEARCH_ENDPOINT
 
         print("DEBUG index_url:", index_url)
         print("DEBUG INDEX_ID:", INDEX_ID)
