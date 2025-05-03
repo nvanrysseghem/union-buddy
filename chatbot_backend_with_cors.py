@@ -52,7 +52,7 @@ def generate_answer(question, neighbors):
     prompt = f"Answer the following question using the contract context below.\n\nContext:\n{context}\n\nQuestion:\n{question}"
     response = openai.chat.completions.create(
         model="gpt-4",
-        messages=[{{"role": "user", "content": prompt}}]
+        messages=[{"role": "user", "content": prompt}]
     )
     return response.choices[0].message.content
 
@@ -61,7 +61,7 @@ def chat():
     try:
         user_query = request.json.get("query", "")
         if not user_query:
-            return jsonify({{"error": "Query not provided"}}), 400
+            return jsonify({"error": "Query not provided"}), 400
 
         user_vector = embed_text(user_query)
 
@@ -70,34 +70,34 @@ def chat():
         print("DEBUG index_url:", index_url)
         print("DEBUG INDEX_ID:", INDEX_ID)
 
-        headers = {{
+        headers = {
             "Authorization": f"Bearer {token}",
             "Content-Type": "application/json"
-        }}
-        payload = {{
+        }
+        payload = {
             "deployedIndexId": INDEX_ID,
             "queries": [
-                {{
-                    "datapoint": {{
+                {
+                    "datapoint": {
                         "datapointId": "user_query",
                         "featureVector": user_vector
-                    }},
+                    },
                     "neighborCount": 5
-                }}
+                }
             ]
-        }}
+        }
 
         response = requests.post(index_url, headers=headers, json=payload)
         if response.status_code != 200:
-            return jsonify({{"error": "Vertex AI query failed", "details": response.text}}), 500
+            return jsonify({"error": "Vertex AI query failed", "details": response.text}), 500
 
         response_data = response.json()
         neighbors = response_data.get("nearestNeighbors", [])[0].get("neighbors", [])
 
         answer = generate_answer(user_query, neighbors)
-        return jsonify({{"answer": answer, "neighbors": neighbors}})
+        return jsonify({"answer": answer, "neighbors": neighbors})
     except Exception as e:
-        return jsonify({{"error": str(e)}}), 500
+        return jsonify({"error": str(e)}), 500
 
 if __name__ == "__main__":
     app.run(debug=False, port=8080, host="0.0.0.0")
