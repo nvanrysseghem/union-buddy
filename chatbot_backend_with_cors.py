@@ -17,15 +17,6 @@ INDEX_ENDPOINT = os.environ.get("INDEX_ENDPOINT")
 VECTOR_SEARCH_ENDPOINT = os.environ.get("VECTOR_SEARCH_ENDPOINT")
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY")
 
-# Debug logging
-print("=== Environment Variables ===")
-print(f"PROJECT_ID: {PROJECT_ID}")
-print(f"REGION: {REGION}")
-print(f"INDEX_ID: {INDEX_ID}")
-print(f"INDEX_ENDPOINT: {INDEX_ENDPOINT}")
-print(f"VECTOR_SEARCH_ENDPOINT: {VECTOR_SEARCH_ENDPOINT}")
-print("===========================")
-
 missing_vars = [k for k, v in {
     "PROJECT_ID": PROJECT_ID,
     "REGION": REGION,
@@ -74,10 +65,9 @@ def chat():
 
         user_vector = embed_text(user_query)
 
-        # For Vertex AI Vector Search, the endpoint should be:
-        # https://aiplatform.googleapis.com/v1
-        base_url = "https://aiplatform.googleapis.com/v1"
-        index_url = f"{base_url}/projects/{PROJECT_ID}/locations/{REGION}/indexEndpoints/{INDEX_ENDPOINT}:findNeighbors"
+        # VECTOR_SEARCH_ENDPOINT already contains: https://us-central1-aiplatform.googleapis.com/v1
+        # We need to construct: /projects/{PROJECT_ID}/locations/{REGION}/indexEndpoints/{INDEX_ENDPOINT}:findNeighbors
+        index_url = f"{VECTOR_SEARCH_ENDPOINT}/projects/{PROJECT_ID}/locations/{REGION}/indexEndpoints/{INDEX_ENDPOINT}:findNeighbors"
 
         print("DEBUG index_url:", index_url)
         print("DEBUG INDEX_ID:", INDEX_ID)
