@@ -8,6 +8,7 @@ import google.auth
 import google.auth.transport.requests
 import requests
 import openai
+from google.cloud import firestore
 
 app = Flask(__name__)
 CORS(app)
@@ -19,6 +20,9 @@ INDEX_ID = os.environ.get("INDEX_ID")
 INDEX_ENDPOINT = os.environ.get("INDEX_ENDPOINT")
 VECTOR_SEARCH_ENDPOINT = os.environ.get("VECTOR_SEARCH_ENDPOINT")
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY")
+
+# Initialize Firestore client
+db = firestore.Client()
 
 # Log environment variables at startup (excluding sensitive data)
 print("=== Environment Variables ===", file=sys.stderr)
@@ -71,48 +75,74 @@ def embed_text(text):
         print(traceback.format_exc(), file=sys.stderr)
         raise
 
+# Retrieve chunk content from Firestore
+def retrieve_chunk_content(chunk_id):
+    """Retrieve the actual text content for a chunk ID from Firestore"""
+    try:
+        doc_ref = db.collection('contract_chunks').document(chunk_id)
+        doc = doc_ref.get()
+        
+        if doc.exists:
+            data = doc.to_dict()
+            content = data.get('text', '')
+            metadata = data.get('metadata', {})
+            
+            # Optionally include metadata in the content
+            if metadata.get('heading'):
+                content = f"[{metadata['heading']}] {content}"
+            
+            return content
+        else:
+            print(f"Chunk {chunk_id} not found in Firestore", file=sys.stderr)
+            return f"[Content for {chunk_id} not found]"
+            
+    except Exception as e:
+        print(f"Error retrieving chunk {chunk_id}: {e}", file=sys.stderr)
+        return f"[Error retrieving {chunk_id}]"
+
 # Answer generation from neighbors
 def generate_answer(question, neighbors):
     print(f"Generating answer for question: {question}", file=sys.stderr)
     print(f"Number of neighbors: {len(neighbors)}", file=sys.stderr)
     
     try:
-        # Debug: Print the structure of neighbors
-        for i, neighbor in enumerate(neighbors):
-            print(f"Neighbor {i}: {json.dumps(neighbor, indent=2)}", file=sys.stderr)
-        
-        # Extract datapoint IDs from neighbors
-        # The actual data content should be retrieved from your storage
-        # For now, we'll use the datapoint IDs as context
         context_parts = []
-        for neighbor in neighbors:
+        for i, neighbor in enumerate(neighbors):
             try:
                 datapoint_id = neighbor.get("datapoint", {}).get("datapointId", "")
                 distance = neighbor.get("distance", "")
-                context_parts.append(f"[{datapoint_id}] (distance: {distance})")
+                
+                # Retrieve the actual content from Firestore
+                content = retrieve_chunk_content(datapoint_id)
+                
+                # Add to context with relevance score
+                context_parts.append(f"[Relevance: {1-distance:.2f}] {content}")
+                
+                print(f"Retrieved content for {datapoint_id}: {content[:100]}...", file=sys.stderr)
             except Exception as e:
-                print(f"Error extracting from neighbor: {str(e)}", file=sys.stderr)
-                context_parts.append(str(neighbor))
+                print(f"Error processing neighbor {i}: {str(e)}", file=sys.stderr)
         
         context = "\n\n".join(context_parts)
-        print(f"Context: {context}", file=sys.stderr)
         
-        # Note: In a real implementation, you would retrieve the actual content
-        # associated with each datapoint ID from your storage system
-        prompt = f"""You are Union Buddy, a knowledgeable UAW-Stellantis contract assistant. 
-        
-Based on the following document chunks (shown with their IDs and relevance distances), 
-answer the user's question. Note: In a production system, the actual content would be retrieved 
-based on these IDs.
+        # Construct the prompt based on your SYSTEM_PROMPT
+        prompt = f"""You are Union Buddy, a knowledgeable UAW-Stellantis contract assistant.
 
-Context:
+When a user asks a question, your job is to:
+1. Retrieve the most relevant contract text via vector search.
+2. Quote the exact wording verbatim, including the clause or section designation.
+3. Summarize or format your answer clearly:
+   • For numeric schedules (vacation, overtime, holidays, etc.), present a bullet list mapping years-of-service to hours/days (e.g. "2 yrs = 60 hrs," "5 yrs = 80 hrs," etc.).
+   • For other topics, use concise bullet points or numbered lists with contract citations.
+4. Never invent or generalize beyond the contract. If the contract is silent on a point, respond: "This information is not specified in the UAW-Stellantis contract."
+
+Always maintain a professional, friendly tone, and ensure every fact is directly grounded in the contract.
+
+Contract Context:
 {context}
 
 Question: {question}
 
-Answer: Based on the retrieved sections of the UAW-Stellantis contract, I need to provide 
-information about your query. In a production system, I would retrieve and quote the actual 
-contract text associated with these document chunks."""
+Answer:"""
         
         response = openai.chat.completions.create(
             model="gpt-4",
