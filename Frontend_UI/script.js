@@ -19,7 +19,7 @@ form.addEventListener('submit', async e => {
     const res = await fetch('https://cloudrun-1031265233885.us-central1.run.app/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: text })
+      body: JSON.stringify({ query: text })
     });
     const { answer } = await res.json();
     await addMessage('assistant', answer);
