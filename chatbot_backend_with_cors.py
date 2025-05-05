@@ -88,8 +88,8 @@ def retrieve_chunk_content(chunk_id):
             metadata = data.get('metadata', {})
             
             # Optionally include metadata in the content
-            if metadata.get('heading'):
-                content = f"[{metadata['heading']}] {content}"
+            if metadata.get('section'):
+                content = f"[{metadata['section']}] {content}"
             
             return content
         else:
@@ -206,11 +206,14 @@ def chat():
         print(f"Found {len(neighbors)} neighbors", file=sys.stderr)
 
         answer = generate_answer(user_query, neighbors)
-        return jsonify({"answer": answer, "neighbors": neighbors})
+        
+        # Return only the answer, no debug info
+        return jsonify({"answer": answer})
+        
     except Exception as e:
         print(f"Error in chat endpoint: {str(e)}", file=sys.stderr)
         print(traceback.format_exc(), file=sys.stderr)
-        return jsonify({"error": str(e), "traceback": traceback.format_exc()}), 500
+        return jsonify({"error": str(e)}), 500
 
 @app.route("/health", methods=["GET"])
 def health():
