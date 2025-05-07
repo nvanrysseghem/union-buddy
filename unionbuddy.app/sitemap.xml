@@ -3,23 +3,22 @@
     <!-- Main page -->
     <url>
         <loc>https://unionbuddy.app/</loc>
-        <lastmod>2024-06-17</lastmod> <!-- Adjust the date as per the last update -->
+        <lastmod>2025-05-07</lastmod>
         <changefreq>monthly</changefreq>
         <priority>1.0</priority>
     </url>
     <!-- CSS Stylesheet -->
     <url>
         <loc>https://unionbuddy.app/styles.css</loc>
-        <lastmod>2024-06-17</lastmod> <!-- Adjust the date as per the last update -->
+        <lastmod>2025-05-07</lastmod>
         <changefreq>monthly</changefreq>
         <priority>0.8</priority>
     </url>
     <!-- JavaScript File -->
     <url>
         <loc>https://unionbuddy.app/script.js</loc>
-        <lastmod>2024-06-17</lastmod> <!-- Adjust the date as per the last update -->
+        <lastmod>2025-05-07</lastmod>
         <changefreq>monthly</changefreq>
         <priority>0.8</priority>
     </url>
 </urlset>
-
