@@ -3,7 +3,7 @@ const form = document.getElementById('chat-form');
 const input = document.getElementById('message-input');
 
 // Confirmed bucket asset base URL
-const ASSET_BASE = 'https://storage.googleapis.com/frontend_ui';
+const ASSET_BASE = 'https://storage.googleapis.com/unionbuddy.app';
 
 form.addEventListener('submit', async e => {
   e.preventDefault();
