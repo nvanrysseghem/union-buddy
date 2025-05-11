@@ -12,10 +12,10 @@ import time
 from pathlib import Path
 from dotenv import load_dotenv
 from google.cloud import firestore
-from google.cloud.firestore_admin_v1 import FirestoreAdminClient
-from google.cloud.firestore_admin_v1.types import Database
+from google.api_core.exceptions import NotFound, PermissionDenied, Forbidden
 from tqdm import tqdm
 import hashlib
+import subprocess
 
 # Load environment variables
 load_dotenv()
@@ -41,38 +41,43 @@ logging.basicConfig(
 )
 
 def create_firestore_database(project_id, database_id, location=DATABASE_LOCATION):
-    """Create a Firestore database if it doesn't exist"""
+    """Create a Firestore database using gcloud command line tool if it doesn't exist"""
     try:
-        admin_client = FirestoreAdminClient()
-        parent = f"projects/{project_id}"
-        
-        # List existing databases
-        response = admin_client.list_databases(parent=parent)
-        database_names = [db.name for db in response.databases]
-        
-        # Check if database already exists
-        full_db_path = f"{parent}/databases/{database_id}"
-        if any(full_db_path in db_name for db_name in database_names):
-            logging.info(f"Database {database_id} already exists in project {project_id}")
+        # Check if database exists by trying to initialize client
+        try:
+            db = firestore.Client(project=project_id, database=database_id)
+            # Try a simple operation to verify database exists
+            db.collection('test').document('test').get()
+            logging.info(f"Database {database_id} already exists and is accessible in project {project_id}")
             return True
+        except (NotFound, PermissionDenied, Forbidden) as e:
+            # Database likely doesn't exist or user doesn't have access
+            logging.info(f"Database not found or not accessible: {e}")
+            
+        # Use gcloud to create the database
+        logging.info(f"Creating database {database_id} in project {project_id}...")
+        cmd = [
+            "gcloud", "firestore", "databases", "create", 
+            "--project", project_id,
+            "--location", location,
+            "--database", database_id
+        ]
         
-        # Create database if it doesn't exist
-        database = Database()
-        database.type_ = Database.DatabaseType.FIRESTORE_NATIVE
+        result = subprocess.run(cmd, capture_output=True, text=True)
         
-        operation = admin_client.create_database(
-            parent=parent,
-            database=database,
-            database_id=database_id
-        )
-        
-        # Wait for operation to complete
-        result = operation.result()
-        logging.info(f"Created database: {result.name}")
-        return True
-        
+        if result.returncode == 0:
+            logging.info(f"Successfully created database {database_id}")
+            return True
+        else:
+            logging.error(f"Failed to create database: {result.stderr}")
+            # Try alternative approach if gcloud command fails
+            raise Exception(f"gcloud command failed: {result.stderr}")
+            
     except Exception as e:
         logging.error(f"Failed to create database: {e}")
+        logging.info("You may need to create the database manually through the GCP Console.")
+        logging.info("Visit https://console.cloud.google.com/firestore/databases to create a database.")
+        logging.info(f"Make sure to create a database with ID '{database_id}' in project '{project_id}'")
         raise
 
 def process_chunk(db, collection_ref, chunk):
