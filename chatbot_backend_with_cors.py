@@ -16,10 +16,12 @@ CORS(app)
 # Environment variables
 PROJECT_ID = os.environ.get("PROJECT_ID")
 REGION = os.environ.get("REGION")
-INDEX_ID = os.environ.get("INDEX_ID")
+INDEX_ID = os.environ.get("INDEX_ID", "Stellantis_Index_Deployed")  # Default to the deployed index name
 INDEX_ENDPOINT = os.environ.get("INDEX_ENDPOINT")
 VECTOR_SEARCH_ENDPOINT = os.environ.get("VECTOR_SEARCH_ENDPOINT")
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY")
+EMBEDDING_MODEL = os.environ.get("EMBEDDING_MODEL", "text-embedding-3-large")  # Use large model for 3072 dimensions
+EXPECTED_DIMENSIONS = 3072  # Expected dimensions for the Vector Search index
 
 # Initialize Firestore client
 db = firestore.Client()
@@ -32,6 +34,8 @@ print(f"INDEX_ID: {INDEX_ID}", file=sys.stderr)
 print(f"INDEX_ENDPOINT: {INDEX_ENDPOINT}", file=sys.stderr)
 print(f"VECTOR_SEARCH_ENDPOINT: {VECTOR_SEARCH_ENDPOINT}", file=sys.stderr)
 print(f"OPENAI_API_KEY: {'*' * 10 if OPENAI_API_KEY else 'None'}", file=sys.stderr)
+print(f"EMBEDDING_MODEL: {EMBEDDING_MODEL}", file=sys.stderr)
+print(f"EXPECTED_DIMENSIONS: {EXPECTED_DIMENSIONS}", file=sys.stderr)
 print("===========================", file=sys.stderr)
 
 missing_vars = [k for k, v in {
@@ -64,11 +68,17 @@ def embed_text(text):
     print(f"Embedding text: {text[:50]}...", file=sys.stderr)
     try:
         response = openai.embeddings.create(
-            model="text-embedding-3-small",
+            model=EMBEDDING_MODEL,  # Use large model for 3072 dimensions
             input=text
         )
         embedding = response.data[0].embedding
         print(f"Successfully embedded text, vector length: {len(embedding)}", file=sys.stderr)
+        
+        # Check if dimensions match the expected dimensions for the Vector Search index
+        if len(embedding) != EXPECTED_DIMENSIONS:
+            print(f"WARNING: Embedding dimensions {len(embedding)} don't match expected dimensions {EXPECTED_DIMENSIONS}", file=sys.stderr)
+            print(f"This may cause issues with Vector Search.", file=sys.stderr)
+        
         return embedding
     except Exception as e:
         print(f"Error during embedding: {str(e)}", file=sys.stderr)
@@ -79,6 +89,13 @@ def embed_text(text):
 def retrieve_chunk_content(chunk_id):
     """Retrieve the actual text content for a chunk ID from Firestore"""
     try:
+        # Skip embedding-only documents
+        if chunk_id.endswith('_embedding'):
+            print(f"Skipping embedding document: {chunk_id}", file=sys.stderr)
+            # Try to get the main document by removing the _embedding suffix
+            main_chunk_id = chunk_id.replace('_embedding', '')
+            return retrieve_chunk_content(main_chunk_id)
+        
         doc_ref = db.collection('contract_chunks').document(chunk_id)
         doc = doc_ref.get()
         
@@ -87,13 +104,38 @@ def retrieve_chunk_content(chunk_id):
             content = data.get('text', '')
             metadata = data.get('metadata', {})
             
-            # Optionally include metadata in the content
-            if metadata.get('section'):
-                content = f"[{metadata['section']}] {content}"
+            # Extract relevant metadata to enhance the content
+            page = metadata.get('page', '')
+            heading = metadata.get('heading', '')
+            article = metadata.get('article', '')
             
+            # Format content with metadata
+            if article:
+                content = f"[{article}] {content}"
+            elif heading:
+                content = f"[{heading}] {content}"
+            
+            if page:
+                content += f" (Page {page})"
+            
+            print(f"Retrieved content for {chunk_id}: {content[:100]}...", file=sys.stderr)
             return content
         else:
             print(f"Chunk {chunk_id} not found in Firestore", file=sys.stderr)
+            
+            # Check if there's an embedding document with this ID
+            embedding_doc_ref = db.collection('contract_chunks').document(f"{chunk_id}_embedding")
+            embedding_doc = embedding_doc_ref.get()
+            
+            if embedding_doc.exists:
+                print(f"Found embedding document for {chunk_id}, trying to retrieve main document", file=sys.stderr)
+                # Extract the chunk_id from the embedding document
+                embedding_data = embedding_doc.to_dict()
+                original_chunk_id = embedding_data.get('chunk_id')
+                
+                if original_chunk_id and original_chunk_id != chunk_id:
+                    return retrieve_chunk_content(original_chunk_id)
+            
             return f"[Content for {chunk_id} not found]"
             
     except Exception as e:
