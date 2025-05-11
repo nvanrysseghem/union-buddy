@@ -2,6 +2,7 @@
 """
 Upload contract chunks from JSONL file to Firestore, optimized for 3072-dimensional embeddings
 Reads the output from embed.py and uploads to Firestore for retrieval
+Includes database creation functionality
 """
 
 import os
@@ -11,6 +12,8 @@ import time
 from pathlib import Path
 from dotenv import load_dotenv
 from google.cloud import firestore
+from google.cloud.firestore_admin_v1 import FirestoreAdminClient
+from google.cloud.firestore_admin_v1.types import Database
 from tqdm import tqdm
 import hashlib
 
@@ -20,13 +23,15 @@ load_dotenv()
 # Configuration
 JSONL_PATH = Path(os.getenv("OUTPUT_JSONL", "Stellantis_National_Hourly.jsonl"))
 COLLECTION_NAME = os.getenv("FIRESTORE_COLLECTION", "contract_chunks")
-DATABASE_ID = os.getenv("FIRESTORE_DATABASE_ID", "stellantis-national-hourly")
+DATABASE_ID = os.getenv("FIRESTORE_DATABASE_ID", "(default)")
+PROJECT_ID = os.getenv("GOOGLE_CLOUD_PROJECT", "animated-spider-427401-f6")
 # This is critical - use separate documents for 3072-dimensional embeddings
 STORE_EMBEDDINGS_SEPARATELY = True
 # Other settings
 MAX_RETRIES = int(os.getenv("MAX_RETRIES", 3))
 RETRY_DELAY = float(os.getenv("RETRY_DELAY", 2))
 NEIGHBOR_COUNT = int(os.getenv("NEIGHBOR_COUNT", 15))
+DATABASE_LOCATION = os.getenv("DATABASE_LOCATION", "us-central1")
 
 # Setup logging
 logging.basicConfig(
@@ -34,6 +39,41 @@ logging.basicConfig(
     format='[%(asctime)s] %(levelname)s: %(message)s',
     datefmt='%Y-%m-%d %H:%M:%S'
 )
+
+def create_firestore_database(project_id, database_id, location=DATABASE_LOCATION):
+    """Create a Firestore database if it doesn't exist"""
+    try:
+        admin_client = FirestoreAdminClient()
+        parent = f"projects/{project_id}"
+        
+        # List existing databases
+        databases = admin_client.list_databases(parent=parent)
+        database_names = [db.name for db in databases]
+        
+        # Check if database already exists
+        full_db_path = f"{parent}/databases/{database_id}"
+        if any(full_db_path in db_name for db_name in database_names):
+            logging.info(f"Database {database_id} already exists in project {project_id}")
+            return True
+        
+        # Create database if it doesn't exist
+        database = Database()
+        database.type_ = Database.DatabaseType.FIRESTORE_NATIVE
+        
+        operation = admin_client.create_database(
+            parent=parent,
+            database=database,
+            database_id=database_id
+        )
+        
+        # Wait for operation to complete
+        result = operation.result()
+        logging.info(f"Created database: {result.name}")
+        return True
+        
+    except Exception as e:
+        logging.error(f"Failed to create database: {e}")
+        raise
 
 def process_chunk(db, collection_ref, chunk):
     """Process a single chunk and upload it to Firestore with separate embedding storage"""
@@ -109,12 +149,12 @@ def process_chunk(db, collection_ref, chunk):
         logging.error(f"Error processing chunk {chunk.get('id', 'unknown')}: {e}")
         return False
 
-def upload_chunks_to_firestore(jsonl_path, collection_name, database_id):
+def upload_chunks_to_firestore(jsonl_path, collection_name, database_id, project_id):
     """Upload chunks to Firestore using individual document approach"""
     try:
-        # Initialize client
-        db = firestore.Client(database=database_id)
-        logging.info(f"Connecting to Firestore database: {database_id}")
+        # Initialize client with specific project
+        db = firestore.Client(project=project_id, database=database_id)
+        logging.info(f"Connecting to Firestore database: {database_id} in project: {project_id}")
         
         collection_ref = db.collection(collection_name)
         
@@ -202,6 +242,13 @@ def main():
         if not os.environ.get('GOOGLE_APPLICATION_CREDENTIALS'):
             logging.warning("GOOGLE_APPLICATION_CREDENTIALS not set. Using default credentials.")
         
+        logging.info(f"Starting process with project ID: {PROJECT_ID}")
+        logging.info(f"Target database: {DATABASE_ID}")
+        
+        # Ensure database exists
+        logging.info(f"Ensuring database exists (creating if needed)...")
+        create_firestore_database(PROJECT_ID, DATABASE_ID)
+        
         logging.info(f"Starting upload to Firestore database: {DATABASE_ID}")
         logging.info(f"Using collection: {COLLECTION_NAME}")
         logging.info(f"Using JSONL file: {JSONL_PATH}")
@@ -209,13 +256,13 @@ def main():
         logging.info("Using separate document storage for 3072-dimensional embeddings")
         
         start_time = time.time()
-        upload_chunks_to_firestore(JSONL_PATH, COLLECTION_NAME, DATABASE_ID)
+        upload_chunks_to_firestore(JSONL_PATH, COLLECTION_NAME, DATABASE_ID, PROJECT_ID)
         elapsed_time = time.time() - start_time
         
         logging.info(f"Process completed in {elapsed_time:.2f} seconds")
         
     except Exception as e:
-        logging.error(f"Upload failed: {e}")
+        logging.error(f"Process failed: {e}")
         raise
 
 if __name__ == "__main__":
