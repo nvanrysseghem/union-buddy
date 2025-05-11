@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env pyth on3
 import argparse
 import os
 import json
