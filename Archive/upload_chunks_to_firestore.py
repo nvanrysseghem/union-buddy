@@ -47,8 +47,8 @@ def create_firestore_database(project_id, database_id, location=DATABASE_LOCATIO
         parent = f"projects/{project_id}"
         
         # List existing databases
-        databases = admin_client.list_databases(parent=parent)
-        database_names = [db.name for db in databases]
+        response = admin_client.list_databases(parent=parent)
+        database_names = [db.name for db in response.databases]
         
         # Check if database already exists
         full_db_path = f"{parent}/databases/{database_id}"
