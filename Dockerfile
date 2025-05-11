@@ -15,4 +15,4 @@ COPY . .
 EXPOSE 8080
 
 # Run the application
-CMD ["python", "chatbot_backend_with_cors.py"]
+CMD ["python", "main.py"]
