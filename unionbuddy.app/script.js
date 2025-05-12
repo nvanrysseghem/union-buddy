@@ -4,6 +4,17 @@ const input = document.getElementById('message-input');
 
 const ASSET_BASE = 'https://storage.googleapis.com/unionbuddy.app';
 
+// Configure marked.js options before using it
+marked.setOptions({
+  gfm: true,
+  tables: true,
+  breaks: true,
+  pedantic: false,
+  sanitize: false,
+  smartLists: true,
+  smartypants: false
+});
+
 form.addEventListener('submit', async e => {
   e.preventDefault();
   const text = input.value.trim();
@@ -29,7 +40,10 @@ form.addEventListener('submit', async e => {
 // Properly convert markdown to HTML with marked.js
 const markdownToHtml = (md) => {
   try {
-    return marked.parse(md);
+    const renderedHTML = marked.parse(md);
+    console.log('Original markdown:', md);
+    console.log('Rendered HTML:', renderedHTML);
+    return renderedHTML;
   } catch (err) {
     console.error('Markdown parsing error:', err);
     return `<p>Error rendering markdown: ${md}</p>`;
@@ -45,11 +59,14 @@ function addMessage(sender, text) {
       ? `${ASSET_BASE}/user.png`
       : `${ASSET_BASE}/logo.png`;
 
+    // Generate the HTML for the message content
+    const htmlContent = markdownToHtml(text);
+
     el.innerHTML = `
       <div class="avatar">
         <img src="${avatarUrl}" alt="${sender} avatar" />
       </div>
-      <div class="text">${markdownToHtml(text)}</div>
+      <div class="text">${htmlContent}</div>
     `;
 
     messagesContainer.appendChild(el);
@@ -57,10 +74,3 @@ function addMessage(sender, text) {
     resolve();
   });
 }
-
-// If you want to test with an initial message
-// window.addEventListener('DOMContentLoaded', async () => {
-//   setTimeout(async () => {
-//     await addMessage('assistant', 'Hello! I\'m Union Buddy, here to help with UAW-Stellantis contract questions. What would you like to know?');
-//   }, 500);
-// });
