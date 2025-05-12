@@ -119,6 +119,7 @@ header h1 {
   max-width: 80%;
   word-wrap: break-word;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  line-height: 1.4;
 }
 
 /* ===== MARKDOWN STYLING ===== */
@@ -131,6 +132,7 @@ header h1 {
   margin-top: 1em;
   margin-bottom: 0.5em;
   color: var(--primary-light);
+  font-weight: bold;
 }
 
 .message .text h1 { font-size: 1.6em; }
@@ -152,8 +154,6 @@ header h1 {
   border-collapse: collapse;
   margin: 1em 0;
   width: 100%;
-  overflow-x: auto;
-  display: block;
 }
 
 .message .text th, 
@@ -169,6 +169,29 @@ header h1 {
 }
 
 .message .text tr:nth-child(even) {
+  background-color: rgba(255, 255, 255, 0.05);
+}
+
+/* Ensure tables are properly styled and visible */
+.message .text table {
+  display: table;
+  width: 100%;
+  margin: 15px 0;
+  overflow-x: auto;
+  border-spacing: 0;
+}
+
+.message .text table th,
+.message .text table td {
+  border: 1px solid #3a3a3c;
+  padding: 6px 8px;
+}
+
+.message .text table thead th {
+  background-color: rgba(88, 101, 242, 0.2);
+}
+
+.message .text table tbody tr:nth-child(odd) {
   background-color: rgba(255, 255, 255, 0.05);
 }
 
@@ -205,6 +228,10 @@ header h1 {
 
 .message .text a:hover {
   text-decoration: underline;
+}
+
+.message .text p {
+  margin: 0.5em 0;
 }
 
 form {
