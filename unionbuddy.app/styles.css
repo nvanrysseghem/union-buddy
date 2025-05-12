@@ -88,6 +88,7 @@ header h1 {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+  height: 70vh; /* Set a fixed height for messages container */
 }
 
 .message {
@@ -118,6 +119,92 @@ header h1 {
   max-width: 80%;
   word-wrap: break-word;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+/* ===== MARKDOWN STYLING ===== */
+.message .text h1, 
+.message .text h2, 
+.message .text h3, 
+.message .text h4, 
+.message .text h5, 
+.message .text h6 {
+  margin-top: 1em;
+  margin-bottom: 0.5em;
+  color: var(--primary-light);
+}
+
+.message .text h1 { font-size: 1.6em; }
+.message .text h2 { font-size: 1.4em; }
+.message .text h3 { font-size: 1.2em; }
+
+.message .text ul, 
+.message .text ol {
+  margin-left: 1.5em;
+  margin-bottom: 1em;
+  padding-left: 0;
+}
+
+.message .text li {
+  margin-bottom: 0.5em;
+}
+
+.message .text table {
+  border-collapse: collapse;
+  margin: 1em 0;
+  width: 100%;
+  overflow-x: auto;
+  display: block;
+}
+
+.message .text th, 
+.message .text td {
+  border: 1px solid var(--input-border);
+  padding: 8px;
+  text-align: left;
+}
+
+.message .text th {
+  background-color: rgba(255, 255, 255, 0.1);
+  font-weight: bold;
+}
+
+.message .text tr:nth-child(even) {
+  background-color: rgba(255, 255, 255, 0.05);
+}
+
+.message .text code {
+  background-color: rgba(0, 0, 0, 0.3);
+  padding: 2px 4px;
+  border-radius: 3px;
+  font-family: monospace;
+}
+
+.message .text pre {
+  background-color: rgba(0, 0, 0, 0.3);
+  padding: 1em;
+  border-radius: var(--radius);
+  overflow-x: auto;
+}
+
+.message .text pre code {
+  background-color: transparent;
+  padding: 0;
+}
+
+.message .text blockquote {
+  border-left: 4px solid var(--primary);
+  padding-left: 1em;
+  margin-left: 0;
+  color: #aaa;
+}
+
+.message .text a {
+  color: var(--primary-light);
+  text-decoration: none;
+}
+
+.message .text a:hover {
+  text-decoration: underline;
 }
 
 form {
