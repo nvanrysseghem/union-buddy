@@ -4,16 +4,19 @@ const input = document.getElementById('message-input');
 
 const ASSET_BASE = 'https://storage.googleapis.com/unionbuddy.app';
 
-// Configure marked.js options before using it
+// Configure marked.js options
 marked.setOptions({
   gfm: true,
-  tables: true,
   breaks: true,
-  pedantic: false,
+  tables: true,
+  headerIds: false,
+  mangle: false,
   sanitize: false,
   smartLists: true,
   smartypants: false
 });
+
+console.log('Marked options set in script.js');
 
 form.addEventListener('submit', async e => {
   e.preventDefault();
@@ -30,6 +33,7 @@ form.addEventListener('submit', async e => {
       body: JSON.stringify({ query: text })
     });
     const { answer } = await res.json();
+    console.log('Received answer:', answer); // Log the answer for debugging
     await addMessage('assistant', answer);
   } catch (err) {
     console.error('Chat error:', err);
@@ -37,11 +41,12 @@ form.addEventListener('submit', async e => {
   }
 });
 
-// Properly convert markdown to HTML with marked.js
+// Convert markdown to HTML with marked.js
 const markdownToHtml = (md) => {
   try {
-    const renderedHTML = marked.parse(md);
     console.log('Original markdown:', md);
+    // Force marked to treat the content as GFM with tables
+    const renderedHTML = marked.parse(md, { gfm: true, tables: true });
     console.log('Rendered HTML:', renderedHTML);
     return renderedHTML;
   } catch (err) {
@@ -74,3 +79,30 @@ function addMessage(sender, text) {
     resolve();
   });
 }
+
+// Temporary debugging function - Add this to easily test the Markdown rendering
+window.testMarkdown = function() {
+  const testMarkdown = `
+## Vacation Time Entitlement
+
+| Years of Service | Hours | Days |
+|------------------|-------|------|
+| 0 but < 1 year   | 40    | 5    |
+| 1 but < 3 years  | 40    | 5    |
+| 3 but < 5 years  | 60    | 7.5  |
+| 5 but < 10 years | 80    | 10   |
+| 10 but < 15 years| 100   | 12.5 |
+| 15 but < 20 years| 120   | 15   |
+| 20 or more years | 160   | 20   |
+
+Would you like more information about vacation scheduling?
+  `;
+  
+  addMessage('assistant', testMarkdown);
+  console.log('Test markdown added');
+};
+
+// Uncomment to run test when page loads
+// window.addEventListener('DOMContentLoaded', () => {
+//   setTimeout(() => window.testMarkdown(), 1000);
+// });
