@@ -150,29 +150,39 @@ header h1 {
   margin-bottom: 0.5em;
 }
 
-/* Critical table styles - Make sure these are applied correctly */
+/* Enhanced table styles with !important to override any conflicting styles */
 .message .text table {
-  border-collapse: collapse;
-  margin: 1em 0;
-  width: 100%;
-  display: table !important; /* Force tables to be displayed as tables */
-  table-layout: fixed;
+  border-collapse: collapse !important;
+  margin: 1em 0 !important;
+  width: 100% !important;
+  display: table !important;
+  table-layout: auto !important;
+  overflow-x: auto !important;
+  background-color: rgba(40, 40, 45, 0.6) !important;
+  border: 1px solid var(--input-border) !important;
 }
 
 .message .text table th,
 .message .text table td {
-  border: 1px solid var(--input-border);
-  padding: 8px;
-  text-align: left;
+  border: 1px solid var(--input-border) !important;
+  padding: 8px !important;
+  text-align: left !important;
+  font-weight: normal !important;
 }
 
 .message .text table th {
-  background-color: rgba(255, 255, 255, 0.1);
-  font-weight: bold;
+  background-color: rgba(88, 101, 242, 0.2) !important;
+  font-weight: bold !important;
+  color: var(--primary-light) !important;
 }
 
 .message .text table tr:nth-child(even) {
-  background-color: rgba(255, 255, 255, 0.05);
+  background-color: rgba(255, 255, 255, 0.05) !important;
+}
+
+/* Additional styling for table cells if needed */
+.message .text table tr:hover {
+  background-color: rgba(255, 255, 255, 0.08) !important;
 }
 
 .message .text code {
@@ -212,6 +222,17 @@ header h1 {
 
 .message .text p {
   margin: 0.5em 0;
+}
+
+/* If tables are still broken, try forcing them with direct child selectors */
+.text > table {
+  display: table !important;
+  width: 100% !important;
+}
+
+.text > table > tbody > tr > td,
+.text > table > thead > tr > th {
+  display: table-cell !important;
 }
 
 form {
@@ -270,6 +291,7 @@ form button:active::after {
   animation: ripple 0.6s ease-out;
 }
 
+/* Animations */
 @keyframes slideUp {
   from {
     transform: translateY(30px);
