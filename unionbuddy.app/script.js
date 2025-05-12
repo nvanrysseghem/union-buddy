@@ -26,7 +26,15 @@ form.addEventListener('submit', async e => {
   }
 });
 
-const markdownToHtml = (md) => marked.parse(md);
+// Properly convert markdown to HTML with marked.js
+const markdownToHtml = (md) => {
+  try {
+    return marked.parse(md);
+  } catch (err) {
+    console.error('Markdown parsing error:', err);
+    return `<p>Error rendering markdown: ${md}</p>`;
+  }
+};
 
 function addMessage(sender, text) {
   return new Promise(resolve => {
@@ -49,3 +57,10 @@ function addMessage(sender, text) {
     resolve();
   });
 }
+
+// If you want to test with an initial message
+// window.addEventListener('DOMContentLoaded', async () => {
+//   setTimeout(async () => {
+//     await addMessage('assistant', 'Hello! I\'m Union Buddy, here to help with UAW-Stellantis contract questions. What would you like to know?');
+//   }, 500);
+// });
