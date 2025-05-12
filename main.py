@@ -13,7 +13,7 @@ from google.cloud import firestore
 app = Flask(__name__)
 CORS(app)
 
-# Environment variables.
+# Environment variables
 PROJECT_ID = os.environ.get("PROJECT_ID")
 REGION = os.environ.get("REGION")
 INDEX_ID = os.environ.get("INDEX_ID", "Stellantis_Index_Deployed")  # Default to the deployed index name
@@ -166,38 +166,66 @@ def generate_answer(question, neighbors):
         
         context = "\n\n".join(context_parts)
         
-        # IMPROVED Prompt template with properly escaped Markdown
-        table_example = """## Vacation Time Entitlement
-
-| Years of Service | Hours | Days |
-|------------------|-------|------|
-| 0 but < 1 year   | 40    | 5    |
-| 1 but < 3 years  | 40    | 5    |
-| 3 but < 5 years  | 60    | 7.5  |
-| 5 but < 10 years | 80    | 10   |
-| 10 but < 15 years| 100   | 12.5 |
-| 15 but < 20 years| 120   | 15   |
-| 20 or more years | 160   | 20   |"""
-        
+        # Updated prompt to use HTML tables instead of Markdown tables
         prompt = f"""You are Union Buddy, a knowledgeable UAW-Stellantis contract assistant.
 
-When answering questions, use proper Markdown formatting that will be rendered by the marked.js library:
+When answering questions, use a mix of Markdown and HTML formatting:
 
-1. Use proper Markdown syntax for everything - this is critical
-2. For headings, use '## Heading' syntax (with a space after the #)
-3. For tables, use standard Markdown table syntax with pipes and dashes
-4. For lists, use standard Markdown list syntax with dashes or numbers
-5. Never use HTML tags directly
+1. Use Markdown for headers (## Heading) and general text formatting
+2. Use HTML for tables with this format:
 
-For vacation entitlements and similar structured information, use tables like this:
+For vacation entitlements and similar information, use HTML tables like this:
 
-{table_example}
+<h2>Vacation Time Entitlement</h2>
+<table style="border-collapse: collapse; width: 100%; border: 1px solid #3a3a3c;">
+  <thead>
+    <tr>
+      <th style="border: 1px solid #3a3a3c; padding: 8px; background-color: rgba(88, 101, 242, 0.2);">Years of Service</th>
+      <th style="border: 1px solid #3a3a3c; padding: 8px; background-color: rgba(88, 101, 242, 0.2);">Hours</th>
+      <th style="border: 1px solid #3a3a3c; padding: 8px; background-color: rgba(88, 101, 242, 0.2);">Days</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td style="border: 1px solid #3a3a3c; padding: 8px;">0 but &lt; 1 year</td>
+      <td style="border: 1px solid #3a3a3c; padding: 8px;">40</td>
+      <td style="border: 1px solid #3a3a3c; padding: 8px;">5</td>
+    </tr>
+    <tr style="background-color: rgba(255, 255, 255, 0.05);">
+      <td style="border: 1px solid #3a3a3c; padding: 8px;">1 but &lt; 3 years</td>
+      <td style="border: 1px solid #3a3a3c; padding: 8px;">40</td>
+      <td style="border: 1px solid #3a3a3c; padding: 8px;">5</td>
+    </tr>
+    <tr>
+      <td style="border: 1px solid #3a3a3c; padding: 8px;">3 but &lt; 5 years</td>
+      <td style="border: 1px solid #3a3a3c; padding: 8px;">60</td>
+      <td style="border: 1px solid #3a3a3c; padding: 8px;">7.5</td>
+    </tr>
+    <tr style="background-color: rgba(255, 255, 255, 0.05);">
+      <td style="border: 1px solid #3a3a3c; padding: 8px;">5 but &lt; 10 years</td>
+      <td style="border: 1px solid #3a3a3c; padding: 8px;">80</td>
+      <td style="border: 1px solid #3a3a3c; padding: 8px;">10</td>
+    </tr>
+    <tr>
+      <td style="border: 1px solid #3a3a3c; padding: 8px;">10 but &lt; 15 years</td>
+      <td style="border: 1px solid #3a3a3c; padding: 8px;">100</td>
+      <td style="border: 1px solid #3a3a3c; padding: 8px;">12.5</td>
+    </tr>
+    <tr style="background-color: rgba(255, 255, 255, 0.05);">
+      <td style="border: 1px solid #3a3a3c; padding: 8px;">15 but &lt; 20 years</td>
+      <td style="border: 1px solid #3a3a3c; padding: 8px;">120</td>
+      <td style="border: 1px solid #3a3a3c; padding: 8px;">15</td>
+    </tr>
+    <tr>
+      <td style="border: 1px solid #3a3a3c; padding: 8px;">20 or more years</td>
+      <td style="border: 1px solid #3a3a3c; padding: 8px;">160</td>
+      <td style="border: 1px solid #3a3a3c; padding: 8px;">20</td>
+    </tr>
+  </tbody>
+</table>
 
 Always maintain a professional, friendly tone and end your response with a follow-up question.
 If information is not in the contract, clearly state: "This information is not specified in the UAW-Stellantis contract."
-
-Do not use any formatting or symbols that are not standard Markdown. 
-Make sure to add line breaks between elements like headings, paragraphs, and tables.
 
 Contract Context:
 {context}
