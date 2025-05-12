@@ -150,48 +150,28 @@ header h1 {
   margin-bottom: 0.5em;
 }
 
+/* Critical table styles - Make sure these are applied correctly */
 .message .text table {
   border-collapse: collapse;
   margin: 1em 0;
   width: 100%;
+  display: table !important; /* Force tables to be displayed as tables */
+  table-layout: fixed;
 }
 
-.message .text th, 
-.message .text td {
+.message .text table th,
+.message .text table td {
   border: 1px solid var(--input-border);
   padding: 8px;
   text-align: left;
 }
 
-.message .text th {
+.message .text table th {
   background-color: rgba(255, 255, 255, 0.1);
   font-weight: bold;
 }
 
-.message .text tr:nth-child(even) {
-  background-color: rgba(255, 255, 255, 0.05);
-}
-
-/* Ensure tables are properly styled and visible */
-.message .text table {
-  display: table;
-  width: 100%;
-  margin: 15px 0;
-  overflow-x: auto;
-  border-spacing: 0;
-}
-
-.message .text table th,
-.message .text table td {
-  border: 1px solid #3a3a3c;
-  padding: 6px 8px;
-}
-
-.message .text table thead th {
-  background-color: rgba(88, 101, 242, 0.2);
-}
-
-.message .text table tbody tr:nth-child(odd) {
+.message .text table tr:nth-child(even) {
   background-color: rgba(255, 255, 255, 0.05);
 }
 
