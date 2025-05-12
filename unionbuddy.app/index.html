@@ -2,40 +2,52 @@
 <html lang="en">
 <head>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Union Buddy</title>
-  <!-- bucket‐hosted favicon -->
-  <link rel="icon" href="https://storage.googleapis.com/unionbuddy.app/logo.png" />
-  <!-- versioned CSS to bust cache -->
-  <link rel="stylesheet" href="styles.css?v=2" />
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Union Buddy</title>
+    <!-- bucket‐hosted favicon -->
+    <link rel="icon" href="https://storage.googleapis.com/unionbuddy.app/logo.png" />
+    <!-- versioned CSS to bust cache -->
+    <link rel="stylesheet" href="styles.css?v=3" />
 </head>
 <body>
-  <header>
-    <img
-      src="https://storage.googleapis.com/unionbuddy.app/logo.png"
-      alt="Union Buddy Logo"
-      class="logo"
-    />
-    <h1>Union Buddy</h1>
-  </header>
-
-  <main class="chat-wrapper">
-    <div class="chat-container">
-      <div class="messages" id="messages"></div>
-      <form id="chat-form">
-        <input
-          type="text"
-          id="message-input"
-          placeholder="Type a message…"
-          autocomplete="off"
-          required
+    <header>
+        <img
+            src="https://storage.googleapis.com/unionbuddy.app/logo.png"
+            alt="Union Buddy Logo"
+            class="logo"
         />
-        <button type="submit">Send</button>
-      </form>
-    </div>
-  </main>
+        <h1>Union Buddy</h1>
+    </header>
 
-  <script src="script.js"></script>
+    <main class="chat-wrapper">
+        <div class="chat-container">
+            <div class="messages" id="messages"></div>
+            <form id="chat-form">
+                <input
+                    type="text"
+                    id="message-input"
+                    placeholder="Type a message…"
+                    autocomplete="off"
+                    required
+                />
+                <button type="submit">Send</button>
+            </form>
+        </div>
+    </main>
+
+    <script>
+        // Configure marked.js options - this is critical for proper table rendering
+        marked.setOptions({
+            gfm: true,
+            tables: true,
+            breaks: true,
+            pedantic: false,
+            sanitize: false,
+            smartLists: true,
+            smartypants: false
+        });
+    </script>
+    <script src="script.js"></script>
 </body>
 </html>
