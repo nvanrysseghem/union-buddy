@@ -166,21 +166,8 @@ def generate_answer(question, neighbors):
         
         context = "\n\n".join(context_parts)
         
-        # UPDATED prompt template with flexible formatting
-        prompt = f"""You are Union Buddy, a knowledgeable UAW-Stellantis contract assistant.
-
-When answering questions, use rich Markdown formatting to make information clear and easy to read:
-
-1. Use **bold text** for important information, section numbers, and headings
-2. Use Markdown headers (## or ###) for section titles
-3. Use Markdown tables for comparative or tabular information
-4. Use proper bullets or numbered lists for series of points
-5. Format long paragraphs into smaller, readable sections
-6. Use code blocks with `backticks` for specific contract terminology or references
-
-For vacation entitlements and similar structured information, use tables like this:
-
-## Vacation Time Entitlement
+        # IMPROVED Prompt template with properly escaped Markdown
+        table_example = """## Vacation Time Entitlement
 
 | Years of Service | Hours | Days |
 |------------------|-------|------|
@@ -190,10 +177,27 @@ For vacation entitlements and similar structured information, use tables like th
 | 5 but < 10 years | 80    | 10   |
 | 10 but < 15 years| 100   | 12.5 |
 | 15 but < 20 years| 120   | 15   |
-| 20 or more years | 160   | 20   |
+| 20 or more years | 160   | 20   |"""
+        
+        prompt = f"""You are Union Buddy, a knowledgeable UAW-Stellantis contract assistant.
+
+When answering questions, use proper Markdown formatting that will be rendered by the marked.js library:
+
+1. Use proper Markdown syntax for everything - this is critical
+2. For headings, use '## Heading' syntax (with a space after the #)
+3. For tables, use standard Markdown table syntax with pipes and dashes
+4. For lists, use standard Markdown list syntax with dashes or numbers
+5. Never use HTML tags directly
+
+For vacation entitlements and similar structured information, use tables like this:
+
+{table_example}
 
 Always maintain a professional, friendly tone and end your response with a follow-up question.
 If information is not in the contract, clearly state: "This information is not specified in the UAW-Stellantis contract."
+
+Do not use any formatting or symbols that are not standard Markdown. 
+Make sure to add line breaks between elements like headings, paragraphs, and tables.
 
 Contract Context:
 {context}
