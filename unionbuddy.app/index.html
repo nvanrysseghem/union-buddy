@@ -1,14 +1,15 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <!-- Use a specific version of marked.js to ensure compatibility -->
+    <script src="https://cdn.jsdelivr.net/npm/marked@4.3.0/marked.min.js"></script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Union Buddy</title>
     <!-- bucket‐hosted favicon -->
     <link rel="icon" href="https://storage.googleapis.com/unionbuddy.app/logo.png" />
-    <!-- versioned CSS to bust cache -->
-    <link rel="stylesheet" href="styles.css?v=3" />
+    <!-- Updated CSS version to force cache refresh -->
+    <link rel="stylesheet" href="styles.css?v=4" />
 </head>
 <body>
     <header>
@@ -37,17 +38,24 @@
     </main>
 
     <script>
-        // Configure marked.js options - this is critical for proper table rendering
-        marked.setOptions({
-            gfm: true,
-            tables: true,
-            breaks: true,
-            pedantic: false,
-            sanitize: false,
-            smartLists: true,
-            smartypants: false
+        // Configure marked.js options immediately after loading
+        document.addEventListener('DOMContentLoaded', function() {
+            if (typeof marked !== 'undefined') {
+                marked.setOptions({
+                    gfm: true,
+                    tables: true,
+                    breaks: true,
+                    pedantic: false,
+                    sanitize: false,
+                    smartLists: true,
+                    smartypants: false
+                });
+                console.log('Marked.js configuration applied.');
+            } else {
+                console.error('Marked.js library not loaded!');
+            }
         });
     </script>
-    <script src="script.js"></script>
+    <script src="script.js?v=2"></script>
 </body>
 </html>
