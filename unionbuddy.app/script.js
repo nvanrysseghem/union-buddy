@@ -2,7 +2,6 @@ const messagesContainer = document.getElementById('messages');
 const form = document.getElementById('chat-form');
 const input = document.getElementById('message-input');
 
-// Confirmed bucket asset base URL
 const ASSET_BASE = 'https://storage.googleapis.com/unionbuddy.app';
 
 form.addEventListener('submit', async e => {
@@ -11,10 +10,8 @@ form.addEventListener('submit', async e => {
   if (!text) return;
   input.value = '';
 
-  // Display the user's message
   await addMessage('user', text);
 
-  // Fetch assistant reply
   try {
     const res = await fetch('https://cloudrun-1031265233885.us-central1.run.app/chat', {
       method: 'POST',
@@ -29,12 +26,13 @@ form.addEventListener('submit', async e => {
   }
 });
 
+const markdownToHtml = (md) => marked.parse(md);
+
 function addMessage(sender, text) {
   return new Promise(resolve => {
     const el = document.createElement('div');
     el.className = `message ${sender}`;
 
-    // Use the confirmed public URLs
     const avatarUrl = sender === 'user'
       ? `${ASSET_BASE}/user.png`
       : `${ASSET_BASE}/logo.png`;
@@ -43,13 +41,11 @@ function addMessage(sender, text) {
       <div class="avatar">
         <img src="${avatarUrl}" alt="${sender} avatar" />
       </div>
-      <div class="text">${text}</div>
+      <div class="text">${markdownToHtml(text)}</div>
     `;
 
     messagesContainer.appendChild(el);
     messagesContainer.scrollTo({ top: messagesContainer.scrollHeight, behavior: 'smooth' });
-
-    // Wait for CSS animation to finish before resolving
-    el.addEventListener('animationend', () => resolve(), { once: true });
+    resolve();
   });
 }
