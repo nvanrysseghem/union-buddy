@@ -13,7 +13,7 @@ from google.cloud import firestore
 app = Flask(__name__)
 CORS(app)
 
-# Environment variables
+# Environment variables.
 PROJECT_ID = os.environ.get("PROJECT_ID")
 REGION = os.environ.get("REGION")
 INDEX_ID = os.environ.get("INDEX_ID", "Stellantis_Index_Deployed")  # Default to the deployed index name
