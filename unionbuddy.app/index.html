@@ -1,15 +1,15 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <!-- Use a specific version of marked.js to ensure compatibility -->
+    <!-- Use a specific version of marked.js -->
     <script src="https://cdn.jsdelivr.net/npm/marked@4.3.0/marked.min.js"></script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Union Buddy</title>
     <!-- bucket‐hosted favicon -->
     <link rel="icon" href="https://storage.googleapis.com/unionbuddy.app/logo.png" />
-    <!-- Updated CSS version to force cache refresh -->
-    <link rel="stylesheet" href="styles.css?v=4" />
+    <!-- versioned CSS to bust cache -->
+    <link rel="stylesheet" href="styles.css?v=5" />
 </head>
 <body>
     <header>
@@ -38,24 +38,21 @@
     </main>
 
     <script>
-        // Configure marked.js options immediately after loading
-        document.addEventListener('DOMContentLoaded', function() {
-            if (typeof marked !== 'undefined') {
-                marked.setOptions({
-                    gfm: true,
-                    tables: true,
-                    breaks: true,
-                    pedantic: false,
-                    sanitize: false,
-                    smartLists: true,
-                    smartypants: false
-                });
-                console.log('Marked.js configuration applied.');
-            } else {
-                console.error('Marked.js library not loaded!');
-            }
+        // Configure marked.js immediately
+        window.addEventListener('DOMContentLoaded', function() {
+            marked.setOptions({
+                gfm: true,
+                breaks: true,
+                tables: true,
+                headerIds: false,
+                mangle: false,
+                sanitize: false,
+                smartLists: true,
+                smartypants: false
+            });
+            console.log('Marked.js configured with tables enabled');
         });
     </script>
-    <script src="script.js?v=2"></script>
+    <script src="script.js?v=3"></script>
 </body>
 </html>
