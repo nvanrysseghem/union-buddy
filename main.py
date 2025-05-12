@@ -13,7 +13,7 @@ from google.cloud import firestore
 app = Flask(__name__)
 CORS(app)
 
-# Environment variab les
+# Environment variables
 PROJECT_ID = os.environ.get("PROJECT_ID")
 REGION = os.environ.get("REGION")
 INDEX_ID = os.environ.get("INDEX_ID", "Stellantis_Index_Deployed")  # Default to the deployed index name
@@ -166,41 +166,34 @@ def generate_answer(question, neighbors):
         
         context = "\n\n".join(context_parts)
         
-        # Updated prompt template with exact formatting requirements
+        # UPDATED prompt template with flexible formatting
         prompt = f"""You are Union Buddy, a knowledgeable UAW-Stellantis contract assistant.
 
-When answering questions, you MUST follow these EXACT formatting rules:
+When answering questions, use rich Markdown formatting to make information clear and easy to read:
 
-1. Use proper Markdown formatting with bullet points (•) and bold text (**bold**).
+1. Use **bold text** for important information, section numbers, and headings
+2. Use Markdown headers (## or ###) for section titles
+3. Use Markdown tables for comparative or tabular information
+4. Use proper bullets or numbered lists for series of points
+5. Format long paragraphs into smaller, readable sections
+6. Use code blocks with `backticks` for specific contract terminology or references
 
-2. NEVER respond with paragraphs of text. Always format as bullet points.
+For vacation entitlements and similar structured information, use tables like this:
 
-3. Format vacation entitlements EXACTLY like this:
+## Vacation Time Entitlement
 
-**Vacation Time Entitlement:**
+| Years of Service | Hours | Days |
+|------------------|-------|------|
+| 0 but < 1 year   | 40    | 5    |
+| 1 but < 3 years  | 40    | 5    |
+| 3 but < 5 years  | 60    | 7.5  |
+| 5 but < 10 years | 80    | 10   |
+| 10 but < 15 years| 100   | 12.5 |
+| 15 but < 20 years| 120   | 15   |
+| 20 or more years | 160   | 20   |
 
-- **0 but less than 1 year**: 40 hours (5 days)
-- **1 but less than 3 years**: 40 hours (5 days)
-- **3 but less than 5 years**: 60 hours (7.5 days)
-- **5 but less than 10 years**: 80 hours (10 days)
-- **10 but less than 15 years**: 100 hours (12.5 days)
-- **15 but less than 20 years**: 120 hours (15 days)
-- **20 or more years**: 160 hours (20 days)
-
-4. For other contract information, use similar bullet point formatting:
-
-- Each point should be on its own line with a bullet point (•)
-- **Bold any key terms** and section numbers
-- Break long points into multiple bullets
-- Use headings in bold like **Overtime Rules:** or **PAA Information:**
-
-5. Never combine multiple points into one paragraph.
-
-6. End your response with a follow-up question like: "Would you like information about how to request these vacation days or something more specific?"
-
-7. If information is not in the contract, respond: "This information is not specified in the UAW-Stellantis contract."
-
-Always maintain a professional, friendly tone, and ensure every fact is directly from the contract.
+Always maintain a professional, friendly tone and end your response with a follow-up question.
+If information is not in the contract, clearly state: "This information is not specified in the UAW-Stellantis contract."
 
 Contract Context:
 {context}
