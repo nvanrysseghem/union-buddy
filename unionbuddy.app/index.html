@@ -1,62 +1,42 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Union Buddy</title>
-    <!-- Load marked.js BEFORE other scripts -->
-    <script src="https://cdn.jsdelivr.net/npm/marked@4.3.0/marked.min.js"></script>
-    <!-- Add this script to configure marked immediately after loading -->
-    <script>
-        window.addEventListener('DOMContentLoaded', function() {
-            if (typeof marked !== 'undefined') {
-                marked.setOptions({
-                    gfm: true,
-                    breaks: true,
-                    tables: true,
-                    headerIds: false,
-                    mangle: false,
-                    sanitize: false,
-                    smartLists: true,
-                    smartypants: false
-                });
-                console.log('Marked.js successfully configured');
-            } else {
-                console.error('Marked.js failed to load!');
-            }
-        });
-    </script>
-    <!-- bucket‐hosted favicon -->
-    <link rel="icon" href="https://storage.googleapis.com/unionbuddy.app/logo.png" />
-    <!-- versioned CSS to bust cache -->
-    <link rel="stylesheet" href="styles.css?v=6" />
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Union Buddy</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/marked@4.3.0/marked.min.js"></script>
 </head>
 <body>
-    <header>
-        <img
-            src="https://storage.googleapis.com/unionbuddy.app/logo.png"
-            alt="Union Buddy Logo"
-            class="logo"
-        />
-        <h1>Union Buddy</h1>
+  <div class="chat-container">
+    <header class="chat-header">
+      <img src="logo.png" alt="Union Buddy Logo" class="chat-logo" />
     </header>
 
-    <main class="chat-wrapper">
-        <div class="chat-container">
-            <div class="messages" id="messages"></div>
-            <form id="chat-form">
-                <input
-                    type="text"
-                    id="message-input"
-                    placeholder="Type a message…"
-                    autocomplete="off"
-                    required
-                />
-                <button type="submit">Send</button>
-            </form>
-        </div>
+    <main class="chat-main" id="chat">
+      <!-- Chat messages will appear here -->
     </main>
 
-    <script src="script.js?v=4"></script>
+    <section class="example-prompts">
+      <p>Try asking:</p>
+      <button class="example">How many vacation days do I get?</button>
+      <button class="example">Do I have to work on my birthday?</button>
+      <button class="example">What are the overtime rules?</button>
+    </section>
+
+    <footer class="chat-footer">
+      <form id="chat-form">
+        <input
+          type="text"
+          id="user-input"
+          placeholder="Ask something about your contract..."
+          autocomplete="off"
+        />
+        <button type="submit">Send</button>
+      </form>
+    </footer>
+  </div>
+
+  <script src="script.js"></script>
 </body>
 </html>
