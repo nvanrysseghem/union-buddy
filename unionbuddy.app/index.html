@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="description" content="Union Buddy - Your AI assistant for contract information, benefits, and union resources" />
+  <meta name="theme-color" content="#050F1E" />
+  <title>Union Buddy | Smart Contract Assistant</title>
+  <link rel="stylesheet" href="styles.css?v=2025051705" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&family=Open+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/marked@4.3.0/marked.min.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="images/logo.png">
+</head>
+<body>
+  <a href="#chat" class="skip-link">Skip to main content</a>
+
+  <!-- Main App Container -->
+  <div class="app-container">
+    <!-- Mobile Header Bar (always visible on mobile) -->
+    <header class="mobile-header">
+      <button id="mobile-menu-btn" aria-label="Menu">
+        <i class="fa-solid fa-bars"></i>
+      </button>
+      <h1 class="mobile-title">Your Personal AI Steward</h1>
+      <div class="mobile-actions">
+        <button id="mobile-search-btn" aria-label="Search">
+          <i class="fa-solid fa-magnifying-glass"></i>
+        </button>
+        <button id="mobile-settings-btn" aria-label="Settings">
+          <i class="fa-solid fa-gear"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Mobile Sidebar Overlay -->
+    <div class="sidebar-overlay" id="sidebar-overlay"></div>
+    
+    <!-- Main Sidebar -->
+    <nav class="sidebar" id="sidebar">
+      <!-- Sidebar Header -->
+      <div class="sidebar-header">
+        <div class="sidebar-actions">
+          <button id="new-chat" class="new-chat-btn">
+            <i class="fa-solid fa-plus"></i> New conversation
+          </button>
+        </div>
+      </div>
+      
+      <!-- Sidebar Menu Items -->
+      <ul class="nav-menu">
+        <li class="nav-item active">
+          <a href="#">
+            <i class="fa-solid fa-file-contract"></i>
+            <span>Contract benefits</span>
+          </a>
+        </li>
+        
+        <li class="nav-item has-submenu">
+          <a href="#" class="menu-toggle">
+            <i class="fa-solid fa-book"></i>
+            <span>Resources</span>
+            <i class="fa-solid fa-chevron-down toggle-icon"></i>
+          </a>
+          <ul class="submenu">
+            <li>
+              <a href="#" class="resource-link" data-topic="collective">
+                <i class="fa-solid fa-file-lines"></i>
+                <span>Collective Agreement</span>
+              </a>
+            </li>
+            <li>
+              <a href="#" class="resource-link" data-topic="healthcare">
+                <i class="fa-solid fa-heart-pulse"></i>
+                <span>Health Benefits</span>
+              </a>
+            </li>
+            <li>
+              <a href="#" class="resource-link" data-topic="timeoff">
+                <i class="fa-solid fa-calendar-days"></i>
+                <span>Vacation & Leaves</span>
+              </a>
+            </li>
+            <li>
+              <a href="#" class="resource-link" data-topic="safety">
+                <i class="fa-solid fa-shield-alt"></i>
+                <span>Health & Safety</span>
+              </a>
+            </li>
+            <li>
+              <a href="#" class="resource-link" data-topic="education">
+                <i class="fa-solid fa-graduation-cap"></i>
+                <span>Education & Training</span>
+              </a>
+            </li>
+          </ul>
+        </li>
+        
+        <li class="nav-item has-submenu">
+          <a href="#" class="menu-toggle">
+            <i class="fa-solid fa-newspaper"></i>
+            <span>Union Updates</span>
+            <i class="fa-solid fa-chevron-down toggle-icon"></i>
+          </a>
+          <ul class="submenu">
+            <li class="update-item">
+              <span class="update-date">May 15, 2025</span>
+              <a href="#" class="update-link">New benefit enhancements coming June 1st</a>
+            </li>
+            <li class="update-item">
+              <span class="update-date">May 10, 2025</span>
+              <a href="#" class="update-link">Union meeting scheduled for next Friday</a>
+            </li>
+            <li class="update-item">
+              <span class="update-date">May 5, 2025</span>
+              <a href="#" class="update-link">Summer shift schedule updates</a>
+            </li>
+          </ul>
+        </li>
+      </ul>
+      
+      <!-- Sidebar Footer -->
+      <div class="sidebar-footer">
+        <div class="plant-selector">
+          <select class="select-input" id="plant-selector">
+            <option value="detroit">Detroit Assembly Plant</option>
+            <option value="lansing">Lansing Plant</option>
+            <option value="flint">Flint Manufacturing</option>
+            <option value="toledo">Toledo Operations</option>
+          </select>
+        </div>
+        
+        <div class="user-info">
+          <i class="fa-solid fa-user-circle"></i>
+          <span>Jamie Smith</span>
+          <button class="user-menu-btn">
+            <i class="fa-solid fa-ellipsis-vertical"></i>
+          </button>
+        </div>
+        
+        <div class="language-selector">
+          <button class="language-btn active" data-lang="en">EN</button>
+          <button class="language-btn" data-lang="es">ES</button>
+          <button class="language-btn" data-lang="fr">FR</button>
+        </div>
+      </div>
+    </nav>
+    
+    <!-- Main Content Area -->
+    <main class="main-content">
+      <!-- Main Chat Area -->
+      <div class="chat-area" id="chat">
+        <div class="welcome-screen">
+          <h1 class="welcome-title">Welcome to Union Buddy</h1>
+          <div class="example-prompts">
+            <button class="example blue">
+              <div class="icon"><i class="fa-solid fa-heart-pulse"></i></div>
+              <span>Explain my healthcare benefits</span>
+            </button>
+            <button class="example teal">
+              <div class="icon"><i class="fa-solid fa-calendar-days"></i></div>
+              <span>How many vacation days do I get?</span>
+            </button>
+            <button class="example orange">
+              <div class="icon"><i class="fa-solid fa-money-bill-wave"></i></div>
+              <span>When is my next pay increase?</span>
+            </button>
+            <button class="example red">
+              <div class="icon"><i class="fa-solid fa-exclamation-triangle"></i></div>
+              <span>How do I file a grievance?</span>
+            </button>
+            <button class="example purple">
+              <div class="icon"><i class="fa-solid fa-graduation-cap"></i></div>
+              <span>Education reimbursement options</span>
+            </button>
+            <button class="example yellow">
+              <div class="icon"><i class="fa-solid fa-shield-alt"></i></div>
+              <span>Safety protocols in my department</span>
+            </button>
+          </div>
+        </div>
+      </div>
+      
+      <!-- Chat Input Area -->
+      <div class="chat-input-area">
+        <form id="chat-form" class="chat-form">
+          <button type="button" class="input-btn voice-btn" id="voice-button" aria-label="Voice input">
+            <i class="fa-solid fa-microphone"></i>
+          </button>
+          <div class="input-container">
+            <textarea id="user-input" placeholder="Ask anything about your contract..." rows="1"></textarea>
+          </div>
+          <div class="input-actions">
+            <button type="button" class="input-btn attachment-btn" id="attachment-button" aria-label="Attach files">
+              <i class="fa-solid fa-paperclip"></i>
+            </button>
+            <button type="submit" class="send-btn" id="send-button" aria-label="Send message">
+              <i class="fa-solid fa-paper-plane"></i>
+            </button>
+          </div>
+        </form>
+        <div class="chat-footer">
+          <p>For emergency situations, please contact your union representative directly.</p>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- File Upload Modal -->
+  <div class="modal" id="file-upload-modal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Upload Contract Document</h3>
+        <button id="close-upload-modal" class="close-modal-btn" aria-label="Close modal">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="file-upload-container" id="file-upload-area">
+          <input type="file" id="contract-file" class="file-input" accept=".pdf,.doc,.docx,.txt">
+          <div class="upload-instructions">
+            <i class="fa-solid fa-cloud-arrow-up"></i>
+            <p>Drag & drop your contract document here or click to browse</p>
+            <span>Supported formats: PDF, Word, Text</span>
+          </div>
+          <div class="upload-preview" id="upload-preview"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="cancel-upload" class="secondary-btn">Cancel</button>
+        <button id="confirm-upload" class="primary-btn">Upload & Analyze</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Feedback Modal -->
+  <div class="modal" id="feedback-modal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Rate This Response</h3>
+        <button id="close-feedback-modal" class="close-modal-btn" aria-label="Close modal">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="rating-container">
+          <button class="rating-btn" data-rating="1">
+            <i class="fa-solid fa-thumbs-down"></i>
+            <span>Not helpful</span>
+          </button>
+          <button class="rating-btn" data-rating="2">
+            <i class="fa-solid fa-thumbs-up"></i>
+            <span>Helpful</span>
+          </button>
+        </div>
+        <div class="feedback-input">
+          <label for="feedback-text">Additional comments (optional)</label>
+          <textarea id="feedback-text" placeholder="Tell us more about your experience..."></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="submit-feedback" class="primary-btn">Submit Feedback</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Onboarding Overlay -->
+  <div class="onboarding-overlay" id="onboarding-overlay">
+    <div class="onboarding-step">
+      <div class="onboarding-content">
+        <!-- Will be populated by JavaScript -->
+      </div>
+    </div>
+  </div>
+
+  <!-- Script -->
+  <script src="script.js?v=2025051706"></script>
+</body>
+</html>
