@@ -1,0 +1,19 @@
+# Keep the container image to what the backend needs at runtime.
+.git
+.gitignore
+.dockerignore
+dockerignore
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.venv
+venv
+.env
+*.pdf
+README.md
+requirements-dev.txt
+ingest.py
+Archive/
+scripts/
+tests/
+unionbuddy.app/
