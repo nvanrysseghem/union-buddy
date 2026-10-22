@@ -21,4 +21,7 @@ steps:
       - '--platform'
       - 'managed'
       - '--allow-unauthenticated'
+      # Cost guardrail: at most 3 copies of the backend run at once, so the
+      # per-instance daily question limit in main.py caps the total.
+      - '--max-instances=3'
 # test
