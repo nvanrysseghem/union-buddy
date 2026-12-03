@@ -1,0 +1,10 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Pipeline artifacts — regenerable, and the contract PDF is large
+chunks.json
+contract.md
+*.pdf
