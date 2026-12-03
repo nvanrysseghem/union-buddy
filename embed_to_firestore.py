@@ -194,8 +194,18 @@ def cmd_query(args):
         d = snap.to_dict()
         page = f", p.{d['page']}" if d.get("page") else ""
         print(f"{n}. {d.get('citation', '(no citation)')}{page}")
-        body = " ".join(d["text"].split())
-        print(f"   {body[:300]}...\n")
+        # Keep line breaks: collapsing them turns a Markdown table back
+        # into the run-on text this pipeline exists to avoid, and makes a
+        # correct chunk look broken.
+        lines = [ln.rstrip() for ln in d["text"].splitlines() if ln.strip()]
+        shown, budget = [], 400
+        for ln in lines[1:]:                 # line 0 is the citation again
+            if budget <= 0:
+                shown.append("   ...")
+                break
+            shown.append("   " + ln[:160] + ("..." if len(ln) > 160 else ""))
+            budget -= len(ln)
+        print("\n".join(shown) + "\n")
 
 
 def main():
