@@ -93,6 +93,54 @@ def dehyphenate(lines):
     return out
 
 
+def cell(value):
+    """One table cell as a single Markdown-safe line."""
+    if not value:
+        return ""
+    return ", ".join(part.strip() for part in value.split("\n") if part.strip()
+                     ).replace("|", "\\|")
+
+
+def find_tables(page):
+    """
+    Return ([(markdown, top)], [bbox]) for the tables on this page.
+    Tables with fewer than two rows or columns are ignored -- those are
+    usually just a boxed paragraph, which reads better as prose.
+    """
+    out, zones = [], []
+    try:
+        found = page.find_tables()
+    except Exception:
+        return out, zones
+
+    for t in found:
+        try:
+            rows = [[cell(c) for c in row] for row in t.extract()]
+        except Exception:
+            continue
+        rows = [r for r in rows if any(r)]
+        if len(rows) < 2 or len(rows[0]) < 2:
+            continue
+
+        width = max(len(r) for r in rows)
+        rows = [r + [""] * (width - len(r)) for r in rows]
+        header, body = rows[0], rows[1:]
+        md = ["| " + " | ".join(header) + " |",
+              "| " + " | ".join(["---"] * width) + " |"]
+        md += ["| " + " | ".join(r) + " |" for r in body]
+
+        out.append(("\n".join(md), t.bbox[1]))
+        zones.append(t.bbox)
+    return out, zones
+
+
+def in_zone(line, zones):
+    """True if a text line sits inside one of the table bounding boxes."""
+    mid = (line["top"] + line["bottom"]) / 2
+    return any(y0 <= mid <= y1 and line["x0"] >= x0 - 2 and line["x1"] <= x1 + 2
+               for x0, y0, x1, y1 in zones)
+
+
 def extract(pdf_path: Path, report: bool, first_page: int = 1,
             last_page: int = 0):
     blocks = []          # list of (kind, payload) where kind in {"h", "p", "page"}
@@ -114,20 +162,38 @@ def extract(pdf_path: Path, report: bool, first_page: int = 1,
             # Line positions tell us where paragraphs start: this contract
             # indents the first line of each paragraph instead of using
             # blank lines, and plain text extraction throws that away.
+            # Tables are pulled out whole and rendered as Markdown. Read
+            # line by line instead, a table collapses into a jumble -- the
+            # eligibility charts in this contract put the day count in one
+            # column and the relationships in another, and flattening them
+            # silently attaches the wrong number to the wrong relative.
+            tables, table_zones = find_tables(page)
+
             try:
                 raw_lines = page.extract_text_lines()
                 margin = min((ln["x0"] for ln in raw_lines), default=0)
-                indents = [ln["x0"] - margin > 4 for ln in raw_lines]
-                texts = [ln["text"].rstrip() for ln in raw_lines]
+                keep = [ln for ln in raw_lines if not in_zone(ln, table_zones)]
+                indents = [ln["x0"] - margin > 4 for ln in keep]
+                texts = [ln["text"].rstrip() for ln in keep]
+                table_after = {}   # index in `texts` -> tables to emit after it
+                for md, top in tables:
+                    idx = sum(1 for ln in keep if ln["top"] < top)
+                    table_after.setdefault(idx, []).append(md)
             except Exception:
                 texts = [ln.rstrip() for ln in text.splitlines()]
                 indents = [False] * len(texts)
+                table_after = {}
 
             texts = dehyphenate(texts)
             indents = indents[: len(texts)] + [False] * (len(texts) - len(indents))
 
             buffer = []
-            for line, indented in zip(texts, indents):
+            for position, (line, indented) in enumerate(zip(texts, indents)):
+                for md in table_after.pop(position, []):
+                    if buffer:
+                        blocks.append(("p", " ".join(buffer)))
+                        buffer = []
+                    blocks.append(("table", md))
                 if is_noise(line):
                     continue
                 hit = classify(line)
@@ -168,6 +234,9 @@ def render(blocks, title: str) -> str:
         elif kind == "h":
             level, text = payload
             out.append("#" * (level + 1) + " " + text)
+            out.append("")
+        elif kind == "table":
+            out.append(payload)
             out.append("")
         else:
             out.append(payload)
