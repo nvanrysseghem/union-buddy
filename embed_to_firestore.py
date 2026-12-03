@@ -40,13 +40,28 @@ BATCH_LIMIT = 100          # chunks per embedding request
 WRITE_LIMIT = 400          # documents per Firestore batch (hard cap is 500)
 
 
+# A 429 can mean "slow down" or "you have no money". Only the first is
+# worth retrying; the second never resolves on its own.
+FATAL = ("no credits", "insufficient_quota", "exceeded your current quota",
+         "billing", "invalid_api_key", "incorrect api key")
+
+
 def embed(client, model, texts, retries=4):
-    """Embed a list of texts, retrying on transient API errors."""
+    """Embed a list of texts, retrying only on genuinely transient errors."""
     for attempt in range(retries):
         try:
             r = client.embeddings.create(model=model, input=texts)
             return [d.embedding for d in r.data]
         except Exception as exc:
+            msg = str(exc).lower()
+            if any(f in msg for f in FATAL):
+                sys.exit(
+                    f"\nOpenAI rejected the request and retrying will not help:\n"
+                    f"  {exc}\n\n"
+                    f"Nothing was written to Firestore. Add credit at "
+                    f"https://platform.openai.com/settings/organization/billing/ "
+                    f"and run this again — it resumes where it stopped."
+                )
             if attempt == retries - 1:
                 raise
             wait = 2 ** attempt
