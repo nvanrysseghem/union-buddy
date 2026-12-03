@@ -1,18 +1,19 @@
 # Use official Python image
 FROM python:3.11-slim
 
-# Set working directory
 WORKDIR /app
 
-# Copy requirements and install dependencies
+# Install dependencies first so this layer caches across code changes
 COPY requirements.txt .
-RUN pip install --upgrade pip && pip install -r requirements.txt
+RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir -r requirements.txt
 
-# Copy application code
+# Application code and the static site
 COPY . .
 
-# Expose port
 EXPOSE 8080
 
-# Run the application
-CMD ["python", "main.py"]
+# Gunicorn, not Flask's development server. Threads rather than workers:
+# every request spends its time waiting on OpenAI and Firestore, not on CPU.
+CMD exec gunicorn --bind :${PORT:-8080} --workers 1 --threads 8 \
+    --timeout 120 main:app

@@ -1,0 +1,17 @@
+{
+  "name": "Union Buddy",
+  "short_name": "Union Buddy",
+  "description": "Unofficial assistant for the UAW-Stellantis national hourly agreement.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#1c1c1e",
+  "theme_color": "#1c1c1e",
+  "icons": [
+    {
+      "src": "images/logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

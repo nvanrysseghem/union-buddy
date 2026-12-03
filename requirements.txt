@@ -1,9 +1,4 @@
 flask
-flask-cors
-google-auth
-google-auth-oauthlib
-google-cloud-aiplatform
 google-cloud-firestore
-requests
 gunicorn
 openai>=1.3.5
