@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+"""
+Split the contract Markdown into retrieval chunks with citation breadcrumbs.
+
+    python chunk_markdown.py contract.md -o chunks.json
+
+Each chunk carries the heading path it came from, so the bot can say
+"Article 12, Section 3" instead of just quoting text at someone.
+
+The output feeds straight into the embedding step from the migration runbook.
+"""
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
+PAGE = re.compile(r"^<!--\s*page\s+(\d+)\s*-->$")
+
+# Rough token estimate: English prose runs about 4 characters per token.
+CHARS_PER_TOKEN = 4
+
+
+def parse(md_text: str):
+    """Yield (heading_path, page, paragraph) for every paragraph."""
+    path = []
+    page = None
+    for raw in md_text.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+
+        pm = PAGE.match(line)
+        if pm:
+            page = int(pm.group(1))
+            continue
+
+        hm = HEADING.match(line)
+        if hm:
+            level = len(hm.group(1))
+            path = path[: level - 1]
+            while len(path) < level - 1:
+                path.append("")
+            path.append(hm.group(2).strip())
+            continue
+
+        yield list(path), page, line
+
+
+def group(paragraphs, target_tokens: int, overlap_tokens: int):
+    """Pack paragraphs into chunks, splitting on heading changes."""
+    target = target_tokens * CHARS_PER_TOKEN
+    overlap = overlap_tokens * CHARS_PER_TOKEN
+
+    chunks = []
+    current = []
+    current_path = None
+    current_page = None
+
+    def flush():
+        if not current:
+            return
+        body = "\n\n".join(current)
+        chunks.append({
+            "heading_path": current_path or [],
+            "page": current_page,
+            "body": body,
+        })
+
+    for path, page, para in paragraphs:
+        # A heading change always starts a new chunk: never let a chunk
+        # straddle two articles, or the citation on it is a lie.
+        if current_path is not None and path != current_path:
+            flush()
+            current = []
+            current_path = None
+
+        if current_path is None:
+            current_path = path
+            current_page = page
+
+        prospective = sum(len(p) for p in current) + len(para)
+        if current and prospective > target:
+            flush()
+            # carry the tail of the previous chunk for context
+            tail, size = [], 0
+            for p in reversed(current):
+                if size + len(p) > overlap:
+                    break
+                tail.insert(0, p)
+                size += len(p)
+            current = tail
+            current_page = page
+
+        current.append(para)
+
+    flush()
+    return chunks
+
+
+def finalize(chunks, source: str):
+    """Add ids and prepend the breadcrumb to the embedded text."""
+    out = []
+    for i, c in enumerate(chunks):
+        crumb = " > ".join(p for p in c["heading_path"] if p)
+        # The breadcrumb goes INTO the embedded text. A question about
+        # "overtime in Article 12" should match on the heading too.
+        text = f"{crumb}\n\n{c['body']}" if crumb else c["body"]
+        out.append({
+            "id": f"c{i:05d}",
+            "text": text,
+            "citation": crumb or source,
+            "heading_path": c["heading_path"],
+            "page": c["page"],
+            "source": source,
+            "approx_tokens": len(text) // CHARS_PER_TOKEN,
+        })
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("markdown", type=Path)
+    ap.add_argument("-o", "--out", type=Path, default=Path("chunks.json"))
+    ap.add_argument("--target-tokens", type=int, default=400,
+                    help="aim for this many tokens per chunk (default 400)")
+    ap.add_argument("--overlap-tokens", type=int, default=60,
+                    help="carry this much of the previous chunk (default 60)")
+    ap.add_argument("--source", default=None,
+                    help="label stored on every chunk (default: the filename)")
+    args = ap.parse_args()
+
+    if not args.markdown.exists():
+        sys.exit(f"No such file: {args.markdown}")
+
+    source = args.source or args.markdown.stem
+    md_text = args.markdown.read_text(encoding="utf-8")
+
+    chunks = finalize(
+        group(parse(md_text), args.target_tokens, args.overlap_tokens),
+        source,
+    )
+
+    args.out.write_text(json.dumps(chunks, indent=2, ensure_ascii=False),
+                        encoding="utf-8")
+
+    sizes = [c["approx_tokens"] for c in chunks]
+    uncited = sum(1 for c in chunks if not c["heading_path"])
+
+    print(f"Wrote {args.out}")
+    print(f"  {len(chunks)} chunks")
+    if sizes:
+        print(f"  tokens: min {min(sizes)}, median {sorted(sizes)[len(sizes)//2]}, "
+              f"max {max(sizes)}")
+    if uncited:
+        print(f"  WARNING: {uncited} chunk(s) have no heading path and will cite "
+              f"only '{source}'. Tune the heading patterns in pdf_to_markdown.py.")
+
+    print("\n  Spot-check three chunks before you embed anything:")
+    for c in chunks[: min(3, len(chunks))]:
+        print(f"\n  [{c['id']}] {c['citation']}")
+        print(f"    {c['text'][:160].replace(chr(10), ' ')}...")
+
+
+if __name__ == "__main__":
+    main()

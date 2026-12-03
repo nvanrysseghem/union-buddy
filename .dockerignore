@@ -1,0 +1,7 @@
+Archive/
+.git/
+__pycache__/
+*.pyc
+.venv/
+chunks.json
+contract.md

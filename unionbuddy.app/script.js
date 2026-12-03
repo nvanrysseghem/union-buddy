@@ -38,8 +38,9 @@ document.addEventListener('DOMContentLoaded', () => {
   let currentLanguage = 'en';
   let speechRecognition = null;
 
-  // *** CRITICAL FIX: Use actual Cloud Run URL from the screenshot ***
-  const BACKEND_URL = 'https://cloudrun-1031265233885.us-central1.run.app';
+  // The page and the API are served by the same Cloud Run service now, so
+  // /chat is a same-origin request. No absolute URL, no CORS.
+  const BACKEND_URL = '';
   
   console.log("Backend URL:", BACKEND_URL);
 
