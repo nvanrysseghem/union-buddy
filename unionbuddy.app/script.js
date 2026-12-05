@@ -29,7 +29,21 @@ document.addEventListener('DOMContentLoaded', () => {
   
   // State
   let isGenerating = false;
-  let currentConversationId = 'default';
+  let currentConversationId = Date.now().toString();
+
+  // ---------------------------------------------------------------------
+  // Local union channels shown in the sidebar.
+  // Add your own locals here: name is what members call it, url is the
+  // channel page. Nothing else needs changing.
+  // ---------------------------------------------------------------------
+  const LOCAL_CHANNELS = [
+    { name: 'UAW Local 1700', url: 'https://youtube.com/@uawlocal-1700' }
+  ];
+
+  // Conversations kept on this device only. Nothing is sent anywhere.
+  const CHATS_KEY = 'unionBuddyChats';
+  const MAX_CHATS = 20;
+  let turns = [];
   let chatStarted = false;
   let currentOnboardingStep = 1;
   let isRecording = false;
@@ -50,6 +64,8 @@ document.addEventListener('DOMContentLoaded', () => {
   // Initialize the app
   const initApp = () => {
     createWelcomeScreen();
+    renderChannels();
+    renderRecentChats();
     setupEventListeners();
     checkForFirstTimeUser();
     
@@ -800,6 +816,109 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   };
   
+  // ---------------------------------------------------------------------
+  // Recent conversations, kept in this browser.
+  // ---------------------------------------------------------------------
+  const readChats = () => {
+    try {
+      const raw = localStorage.getItem(CHATS_KEY);
+      const list = raw ? JSON.parse(raw) : [];
+      return Array.isArray(list) ? list : [];
+    } catch (e) {
+      return [];   // private window, blocked storage, or corrupt entry
+    }
+  };
+
+  const writeChats = (list) => {
+    try {
+      localStorage.setItem(CHATS_KEY, JSON.stringify(list.slice(0, MAX_CHATS)));
+    } catch (e) {
+      /* Storage is a convenience here; the app works without it. */
+    }
+  };
+
+  const saveCurrentChat = () => {
+    if (!turns.length) return;
+    const first = turns.find(t => t.role === 'user');
+    if (!first) return;
+
+    const list = readChats().filter(c => c.id !== currentConversationId);
+    list.unshift({
+      id: currentConversationId,
+      title: first.text.replace(/\s+/g, ' ').trim().slice(0, 70),
+      updated: Date.now(),
+      turns: turns
+    });
+    writeChats(list);
+    renderRecentChats();
+  };
+
+  const relativeDay = (ms) => {
+    const days = Math.floor((Date.now() - ms) / 86400000);
+    if (days <= 0) return 'Today';
+    if (days === 1) return 'Yesterday';
+    if (days < 7) return days + ' days ago';
+    return new Date(ms).toLocaleDateString([], { month: 'short', day: 'numeric' });
+  };
+
+  const openChat = (id) => {
+    const chatRecord = readChats().find(c => c.id === id);
+    if (!chatRecord || !chat) return;
+
+    saveCurrentChat();
+    currentConversationId = chatRecord.id;
+    turns = chatRecord.turns.slice();
+    chat.innerHTML = '';
+    chatStarted = true;
+
+    turns.forEach(t => appendMessage(t.role, t.text));
+    chat.scrollTop = chat.scrollHeight;
+    renderRecentChats();
+    if (window.innerWidth <= 860) closeSidebar();
+  };
+
+  const renderRecentChats = () => {
+    const host = document.getElementById('recent-chats');
+    if (!host) return;
+    const list = readChats();
+    host.innerHTML = '';
+
+    if (!list.length) {
+      const empty = document.createElement('p');
+      empty.className = 'rail-empty';
+      empty.textContent = 'Your questions will be listed here.';
+      host.appendChild(empty);
+      return;
+    }
+
+    list.slice(0, 8).forEach(c => {
+      const btn = document.createElement('button');
+      btn.className = 'rail-item' + (c.id === currentConversationId ? ' current' : '');
+      btn.innerHTML = '<span class="rail-title"></span><span class="rail-when"></span>';
+      btn.querySelector('.rail-title').textContent = c.title;
+      btn.querySelector('.rail-when').textContent = relativeDay(c.updated);
+      btn.addEventListener('click', () => openChat(c.id));
+      host.appendChild(btn);
+    });
+  };
+
+  const renderChannels = () => {
+    const host = document.getElementById('local-channels');
+    if (!host) return;
+    host.innerHTML = '';
+    LOCAL_CHANNELS.forEach(ch => {
+      const a = document.createElement('a');
+      a.className = 'rail-item channel';
+      a.href = ch.url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.innerHTML = '<i class="fa-brands fa-youtube"></i><span class="rail-title"></span>' +
+        '<span class="rail-when">YouTube</span>';
+      a.querySelector('.rail-title').textContent = ch.name;
+      host.appendChild(a);
+    });
+  };
+
   // Add loading indicator: the answer card, before it has an answer.
   const showLoading = () => {
     if (!chat) return;
@@ -905,6 +1024,8 @@ document.addEventListener('DOMContentLoaded', () => {
     
     if (live) live.classList.remove('streaming');
     renderCitations(citations);
+    turns.push({ role: 'assistant', text: response });
+    saveCurrentChat();
 
     isGenerating = false;
     toggleSendButton(isGenerating);
@@ -927,6 +1048,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!text) return;
     
     appendMessage('user', text);
+    turns.push({ role: 'user', text: text });
     input.value = '';
     
     // Reset input height
@@ -1015,12 +1137,14 @@ document.addEventListener('DOMContentLoaded', () => {
     // New chat functionality
     if (newChatButton) {
       newChatButton.addEventListener('click', () => {
-        // Generate new conversation ID
+        saveCurrentChat();
+        turns = [];
         currentConversationId = Date.now().toString();
-        
+
         // Create welcome screen
         createWelcomeScreen();
         chatStarted = false;
+        renderRecentChats();
         
         // Close sidebar on mobile
         if (window.innerWidth <= 768) {

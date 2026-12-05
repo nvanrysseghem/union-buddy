@@ -202,6 +202,74 @@ body.sidebar-open .sidebar-overlay { opacity: 1; pointer-events: auto; }
 }
 .new-chat-btn:active { background: #C9922F; }
 
+/* Sidebar rails: recent conversations, local channels. */
+.rail { padding: 0 10px 14px; }
+
+.rail-head {
+  margin: 0 0 4px;
+  padding: 0 12px;
+  font-size: .72rem;
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--steel-dim);
+}
+
+.rail-empty {
+  margin: 0;
+  padding: 6px 12px 2px;
+  font-size: .82rem;
+  line-height: 1.45;
+  color: var(--steel-dim);
+}
+
+.rail-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 12px;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  color: var(--steel);
+  font-family: var(--ui);
+  font-size: .9rem;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background .15s, color .15s;
+}
+.rail-item:active { background: var(--shop-raised); color: var(--on-shop); }
+
+.rail-item.current {
+  color: var(--on-shop);
+  background: var(--shop-raised);
+  box-shadow: inset 2px 0 0 var(--amber);
+}
+
+.rail-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rail-when {
+  flex: none;
+  font-size: .72rem;
+  color: var(--steel-dim);
+}
+
+.rail-item.channel i { width: 18px; text-align: center; font-size: 1rem; color: #C94B42; }
+.rail-item.channel .rail-when { font-size: .7rem; opacity: .8; }
+
+/* The rails sit above the nav; separate them so a channel link doesn't
+   read as a navigation item. */
+.rail + .nav-menu { border-top: 1px solid var(--shop-line); padding-top: 10px; }
+
 .nav-menu {
   flex: 1;
   list-style: none;
@@ -903,6 +971,7 @@ body.sidebar-open .sidebar-overlay { opacity: 1; pointer-events: auto; }
   @media (hover: hover) {
     .nav-item > a:hover, .submenu a:hover { background: var(--shop-raised); color: var(--on-shop); }
     .example:hover { background: var(--shop); }
+    .rail-item:hover { background: var(--shop-raised); color: var(--on-shop); }
     .new-chat-btn:hover, .send-btn:hover, .primary-btn:hover { background: #EDB84B; }
     .message-action-btn:hover { color: var(--on-shop); background: var(--shop); }
     .input-btn:hover { color: var(--on-shop); background: var(--shop-raised); }
