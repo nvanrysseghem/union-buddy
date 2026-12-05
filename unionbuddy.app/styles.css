@@ -11,6 +11,11 @@
    ========================================================================== */
 
 :root {
+  /* This page is already dark by design. Declaring the scheme stops
+     Chrome's auto-dark-theme repainting the cream answer card, which
+     is the one light surface and the whole point of the reading view. */
+  color-scheme: dark;
+
   /* Shell: the plant */
   --shop:        #10293C;
   --shop-deep:   #0A1B28;

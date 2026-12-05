@@ -1,6 +1,8 @@
 import os
 import sys
 import traceback
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from flask import Flask, request, jsonify, send_from_directory
 import openai
@@ -19,6 +21,8 @@ OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY")
 COLLECTION = os.environ.get("CHUNK_COLLECTION", "chunks")
 ANSWER_MODEL = os.environ.get("ANSWER_MODEL", "gpt-5-mini")
 NEIGHBORS = int(os.environ.get("NEIGHBOR_COUNT", "5"))
+# The plants this serves are on Eastern time; "today" should mean their today.
+PLANT_TZ = ZoneInfo(os.environ.get("PLANT_TIMEZONE", "America/Detroit"))
 
 if not OPENAI_API_KEY:
     raise EnvironmentError("Missing required environment variable: OPENAI_API_KEY")
@@ -71,18 +75,19 @@ the UAW-Stellantis national hourly agreement.
 
 Rules you must follow:
 
-1. Answer ONLY from the contract excerpts below. They are the whole of what \
+1. Today is {today}. The contract lists dated items -- holidays, wage increases, contract years -- by explicit date. When the question says "this year", "next", "upcoming", "so far" or similar, work out what that means from today's date and answer about those dates. Say which dates you used. If today falls outside every period the excerpts cover, say so rather than guessing.
+2. Answer ONLY from the contract excerpts below. They are the whole of what \
 you know. Do not use outside knowledge about union contracts, and do not \
 infer terms that are not stated.
-2. Cite the section for every claim, using the citation given with the \
+3. Cite the section for every claim, using the citation given with the \
 excerpt, for example "(Section 81, Bereavement Pay, p. 90)".
-3. If the excerpts do not answer the question, say so plainly: "I couldn't \
+4. If the excerpts do not answer the question, say so plainly: "I couldn't \
 find that in the contract excerpts I have. Check with your committeeperson." \
 Do not guess, and do not fill the gap with what is typical.
-4. Never state a number, date, deadline, or dollar amount that does not \
+5. Never state a number, date, deadline, or dollar amount that does not \
 appear in the excerpts.
-5. Use short paragraphs or a Markdown table. Keep it plain and direct.
-6. End every answer with exactly this line:
+6. Use short paragraphs or a Markdown table. Keep it plain and direct.
+7. End every answer with exactly this line:
 
 _Unofficial — verify with your committeeperson or the contract itself._
 
@@ -107,8 +112,10 @@ def generate_answer(question, chunks):
         model=ANSWER_MODEL,
         messages=[{
             "role": "user",
-            "content": PROMPT.format(context=build_context(chunks),
-                                     question=question),
+            "content": PROMPT.format(
+                today=datetime.now(PLANT_TZ).strftime("%A, %d %B %Y"),
+                context=build_context(chunks),
+                question=question),
         }],
     )
     return response.choices[0].message.content
