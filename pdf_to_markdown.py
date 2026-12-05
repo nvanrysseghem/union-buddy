@@ -101,11 +101,11 @@ def cell(value):
                      ).replace("|", "\\|")
 
 
-def find_tables(page):
+def find_ruled_tables(page):
     """
-    Return ([(markdown, top)], [bbox]) for the tables on this page.
-    Tables with fewer than two rows or columns are ignored -- those are
-    usually just a boxed paragraph, which reads better as prose.
+    Tables drawn with visible lines. Returns ([(markdown, top)], [bbox]).
+    Stray rules in the page art produce phantom tables of mostly-empty
+    cells, so a table has to be substantially full to count.
     """
     out, zones = [], []
     try:
@@ -124,6 +124,13 @@ def find_tables(page):
 
         width = max(len(r) for r in rows)
         rows = [r + [""] * (width - len(r)) for r in rows]
+
+        filled = sum(1 for r in rows for c in r if c.strip())
+        if filled / (len(rows) * width) < 0.6:
+            continue
+        if sum(len(c) for r in rows for c in r) < 20:
+            continue
+
         header, body = rows[0], rows[1:]
         md = ["| " + " | ".join(header) + " |",
               "| " + " | ".join(["---"] * width) + " |"]
@@ -132,6 +139,175 @@ def find_tables(page):
         out.append(("\n".join(md), t.bbox[1]))
         zones.append(t.bbox)
     return out, zones
+
+
+def find_tables(page):
+    """Ruled tables first, then borderless ones in the space they leave."""
+    out, zones = find_ruled_tables(page)
+    for md, top, bbox in find_text_tables(page, zones):
+        out.append((md, top))
+        zones.append(bbox)
+    out.sort(key=lambda x: x[1])
+    return out, zones
+
+
+# --- Borderless tables -------------------------------------------------
+# Many charts in this contract are laid out with whitespace and no ruling
+# lines, so pdfplumber's line-based detection cannot see them. The vacation
+# entitlement chart is one, and flattening it put the hours in the wrong
+# rows. These rebuild a table from where the words actually sit.
+
+GAP = 10.0          # horizontal gap between words that separates columns
+MIN_DATA_ROWS = 3
+MAX_COLS = 6
+CONT_WORDS = 4      # a wrapped cell is short; prose is not
+
+
+def _clusters(words, gap=GAP):
+    out, cur = [], [words[0]]
+    for w in words[1:]:
+        if w["x0"] - cur[-1]["x1"] > gap:
+            out.append(cur); cur = [w]
+        else:
+            cur.append(w)
+    out.append(cur)
+    return [{"text": " ".join(x["text"] for x in c), "x0": c[0]["x0"]} for c in out]
+
+
+def _lines(page, exclude=()):
+    def inside(w):
+        mid = (w["top"] + w["bottom"]) / 2
+        return any(y0 <= mid <= y1 for _, y0, _, y1 in exclude)
+    buckets = {}
+    for w in page.extract_words():
+        if inside(w):
+            continue
+        buckets.setdefault(round(w["top"] / 3), []).append(w)
+    out = []
+    for k in sorted(buckets):
+        ws = sorted(buckets[k], key=lambda w: w["x0"])
+        out.append({"top": min(w["top"] for w in ws),
+                    "bottom": max(w["bottom"] for w in ws),
+                    "cells": _clusters(ws)})
+    return out
+
+
+def _columns(rows):
+    xs = sorted(c["x0"] for r in rows for c in r["cells"])
+    cols, cur = [], [xs[0]]
+    for x in xs[1:]:
+        if x - cur[-1] > 25:
+            cols.append(sum(cur) / len(cur)); cur = [x]
+        else:
+            cur.append(x)
+    cols.append(sum(cur) / len(cur))
+    return cols
+
+
+def _aligned(line, cols, tol=25):
+    return all(min(abs(c["x0"] - x) for x in cols) <= tol for c in line["cells"])
+
+
+def _assign(cells, cols):
+    row = [""] * len(cols)
+    for c in cells:
+        i = min(range(len(cols)), key=lambda j: abs(cols[j] - c["x0"]))
+        row[i] = (row[i] + " " + c["text"]).strip()
+    return row
+
+
+def find_text_tables(page, exclude=()):
+    lines = _lines(page, exclude)
+    multi = [i for i, l in enumerate(lines) if len(l["cells"]) >= 2]
+    found, used = [], set()
+
+    for start in multi:
+        if start in used:
+            continue
+        # Grow down over multi-cluster lines and short wrapped continuations.
+        body_idx, i = [], start
+        while i < len(lines):
+            n = len(lines[i]["cells"])
+            if n >= 2:
+                body_idx.append(i); i += 1
+            elif body_idx and n == 1 and len(lines[i]["cells"][0]["text"].split()) <= CONT_WORDS:
+                body_idx.append(i); i += 1
+            else:
+                break
+        rows = [lines[k] for k in body_idx if len(lines[k]["cells"]) >= 2]
+        if len(rows) < MIN_DATA_ROWS:
+            continue
+
+        cols = _columns(rows)
+        if not (2 <= len(cols) <= MAX_COLS):
+            continue
+
+        # A one-cluster line only continues the table if it sits in column 0.
+        while body_idx and len(lines[body_idx[-1]]["cells"]) == 1:
+            if lines[body_idx[-1]]["cells"][0]["x0"] < cols[1] - 20:
+                break
+            body_idx.pop()
+
+        # Grow up over stacked header lines: aligned, digit-free, short.
+        head_idx = []
+        k = start - 1
+        while k >= 0:
+            l = lines[k]
+            txt = " ".join(c["text"] for c in l["cells"])
+            single_in_col0 = (len(l["cells"]) == 1
+                              and abs(l["cells"][0]["x0"] - cols[0])
+                              < abs(l["cells"][0]["x0"] - cols[1]))
+            if (l["cells"] and _aligned(l, cols) and not re.search(r"\d", txt)
+                    and len(txt.split()) <= 8 and k not in used
+                    and not single_in_col0):
+                head_idx.insert(0, k); k -= 1
+            else:
+                break
+
+        block = head_idx + body_idx
+        md = _render([lines[k] for k in block], cols)
+        if not md:
+            continue
+        top = lines[block[0]]["top"]
+        if any(y0 <= top <= y1 for _, y0, _, y1 in exclude):
+            continue
+        used.update(block)
+        found.append((md, top,
+                      (0, top - 2, page.width, lines[block[-1]]["bottom"] + 2)))
+    return found
+
+
+def _render(block, cols):
+    grid = []
+    for ln in block:
+        row = _assign(ln["cells"], cols)
+        if len(ln["cells"]) == 1 and grid and row[0]:
+            grid[-1][0] = (grid[-1][0] + " " + row[0]).strip()
+        else:
+            grid.append(row)
+
+    first = next((k for k, r in enumerate(grid)
+                  if any(re.search(r"\d", c) for c in r[1:])), None)
+    if first is None or first == 0:
+        # No header line above and no digit boundary: the table has no header
+        # row. An empty one keeps every data row instead of eating the first.
+        header, body = [""] * len(cols), grid
+    else:
+        header = [" ".join(p for p in parts if p).strip() for parts in zip(*grid[:first])]
+        body = grid[first:]
+
+    body = [r for r in body if any(c.strip() for c in r)]
+    if len(body) < MIN_DATA_ROWS:
+        return None
+    cells = [c for r in body for c in r if c]
+    if not cells or sum(len(c) < 40 for c in cells) / len(cells) < 0.8:
+        return None
+
+    esc = lambda s: s.replace("|", "\\|")
+    out = ["| " + " | ".join(esc(h) for h in header) + " |",
+           "| " + " | ".join(["---"] * len(cols)) + " |"]
+    out += ["| " + " | ".join(esc(c) for c in r) + " |" for r in body]
+    return "\n".join(out)
 
 
 def in_zone(line, zones):
