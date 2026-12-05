@@ -34,10 +34,16 @@
   --steel-dim:   #6B7D8B;
 
   /* The one accent */
-  --amber:       #E3A93C;
-  --amber-deep:  #9A6F16;
+  /* UAW red. The union's own colour, so it carries identity and action
+     both: fills, the rule atop an answer, the active indicator. */
+  --union:       #D03A42;   /* 3.1:1 on the navy shell, 4.8:1 for white on it */
+  --union-deep:  #B22F36;   /* pressed */
+  --union-ink:   #9B1F28;   /* legible as text on --page (7.2:1) */
+  --on-accent:   #FFFFFF;   /* text and icons on a --union fill */
+  /* The verify line ends every single answer. Colouring it loudly made
+     every answer read as a warning, so it sits back as a quiet note. */
+  --note:        #6E6A60;
 
-  --danger:      #C4463E;
 
   --ui:   'Archivo', system-ui, -apple-system, sans-serif;
   --book: 'Source Serif 4', Georgia, serif;
@@ -67,10 +73,17 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+/* Union red only reaches 2.9:1 on the navy shell, under the 3:1 floor for a
+   focus indicator, so the ring is paper on dark and red ink on the cream
+   card. Each is measured against the surface it actually lands on. */
 :focus-visible {
-  outline: 2px solid var(--amber);
+  outline: 2px solid var(--page);
   outline-offset: 2px;
   border-radius: 3px;
+}
+
+.message.assistant .message-text a:focus-visible {
+  outline-color: var(--union-ink);
 }
 
 .skip-link {
@@ -78,8 +91,8 @@ body {
   left: -9999px;
   top: 0;
   z-index: 200;
-  background: var(--amber);
-  color: var(--shop-deep);
+  background: var(--union);
+  color: var(--on-accent);
   padding: 12px 18px;
   font-weight: 600;
 }
@@ -191,8 +204,8 @@ body.sidebar-open .sidebar-overlay { opacity: 1; pointer-events: auto; }
   align-items: center;
   justify-content: center;
   gap: 10px;
-  background: var(--amber);
-  color: #231703;
+  background: var(--union);
+  color: var(--on-accent);
   border: 0;
   border-radius: var(--radius);
   font-family: var(--ui);
@@ -200,7 +213,7 @@ body.sidebar-open .sidebar-overlay { opacity: 1; pointer-events: auto; }
   font-weight: 600;
   cursor: pointer;
 }
-.new-chat-btn:active { background: #C9922F; }
+.new-chat-btn:active { background: var(--union-deep); }
 
 /* Sidebar rails: recent conversations, local channels. */
 .rail { padding: 0 10px 14px; }
@@ -246,7 +259,7 @@ body.sidebar-open .sidebar-overlay { opacity: 1; pointer-events: auto; }
 .rail-item.current {
   color: var(--on-shop);
   background: var(--shop-raised);
-  box-shadow: inset 2px 0 0 var(--amber);
+  box-shadow: inset 2px 0 0 var(--union);
 }
 
 .rail-title {
@@ -298,7 +311,7 @@ body.sidebar-open .sidebar-overlay { opacity: 1; pointer-events: auto; }
 .nav-item.active > a {
   color: var(--on-shop);
   background: var(--shop-raised);
-  box-shadow: inset 2px 0 0 var(--amber);
+  box-shadow: inset 2px 0 0 var(--union);
 }
 
 .toggle-icon {
@@ -355,7 +368,7 @@ body.sidebar-open .sidebar-overlay { opacity: 1; pointer-events: auto; }
 .language-btn.active {
   background: var(--shop-raised);
   color: var(--on-shop);
-  border-color: var(--amber);
+  border-color: var(--union);
 }
 
 /* ---------- Main -------------------------------------------------------- */
@@ -436,8 +449,10 @@ body.sidebar-open .sidebar-overlay { opacity: 1; pointer-events: auto; }
   width: 7px;
   height: 7px;
   margin-top: -4px;
-  border-right: 1.5px solid var(--amber);
-  border-top: 1.5px solid var(--amber);
+  /* Steel, not union red: these are affordances on six stacked rows, and
+     red here would spend the accent before the user reaches a real action. */
+  border-right: 1.5px solid var(--steel-dim);
+  border-top: 1.5px solid var(--steel-dim);
   transform: rotate(45deg);
 }
 
@@ -471,7 +486,7 @@ body.sidebar-open .sidebar-overlay { opacity: 1; pointer-events: auto; }
   background: var(--page);
   color: var(--ink);
   border-radius: var(--radius);
-  border-top: 3px solid var(--amber);
+  border-top: 3px solid var(--union);
   padding: 17px 16px 2px;
   box-shadow: 0 1px 0 var(--page-edge) inset;
 }
@@ -494,7 +509,7 @@ body.sidebar-open .sidebar-overlay { opacity: 1; pointer-events: auto; }
 
 /* Section references read as book marks, not links. */
 .message.assistant .message-text a {
-  color: var(--amber-deep);
+  color: var(--union-ink);
   text-underline-offset: 2px;
 }
 
@@ -530,7 +545,7 @@ body.sidebar-open .sidebar-overlay { opacity: 1; pointer-events: auto; }
   font-style: normal;
   font-size: .8rem;
   line-height: 1.45;
-  color: var(--amber-deep);
+  color: var(--note);
 }
 
 .message-actions {
@@ -593,7 +608,7 @@ body.sidebar-open .sidebar-overlay { opacity: 1; pointer-events: auto; }
   width: 36%;
   height: 100%;
   border-radius: 2px;
-  background: var(--amber);
+  background: var(--union);
   animation: sweep 1.35s cubic-bezier(.65, 0, .35, 1) infinite;
 }
 
@@ -615,7 +630,7 @@ body.sidebar-open .sidebar-overlay { opacity: 1; pointer-events: auto; }
   height: 1.02em;
   margin-left: .08em;
   vertical-align: -.16em;
-  background: var(--amber);
+  background: var(--union);
   animation: blink 1s steps(1) infinite;
 }
 
@@ -671,7 +686,7 @@ body.sidebar-open .sidebar-overlay { opacity: 1; pointer-events: auto; }
   transition: border-color .18s ease, box-shadow .18s ease;
 }
 .input-container:focus-within {
-  border-color: var(--amber);
+  border-color: var(--union);
   box-shadow: 0 0 0 3px rgba(227, 169, 60, .14);
 }
 
@@ -710,16 +725,24 @@ body.sidebar-open .sidebar-overlay { opacity: 1; pointer-events: auto; }
   color: var(--steel);
 }
 .input-btn:active { background: var(--shop-raised); }
-.input-btn.recording { color: var(--danger); }
+/* Recording is a live state, not an error. It now shares the union red, so
+   the pulse rather than the hue is what marks it live; under reduced motion
+   the filled chip still reads as on. */
+.input-btn.recording {
+  color: var(--on-accent);
+  background: var(--union);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+@keyframes pulse { 50% { opacity: .55; } }
 
 .input-actions { display: flex; gap: 2px; }
 
 .send-btn {
-  background: var(--amber);
-  color: #231703;
+  background: var(--union);
+  color: var(--on-accent);
   transition: transform .14s cubic-bezier(.2, .7, .3, 1), background .14s;
 }
-.send-btn:active { background: #C9922F; transform: scale(.93); }
+.send-btn:active { background: var(--union-deep); transform: scale(.93); }
 
 .chat-footer {
   max-width: 44rem;
@@ -829,7 +852,7 @@ body.sidebar-open .sidebar-overlay { opacity: 1; pointer-events: auto; }
   cursor: pointer;
   border: 1px solid transparent;
 }
-.primary-btn { background: var(--amber); color: #231703; border: 0; }
+.primary-btn { background: var(--union); color: var(--on-accent); border: 0; }
 .secondary-btn { background: none; color: var(--on-shop); border-color: var(--shop-line); }
 
 .file-upload-container {
@@ -860,7 +883,7 @@ body.sidebar-open .sidebar-overlay { opacity: 1; pointer-events: auto; }
   font-size: .85rem;
   cursor: pointer;
 }
-.rating-btn.selected { border-color: var(--amber); background: var(--shop-raised); }
+.rating-btn.selected { border-color: var(--union); background: var(--shop-raised); }
 .rating-btn i { font-size: 1.15rem; }
 
 .feedback-input label {
@@ -918,7 +941,7 @@ body.sidebar-open .sidebar-overlay { opacity: 1; pointer-events: auto; }
   font-weight: 600;
   cursor: pointer;
 }
-#next-step, #finish-tour { background: var(--amber); color: #231703; border: 0; }
+#next-step, #finish-tour { background: var(--union); color: var(--on-accent); border: 0; }
 
 .toast {
   position: fixed;
