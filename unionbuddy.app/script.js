@@ -289,40 +289,40 @@ document.addEventListener('DOMContentLoaded', () => {
     const welcomeScreen = document.createElement('div');
     welcomeScreen.className = 'welcome-screen';
     
-    // Add welcome title
+    // The book's identity first: what this is and what it covers.
     const welcomeTitle = document.createElement('h1');
     welcomeTitle.className = 'welcome-title';
-    welcomeTitle.textContent = 'Welcome to Union Buddy';
+    welcomeTitle.textContent = 'Ask the contract.';
     welcomeScreen.appendChild(welcomeTitle);
-    
-    // Create example prompts
+
+    const welcomeMeta = document.createElement('p');
+    welcomeMeta.className = 'welcome-meta';
+    welcomeMeta.textContent = 'UAW\u2013Stellantis Production, Maintenance and Parts Agreement, '
+      + '20 November 2023. 116 sections, searchable. Every answer cites where it came from.';
+    welcomeScreen.appendChild(welcomeMeta);
+
     const promptsContainer = document.createElement('div');
     promptsContainer.className = 'example-prompts';
     
     // Add example prompts with icons
     const prompts = [
-      { text: 'Explain my healthcare benefits', icon: 'fa-heart-pulse', color: 'blue' },
-      { text: 'How many vacation days do I get?', icon: 'fa-calendar-days', color: 'teal' },
-      { text: 'When is my next pay increase?', icon: 'fa-money-bill-wave', color: 'orange' },
-      { text: 'How do I file a grievance?', icon: 'fa-exclamation-triangle', color: 'red' },
-      { text: 'Education reimbursement options', icon: 'fa-graduation-cap', color: 'purple' },
-      { text: 'Safety protocols in my department', icon: 'fa-shield-alt', color: 'yellow' }
+      { text: 'How many bereavement days for a grandparent?' },
+      { text: 'What are my vacation hours after 15 years?' },
+      { text: 'Which days are paid holidays this year?' },
+      { text: 'How do I file a grievance?' },
+      { text: 'How much notice before my shift changes?' },
+      { text: 'What counts as my immediate family?' }
     ];
+
     
     prompts.forEach(prompt => {
       const button = document.createElement('button');
-      button.className = `example ${prompt.color}`;
+      button.className = 'example';
       button.setAttribute('aria-label', `Ask about ${prompt.text}`);
-      
-      // Create the icon span
-      const iconSpan = document.createElement('div');
-      iconSpan.className = 'icon';
-      iconSpan.innerHTML = `<i class="fa-solid ${prompt.icon}"></i>`;
       
       const textSpan = document.createElement('span');
       textSpan.textContent = prompt.text;
       
-      button.appendChild(iconSpan);
       button.appendChild(textSpan);
       
       button.addEventListener('click', () => {
@@ -833,7 +833,38 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   
   // Simulate streaming text (in a real app, you'd use a proper streaming API)
-  const simulateStreamingResponse = async (response) => {
+  const renderCitations = (citations) => {
+    if (!Array.isArray(citations) || !citations.length) return;
+    const content = document.querySelector('.message.assistant:last-child .message-content');
+    if (!content || content.querySelector('.sources')) return;
+
+    // One chip per section, in the order retrieval ranked them.
+    const seen = new Set();
+    const items = [];
+    citations.forEach(c => {
+      const section = ((c && c.citation) || '').split('>').pop().trim();
+      if (!section || seen.has(section)) return;
+      seen.add(section);
+      items.push({ section: section, page: c.page });
+    });
+    if (!items.length) return;
+
+    const wrap = document.createElement('div');
+    wrap.className = 'sources';
+    const label = document.createElement('span');
+    label.className = 'sources-label';
+    label.textContent = items.length === 1 ? 'Source' : 'Sources';
+    wrap.appendChild(label);
+    items.slice(0, 4).forEach(function (it) {
+      const chip = document.createElement('span');
+      chip.className = 'source';
+      chip.textContent = it.page ? it.section + ' \u00b7 p.' + it.page : it.section;
+      wrap.appendChild(chip);
+    });
+    content.appendChild(wrap);
+  };
+
+  const simulateStreamingResponse = async (response, citations) => {
     isGenerating = true;
     toggleSendButton(isGenerating);
     
@@ -854,6 +885,8 @@ document.addEventListener('DOMContentLoaded', () => {
       await new Promise(resolve => setTimeout(resolve, 300 + Math.random() * 500));
     }
     
+    renderCitations(citations);
+
     isGenerating = false;
     toggleSendButton(isGenerating);
   };
@@ -914,7 +947,7 @@ document.addEventListener('DOMContentLoaded', () => {
       console.log('API response received');
       
       if (data && data.answer) {
-        simulateStreamingResponse(data.answer);
+        simulateStreamingResponse(data.answer, data.citations);
       } else {
         console.warn('No answer in API response, using fallback response');
         const fallbackResponse = "I apologize, but I couldn't retrieve information from the contract database. Please try again later or contact your union representative for immediate assistance.";
