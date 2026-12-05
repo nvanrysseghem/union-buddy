@@ -664,10 +664,14 @@ document.addEventListener('DOMContentLoaded', () => {
       chatStarted = true;
     }
     
-    // Check if we already have a loading message and remove it
-    const loadingEl = document.querySelector('.loading');
-    if (loadingEl) {
-      chat.removeChild(loadingEl);
+    // An answer is arriving: retire the working state in place.
+    if (sender === 'assistant' && text) {
+      const pending = document.querySelector('.message.assistant.pending');
+      if (pending) {
+        pending.classList.remove('pending');
+        const working = pending.querySelector('.working');
+        if (working) working.remove();
+      }
     }
     
     // Generate a unique ID for the message
@@ -796,27 +800,39 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   };
   
-  // Add loading indicator
+  // Add loading indicator: the answer card, before it has an answer.
   const showLoading = () => {
     if (!chat) return;
-    
-    // Remove any existing loading indicators
-    const existingLoading = document.querySelector('.loading');
-    if (existingLoading) {
-      existingLoading.remove();
-    }
-    
-    const loadingEl = document.createElement('div');
-    loadingEl.className = 'loading';
-    loadingEl.innerHTML = `
-      <div class="dot"></div>
-      <div class="dot"></div>
-      <div class="dot"></div>
+
+    const existing = document.querySelector('.message.assistant.pending');
+    if (existing) existing.remove();
+
+    const msg = document.createElement('div');
+    msg.className = 'message assistant pending';
+    msg.innerHTML = `
+      <div class="message-content">
+        <div class="working" role="status" aria-live="polite">
+          <span class="working-label">Reading the agreement</span>
+          <span class="working-bar"><i></i></span>
+        </div>
+        <div class="message-text"></div>
+      </div>
+      <div class="message-actions">
+        <button class="message-action-btn copy-btn" title="Copy to clipboard" aria-label="Copy message">
+          <i class="fa-regular fa-clipboard"></i>
+        </button>
+        <button class="message-action-btn feedback-btn" title="Give feedback" aria-label="Rate this response">
+          <i class="fa-regular fa-thumbs-up"></i>
+        </button>
+      </div>
+      <div class="message-timestamp">
+        ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+      </div>
     `;
-    chat.appendChild(loadingEl);
+    chat.appendChild(msg);
     chat.scrollTop = chat.scrollHeight;
   };
-  
+
   // Toggle send button state
   const toggleSendButton = (isGenerating) => {
     if (!sendButton) return;
@@ -870,6 +886,8 @@ document.addEventListener('DOMContentLoaded', () => {
     
     // Start with empty message
     appendMessage('assistant', '', true);
+    const live = document.querySelector('.message.assistant:last-child');
+    if (live) live.classList.add('streaming');
     
     // Limit streaming by paragraphs for better performance and user experience
     const paragraphs = response.split('\n\n');
@@ -885,6 +903,7 @@ document.addEventListener('DOMContentLoaded', () => {
       await new Promise(resolve => setTimeout(resolve, 300 + Math.random() * 500));
     }
     
+    if (live) live.classList.remove('streaming');
     renderCitations(citations);
 
     isGenerating = false;
