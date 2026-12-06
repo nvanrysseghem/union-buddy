@@ -1,0 +1,16 @@
+[
+  {
+    "name": "keep-recent-builds",
+    "action": { "type": "Keep" },
+    "mostRecentVersions": {
+      "keepCount": 5
+    }
+  },
+  {
+    "name": "delete-stale-builds",
+    "action": { "type": "Delete" },
+    "condition": {
+      "olderThan": "30d"
+    }
+  }
+]
