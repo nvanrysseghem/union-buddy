@@ -48,7 +48,11 @@ document.addEventListener('DOMContentLoaded', () => {
   let currentOnboardingStep = 1;
   let isRecording = false;
   let selectedRating = null;
-  let userPlant = '';
+  // Which plant a member works at decides whether their own local agreement
+  // is searched, so it has to survive a reload rather than resetting to
+  // blank and quietly falling back to the national agreement alone.
+  const PLANT_KEY = 'unionBuddyPlant';
+  let userPlant = localStorage.getItem(PLANT_KEY) || '';
   let currentLanguage = 'en';
   let speechRecognition = null;
 
@@ -591,6 +595,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // Handle plant selection
   const handlePlantSelection = (event) => {
     userPlant = event.target.value;
+    try { localStorage.setItem(PLANT_KEY, userPlant); } catch (e) { /* private mode */ }
     
     // In a real implementation, this would fetch plant-specific information
     if (userPlant) {
@@ -1202,6 +1207,15 @@ document.addEventListener('DOMContentLoaded', () => {
     
     // Plant selection
     if (plantSelector) {
+      // Restore the saved plant, or adopt whatever the markup defaults to,
+      // so the first question of a session is already scoped correctly.
+      if (userPlant) {
+        plantSelector.value = userPlant;
+      }
+      if (!plantSelector.value) {
+        plantSelector.selectedIndex = 0;
+      }
+      userPlant = plantSelector.value;
       plantSelector.addEventListener('change', handlePlantSelection);
     }
     

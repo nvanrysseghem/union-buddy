@@ -59,15 +59,39 @@ def embed(text):
     return r.data[0].embedding
 
 
-def retrieve(question, k=NEIGHBORS):
+# A local agreement binds one plant. Sterling Heights language is simply
+# wrong for a member at Toledo, and wrong with the confidence of a citation,
+# so a local agreement is only ever retrievable for its own plant. The
+# national agreement and the letters book apply everywhere.
+LOCAL_AGREEMENTS = {
+    "sterling-heights": "Local 1700 Agreement",
+}
+PLANT_SPECIFIC = set(LOCAL_AGREEMENTS.values())
+
+
+def retrieve(question, k=NEIGHBORS, plant=None):
     """Nearest chunks from Firestore's native vector search."""
+    mine = LOCAL_AGREEMENTS.get((plant or "").strip().lower())
+    # Over-fetch and drop other plants' local agreements here rather than
+    # pre-filtering in the query: at this corpus size it costs a few reads
+    # and saves a composite index that would need rebuilding per source.
     hits = db.collection(COLLECTION).find_nearest(
         vector_field="embedding",
         query_vector=Vector(embed(question)),
         distance_measure=DistanceMeasure.COSINE,
-        limit=k,
+        limit=k * 4,
     ).get()
-    return [h.to_dict() for h in hits]
+
+    out = []
+    for h in hits:
+        d = h.to_dict()
+        src = d.get("source", "")
+        if src in PLANT_SPECIFIC and src != mine:
+            continue
+        out.append(d)
+        if len(out) >= k:
+            break
+    return out
 
 
 PROMPT = """You are Union Buddy, an assistant that answers questions about \
@@ -80,7 +104,12 @@ Rules you must follow:
 you know. Do not use outside knowledge about union contracts, and do not \
 infer terms that are not stated.
 3. Cite the section for every claim, using the citation given with the \
-excerpt, for example "(Section 81, Bereavement Pay, p. 90)".
+excerpt, for example "(Section 81, Bereavement Pay, p. 90)". The excerpts \
+come from more than one book: the national agreement, the Letters, \
+Memoranda and Agreements book, and the plant's own local agreement. The \
+citation says which. Name the book whenever the answer rests on a letter or \
+on a local agreement, because a local agreement binds only that plant and a \
+member needs to know which of the three they are being told about.
 4. If the excerpts do not answer the question, say so plainly: "I couldn't \
 find that in the contract excerpts I have. Check with your committeeperson." \
 Do not guess, and do not fill the gap with what is typical.
@@ -129,8 +158,9 @@ def chat():
         if not user_query:
             return jsonify({"error": "Query not provided"}), 400
 
-        chunks = retrieve(user_query)
-        log(f"Query: {user_query[:80]} -> {len(chunks)} chunks")
+        plant = (payload.get("plantLocation") or "").strip().lower()
+        chunks = retrieve(user_query, plant=plant)
+        log(f"Query: {user_query[:80]} [{plant or 'no plant'}] -> {len(chunks)} chunks")
 
         if not chunks:
             return jsonify({

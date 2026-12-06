@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#10293C" />
   <meta name="color-scheme" content="dark" />
   <title>Union Buddy | Smart Contract Assistant</title>
-  <link rel="stylesheet" href="styles.css?v=20261205e" />
+  <link rel="stylesheet" href="styles.css?v=20261206a" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap" rel="stylesheet">
@@ -127,11 +127,25 @@
       <!-- Sidebar Footer -->
       <div class="sidebar-footer">
         <div class="plant-selector">
-          <select class="select-input" id="plant-selector">
-            <option value="detroit">Detroit Assembly Plant</option>
-            <option value="lansing">Lansing Plant</option>
-            <option value="flint">Flint Manufacturing</option>
-            <option value="toledo">Toledo Operations</option>
+          <select class="select-input" id="plant-selector" aria-label="Your plant">
+            <optgroup label="Local agreement loaded">
+              <option value="sterling-heights">Sterling Heights Assembly &mdash; Local 1700</option>
+            </optgroup>
+            <optgroup label="National agreement and letters only">
+              <option value="warren-truck">Warren Truck Assembly &mdash; Local 140</option>
+              <option value="jefferson-north">Detroit Assembly Complex, Jefferson &mdash; Local 7</option>
+              <option value="mack">Detroit Assembly Complex, Mack &mdash; Local 51</option>
+              <option value="toledo">Toledo Assembly Complex &mdash; Local 12</option>
+              <option value="warren-stamping">Warren Stamping &mdash; Local 869</option>
+              <option value="sterling-stamping">Sterling Stamping &mdash; Local 1264</option>
+              <option value="kokomo-casting">Kokomo Casting &mdash; Local 1166</option>
+              <option value="kokomo">Kokomo &mdash; Local 685</option>
+              <option value="belvidere">Belvidere Assembly</option>
+              <option value="trenton">Trenton Engine</option>
+              <option value="dundee">Dundee Engine</option>
+              <option value="toledo-machining">Toledo Machining</option>
+              <option value="other">Another plant</option>
+            </optgroup>
           </select>
         </div>
         
@@ -291,7 +305,7 @@
   </div>
 
   <!-- Script -->
-  <script src="script.js?v=20261205e"></script>
-  <script type="module" src="room.js?v=20261205e"></script>
+  <script src="script.js?v=20261206a"></script>
+  <script type="module" src="room.js?v=20261206a"></script>
 </body>
 </html>
