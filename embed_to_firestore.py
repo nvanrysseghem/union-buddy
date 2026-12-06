@@ -100,12 +100,40 @@ def cmd_load(args):
             f"silently. Re-load everything with --force to switch."
         )
 
-    # Skip chunks whose text is unchanged since the last load, so a re-run
-    # after editing two sections costs two embeddings, not 273.
-    existing = {}
-    if not args.force:
-        for snap in db.collection(COLLECTION).select(["hash"]).stream():
-            existing[snap.id] = (snap.to_dict() or {}).get("hash")
+    # Every chunk in one file must come from one document: the source is
+    # what scopes the ids and what --prune deletes against.
+    sources = {c.get("source", "") for c in chunks}
+    if len(sources) > 1:
+        sys.exit("This file mixes sources: " + ", ".join(sorted(sources)) +
+                 "\nLoad one document at a time.")
+    source = sources.pop() if sources else ""
+
+    # One pass over the collection: hashes for the incremental skip, and the
+    # source each document came from, for --prune.
+    existing, owner = {}, {}
+    for snap in db.collection(COLLECTION).select(["hash", "source"]).stream():
+        d = snap.to_dict() or {}
+        existing[snap.id] = d.get("hash")
+        owner[snap.id] = d.get("source", "")
+    if args.force:
+        existing = {}
+
+    def prune():
+        if not args.prune:
+            return
+        stale = [i for i, src in owner.items()
+                 if src == source and i not in {c["id"] for c in chunks}]
+        if not stale:
+            return
+        print(f"Pruning {len(stale)} chunks no longer in {source}")
+        batch, pending = db.batch(), 0
+        for doc_id in stale:
+            batch.delete(db.collection(COLLECTION).document(doc_id))
+            pending += 1
+            if pending >= WRITE_LIMIT:
+                batch.commit(); batch, pending = db.batch(), 0
+        if pending:
+            batch.commit()
 
     todo = []
     for c in chunks:
@@ -115,6 +143,7 @@ def cmd_load(args):
 
     print(f"{len(chunks)} chunks in file, {len(todo)} need embedding")
     if not todo:
+        prune()
         print("Nothing to do — Firestore is already up to date.")
         return
 
@@ -151,10 +180,17 @@ def cmd_load(args):
         print(f"  {written}/{len(todo)}", end="\r", file=sys.stderr)
 
     print(file=sys.stderr)
+    prune()
+
+    # chunk_count is the whole collection, not this file, so it stays true
+    # once more than one document is loaded.
+    counts = dict((meta or {}).get("sources", {}))
+    counts[source] = len(chunks)
     db.document(META_DOC).set({
         "model": args.model,
         "dimensions": len(vectors[0]),
-        "chunk_count": len(chunks),
+        "sources": counts,
+        "chunk_count": sum(counts.values()),
         "loaded_at": firestore.SERVER_TIMESTAMP,
     })
 
@@ -221,6 +257,9 @@ def main():
     p_load.add_argument("chunks", type=Path)
     p_load.add_argument("--dry-run", action="store_true",
                         help="report what would be sent, call no API")
+    p_load.add_argument("--prune", action="store_true",
+                        help="delete chunks of this source that are no longer "
+                             "in the file (use after re-splitting a document)")
     p_load.add_argument("--force", action="store_true",
                         help="re-embed everything, including unchanged chunks")
     p_load.set_defaults(func=cmd_load)

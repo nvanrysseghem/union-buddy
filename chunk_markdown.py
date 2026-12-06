@@ -100,8 +100,16 @@ def group(paragraphs, target_tokens: int, overlap_tokens: int):
     return chunks
 
 
+def slugify(s: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-") or "doc"
+
+
 def finalize(chunks, source: str):
     """Add ids and prepend the breadcrumb to the embedded text."""
+    # Ids are scoped to the source document. They become Firestore document
+    # ids, so a bare running counter means the second book loaded overwrites
+    # the first one chunk for chunk — same ids, different text, no error.
+    prefix = slugify(source)
     out = []
     for i, c in enumerate(chunks):
         crumb = " > ".join(p for p in c["heading_path"] if p)
@@ -109,7 +117,7 @@ def finalize(chunks, source: str):
         # "overtime in Article 12" should match on the heading too.
         text = f"{crumb}\n\n{c['body']}" if crumb else c["body"]
         out.append({
-            "id": f"c{i:05d}",
+            "id": f"{prefix}-{i:05d}",
             "text": text,
             "citation": crumb or source,
             "heading_path": c["heading_path"],
