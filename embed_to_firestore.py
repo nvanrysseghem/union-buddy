@@ -54,6 +54,18 @@ def embed(client, model, texts, retries=4):
             return [d.embedding for d in r.data]
         except Exception as exc:
             msg = str(exc).lower()
+            # A 400 is the request being wrong, not the service being busy.
+            # Retrying it three times only delays the error and buries the
+            # one line that says which input was at fault.
+            if "maximum input length" in msg or "badrequest" in type(exc).__name__.lower():
+                sys.exit(
+                    f"\nOpenAI rejected the request as malformed, so retrying "
+                    f"will not help:\n  {exc}\n\n"
+                    f"If this names a maximum input length, a chunk is too "
+                    f"big: re-run chunk_markdown.py, which caps chunk size, "
+                    f"and load again. Chunks already written are kept and "
+                    f"will be skipped."
+                )
             if any(f in msg for f in FATAL):
                 sys.exit(
                     f"\nOpenAI rejected the request and retrying will not help:\n"

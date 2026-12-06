@@ -47,12 +47,17 @@ PAGE_NOISE = re.compile(r"^\s*\d{1,3}\s*$")
 TITLE_MATCH = 0.60
 PAGE_SLACK = 2
 INDENT_PT = 6.0     # a first line sits this far right of the body margin
-ENDS_SENTENCE = re.compile(r"[.:;!?\u201d\u2019)]\s*$")
+ENDS_SENTENCE = re.compile(r"[.:;!?\u201d\u2019)_\]]\s*$")
 NEW_THOUGHT = re.compile(r"^\s*(\(?[A-Za-z0-9]{1,3}[.)]\s|\u2022|\u2013|\u2014)")
 
 
 def norm(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", s.lower()).strip()
+
+
+ROTATED_NOTE = ("_[A landscape table on this page of the printed book is not "
+                "included: it is rotated in the PDF and cannot be extracted "
+                "reliably. Check the printed book.]_")
 
 
 def read_page_lines(page):
@@ -63,6 +68,18 @@ def read_page_lines(page):
     moves between pages (recto and verso are mirrored), so the reference
     point is the most common left edge on the page, not the smallest.
     """
+    # Four pages of this book hold landscape tables set at 90 degrees.
+    # Extraction walks them along the wrong axis and produces reversed,
+    # interleaved characters -- "02 otni eunitnoc 4202" -- which reads as
+    # text to everything downstream, embeds happily, and surfaces as a
+    # citation made of nonsense. Better to say the table is missing.
+    chars = page.chars
+    rotated = sum(1 for c in chars if not c.get("upright", True))
+    if chars and rotated / len(chars) > 0.5:
+        return [{"text": ROTATED_NOTE, "indent": True, "rotated": True}]
+    if rotated:
+        page = page.filter(lambda o: o.get("upright", True))
+
     lines = page.extract_text_lines()
     if not lines:
         return []
@@ -183,6 +200,13 @@ def to_markdown(pages, placed, book_title):
             if not text or PAGE_NOISE.match(text) or DATELINE.match(text):
                 continue
             # An indent or a lettered sub-clause opens a new paragraph.
+            if text == ROTATED_NOTE:
+                flush()
+                prev = next((x for x in reversed(out) if x != ""), None)
+                if prev == ROTATED_NOTE:
+                    continue
+                out += [ROTATED_NOTE, ""]
+                continue
             if rec["indent"] or SUBCLAUSE.match(text):
                 flush()
             para.append(text)

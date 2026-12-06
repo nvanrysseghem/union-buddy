@@ -100,6 +100,30 @@ def group(paragraphs, target_tokens: int, overlap_tokens: int):
     return chunks
 
 
+# The embedding model refuses anything over 8192 tokens, and one oversized
+# chunk fails the whole batch. approx_tokens is chars//4, which is wildly
+# optimistic for dense or malformed text, so the real guard is a character
+# ceiling well under the limit: even at a pessimistic 2 chars per token this
+# stays inside it.
+MAX_CHUNK_CHARS = 14000
+
+
+def split_oversize(text: str, limit: int = MAX_CHUNK_CHARS):
+    """Break a chunk that no single paragraph boundary could rescue."""
+    if len(text) <= limit:
+        return [text]
+    out, rest = [], text
+    while len(rest) > limit:
+        cut = rest.rfind(" ", 0, limit)
+        if cut <= 0:
+            cut = limit
+        out.append(rest[:cut].rstrip())
+        rest = rest[cut:].lstrip()
+    if rest:
+        out.append(rest)
+    return out
+
+
 def slugify(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-") or "doc"
 
@@ -110,6 +134,15 @@ def finalize(chunks, source: str):
     # ids, so a bare running counter means the second book loaded overwrites
     # the first one chunk for chunk — same ids, different text, no error.
     prefix = slugify(source)
+    expanded = []
+    for c in chunks:
+        parts = split_oversize(c["body"])
+        for part in parts:
+            d = dict(c)
+            d["body"] = part
+            expanded.append(d)
+    chunks = expanded
+
     out = []
     for i, c in enumerate(chunks):
         crumb = " > ".join(p for p in c["heading_path"] if p)
