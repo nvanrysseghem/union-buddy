@@ -36,8 +36,20 @@ document.addEventListener('DOMContentLoaded', () => {
   // Add your own locals here: name is what members call it, url is the
   // channel page. Nothing else needs changing.
   // ---------------------------------------------------------------------
-  const LOCAL_CHANNELS = [
-    { name: 'UAW Local 1700', url: 'https://youtube.com/@uawlocal-1700' }
+  // Channels are per plant: a member at Warren Truck has no use for
+  // Local 1700's feed. Only add a link you have actually opened — a dead
+  // or wrong link in a union app costs more trust than an empty rail.
+  // To add one: find the plant's key in the plant-selector options in
+  // index.html, then add an entry here under that key.
+  const PLANT_CHANNELS = {
+    'sterling-heights': [
+      { name: 'UAW Local 1700', url: 'https://youtube.com/@uawlocal-1700', kind: 'youtube' }
+    ]
+  };
+
+  // Shown to every member whatever their plant.
+  const UNION_LINKS = [
+    { name: 'UAW Stellantis Dept', url: 'https://uaw.org/stellantis/', kind: 'link' }
   ];
 
   // Conversations kept on this device only. Nothing is sent anywhere.
@@ -68,9 +80,11 @@ document.addEventListener('DOMContentLoaded', () => {
   // Initialize the app
   const initApp = () => {
     createWelcomeScreen();
-    renderChannels();
     renderRecentChats();
+    // After setupEventListeners, which resolves the member's plant from
+    // storage or the dropdown's default. The channel rail depends on it.
     setupEventListeners();
+    renderChannels();
     checkForFirstTimeUser();
     
     // Set up Web Speech API if available
@@ -596,6 +610,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const handlePlantSelection = (event) => {
     userPlant = event.target.value;
     try { localStorage.setItem(PLANT_KEY, userPlant); } catch (e) { /* private mode */ }
+    renderChannels();
     
     // In a real implementation, this would fetch plant-specific information
     if (userPlant) {
@@ -911,15 +926,31 @@ document.addEventListener('DOMContentLoaded', () => {
     const host = document.getElementById('local-channels');
     if (!host) return;
     host.innerHTML = '';
-    LOCAL_CHANNELS.forEach(ch => {
+
+    const mine = PLANT_CHANNELS[userPlant] || [];
+
+    // Say plainly that we have nothing for this plant, rather than leaving
+    // a blank space that reads as "your local does not post anything".
+    if (!mine.length) {
+      const note = document.createElement('p');
+      note.className = 'rail-empty';
+      note.textContent = 'No channel on file for your plant yet.';
+      host.appendChild(note);
+    }
+
+    [...mine, ...UNION_LINKS].forEach(ch => {
+      const youtube = ch.kind === 'youtube';
       const a = document.createElement('a');
       a.className = 'rail-item channel';
       a.href = ch.url;
       a.target = '_blank';
       a.rel = 'noopener noreferrer';
-      a.innerHTML = '<i class="fa-brands fa-youtube"></i><span class="rail-title"></span>' +
-        '<span class="rail-when">YouTube</span>';
+      a.innerHTML =
+        (youtube ? '<i class="fa-brands fa-youtube"></i>'
+                 : '<i class="fa-solid fa-arrow-up-right-from-square"></i>') +
+        '<span class="rail-title"></span><span class="rail-when"></span>';
       a.querySelector('.rail-title').textContent = ch.name;
+      a.querySelector('.rail-when').textContent = youtube ? 'YouTube' : 'uaw.org';
       host.appendChild(a);
     });
   };
