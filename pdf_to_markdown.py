@@ -317,8 +317,22 @@ def in_zone(line, zones):
                for x0, y0, x1, y1 in zones)
 
 
+# A draft watermark is set enormously larger than body text. The Local 1700
+# book stamps "PROOF" in 65-71pt red over 9pt body copy, and because text
+# extraction orders characters by position those five letters land INSIDE
+# words: "communicaFtion", "SterliFng Heights", "sucOh as breakdowns".
+# Nothing downstream can repair that, so they are dropped at the source.
+WATERMARK_PT = 40.0
+
+
+def drop_watermark(page):
+    """A page with its oversize characters removed."""
+    return page.filter(lambda obj: obj.get("size", 0) < WATERMARK_PT)
+
+
 def extract(pdf_path: Path, report: bool, first_page: int = 1,
-            last_page: int = 0):
+            last_page: int = 0, strip_watermark: bool = False,
+            drop_lines=None):
     blocks = []          # list of (kind, payload) where kind in {"h", "p", "page"}
     candidates = []      # unmatched heading-ish lines, for --report
     empty_pages = []
@@ -326,6 +340,8 @@ def extract(pdf_path: Path, report: bool, first_page: int = 1,
     with pdfplumber.open(pdf_path) as pdf:
         total = len(pdf.pages)
         for i, page in enumerate(pdf.pages, start=1):
+            if strip_watermark:
+                page = drop_watermark(page)
             if i < first_page or (last_page and i > last_page):
                 continue
             text = page.extract_text() or ""
@@ -347,6 +363,13 @@ def extract(pdf_path: Path, report: bool, first_page: int = 1,
 
             try:
                 raw_lines = page.extract_text_lines()
+                if drop_lines is not None:
+                    # A running header or footer repeats on every page and,
+                    # once lines are joined into paragraphs, ends up sitting
+                    # inside the prose: "...by September 2, 2024. Sterling
+                    # Heights Assembly Plant 59". Drop it before that happens.
+                    raw_lines = [ln for ln in raw_lines
+                                 if not drop_lines.search(ln["text"].strip())]
                 margin = min((ln["x0"] for ln in raw_lines), default=0)
                 keep = [ln for ln in raw_lines if not in_zone(ln, table_zones)]
                 indents = [ln["x0"] - margin > 4 for ln in keep]
@@ -433,6 +456,12 @@ def main():
                     help="skip front matter / table of contents before this page")
     ap.add_argument("--last-page", type=int, default=0,
                     help="stop before back matter (0 = read to the end)")
+    ap.add_argument("--drop-lines", default=None, metavar="REGEX",
+                    help="discard lines matching this pattern (running "
+                         "headers and footers)")
+    ap.add_argument("--strip-watermark", action="store_true",
+                    help="drop characters larger than 40pt (a draft stamp "
+                         "that text extraction otherwise injects into words)")
     ap.add_argument("--report", action="store_true",
                     help="list ALL-CAPS lines that did not match a heading pattern")
     args = ap.parse_args()
@@ -444,7 +473,10 @@ def main():
     title = args.title or args.pdf.stem.replace("_", " ").replace("-", " ").title()
 
     print(f"Reading {args.pdf}", file=sys.stderr)
-    blocks, candidates, empty_pages = extract(args.pdf, args.report, args.first_page, args.last_page)
+    drop_re = re.compile(args.drop_lines) if args.drop_lines else None
+    blocks, candidates, empty_pages = extract(args.pdf, args.report, args.first_page,
+                                              args.last_page, args.strip_watermark,
+                                              drop_re)
 
     headings = sum(1 for k, _ in blocks if k == "h")
     if headings == 0:

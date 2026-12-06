@@ -1,0 +1,253 @@
+#!/usr/bin/env python3
+"""
+Turn the UAW-FCA "Letters, Memoranda and Agreements" book into Markdown.
+
+    python3 lma_to_markdown.py LMA.pdf -o lma.md --report
+
+Why this is not pdf_to_markdown.py
+----------------------------------
+The national agreement numbers its SECTIONS, and a line starting "(104)" is
+reliably a heading. This book numbers its LETTERS, and its body text is full
+of cross-references to the agreement's sections. When a sentence wraps so
+that one of those lands at the start of a line:
+
+    ...the Benefit Plans Representative shall function under Section
+    (86) or Section (87) of the National Production and Maintenance...
+
+a pattern match sees a heading and splits the letter in half. There are 37
+such lines in this book, and the damage is invisible afterwards: the text
+still reads fine, it is just filed under the wrong letter.
+
+So headings are not guessed. The book carries its own LETTERS BY NUMBER
+index, and that index is the authority: a "(N)" line is a heading only if
+the index lists letter N, the line sits where the index says it does, and
+its text matches the title the index gives. The heading written out is the
+index's title, which also repairs titles that wrap onto a second line.
+"""
+
+import argparse
+import difflib
+import json
+import re
+import sys
+from pathlib import Path
+
+try:
+    import pdfplumber
+except ImportError:
+    sys.exit("pip install pdfplumber")
+
+NUMBERED = re.compile(r"^\s*\((\d{1,3})\)\s+(\S.*)$")
+SUBCLAUSE = re.compile(r"^\s*(\(?[a-z0-9]{1,3}[.)])\s+\S")
+INDEX_ROW = re.compile(r"^\s*(\d{1,3})\*?\s+(.+?)\s*\.{3,}\s*(\d{1,3})\s*$")
+ADDRESSEE = re.compile(r"^(International Union|Attention|Dear|Mr\.|Mrs\.|Ms\.|Sincerely|Accepted)")
+DATELINE = re.compile(r"^\s*(January|February|March|April|May|June|July|August|"
+                      r"September|October|November|December)\s+\d{1,2},\s+\d{4}\s*$")
+PAGE_NOISE = re.compile(r"^\s*\d{1,3}\s*$")
+TITLE_MATCH = 0.60
+PAGE_SLACK = 2
+INDENT_PT = 6.0     # a first line sits this far right of the body margin
+ENDS_SENTENCE = re.compile(r"[.:;!?\u201d\u2019)]\s*$")
+NEW_THOUGHT = re.compile(r"^\s*(\(?[A-Za-z0-9]{1,3}[.)]\s|\u2022|\u2013|\u2014)")
+
+
+def norm(s: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", s.lower()).strip()
+
+
+def read_page_lines(page):
+    """Lines with their left edge, plus whether each starts a paragraph.
+
+    These books indent the first line of a paragraph instead of leaving a
+    blank line, and plain text extraction throws that away. The body margin
+    moves between pages (recto and verso are mirrored), so the reference
+    point is the most common left edge on the page, not the smallest.
+    """
+    lines = page.extract_text_lines()
+    if not lines:
+        return []
+    # A page has two common left edges: the body margin and the paragraph
+    # indent, and on a page of short paragraphs they can tie exactly, so
+    # "most common" picks the indent and every paragraph break is lost.
+    # The body margin is the LEFTMOST edge that recurs; one-off edges
+    # (a centred heading, a signature block) are excluded by the threshold.
+    edges = [round(l["x0"]) for l in lines]
+    floor = max(2, len(lines) * 0.10)
+    common = [e for e in set(edges) if edges.count(e) >= floor]
+    margin = min(common) if common else min(edges)
+    out = []
+    for l in lines:
+        text = l["text"].strip()
+        if not text:
+            continue
+        out.append({
+            "text": text,
+            "indent": (l["x0"] - margin) > INDENT_PT,
+        })
+    return out
+
+
+def read_index(pdf, first, last):
+    """The book's LETTERS BY NUMBER pages: {letter number: (title, printed page)}."""
+    out = {}
+    for i in range(first, last):
+        for line in (pdf.pages[i].extract_text() or "").split("\n"):
+            m = INDEX_ROW.match(line)
+            if m:
+                out[int(m.group(1))] = (m.group(2).strip(), int(m.group(3)))
+    return out
+
+
+def candidates(pages):
+    """Every '(N) ...' line in the body, with its wrapped continuation."""
+    out = {}
+    for pno, lines in pages:
+        for j, rec in enumerate(lines):
+            line = rec["text"]
+            m = NUMBERED.match(line)
+            if not m:
+                continue
+            raw = m.group(2).strip()
+            joined = raw
+            nxt = lines[j + 1]["text"].strip() if j + 1 < len(lines) else ""
+            if nxt and not ADDRESSEE.match(nxt):
+                joined = f"{raw} {nxt}".strip()
+            out.setdefault(int(m.group(1)), []).append(
+                {"page": pno, "line": j, "raw": raw, "joined": joined})
+    return out
+
+
+def page_offset(index, cands):
+    """Printed page number plus this offset gives the PDF page."""
+    tally = {}
+    for n, (_, printed) in index.items():
+        for c in cands.get(n, []):
+            tally[c["page"] - printed] = tally.get(c["page"] - printed, 0) + 1
+    if not tally:
+        sys.exit("Could not align the index with the body.")
+    return max(tally.items(), key=lambda kv: kv[1])[0]
+
+
+def place(index, cands, pages, offset):
+    """Decide where each letter actually begins. Returns {(page, line): (n, title)}."""
+    placed, missing = {}, []
+    for n, (title, printed) in sorted(index.items()):
+        want = printed + offset
+        best, score = None, 0.0
+        for c in cands.get(n, []):
+            if abs(c["page"] - want) > PAGE_SLACK:
+                continue
+            s = max(difflib.SequenceMatcher(None, norm(title), norm(c["raw"])).ratio(),
+                    difflib.SequenceMatcher(None, norm(title), norm(c["joined"])).ratio())
+            if s > score:
+                best, score = c, s
+
+        # The supplements restart their page numbering, so a letter can sit
+        # nowhere near where the index implies. Fall back to its title.
+        if not best or score < TITLE_MATCH:
+            for c in cands.get(n, []):
+                s = max(difflib.SequenceMatcher(None, norm(title), norm(c["raw"])).ratio(),
+                        difflib.SequenceMatcher(None, norm(title), norm(c["joined"])).ratio())
+                if s > score:
+                    best, score = c, s
+
+        if best and score >= TITLE_MATCH:
+            placed[(best["page"], best["line"])] = (n, title)
+        else:
+            missing.append((n, title, printed))
+    return placed, missing
+
+
+def to_markdown(pages, placed, book_title):
+    out, para = [f"# {book_title}", ""], []
+    seen_first = False
+
+    def flush():
+        if para:
+            out.append(" ".join(para))
+            out.append("")
+            para.clear()
+
+    for pno, lines in pages:
+        for j, rec in enumerate(lines):
+            key = (pno, j)
+            if key in placed:
+                n, title = placed[key]
+                flush()
+                out += [f"## ({n}) {title}", ""]
+                seen_first = True
+                continue
+            if not seen_first:
+                continue
+            text = rec["text"]
+            if not text or PAGE_NOISE.match(text) or DATELINE.match(text):
+                continue
+            # An indent or a lettered sub-clause opens a new paragraph.
+            if rec["indent"] or SUBCLAUSE.match(text):
+                flush()
+            para.append(text)
+    flush()
+
+    # Hanging indents (definition lists, signature blocks) put continuation
+    # lines further right than their first line, which reads as a paragraph
+    # break and splits sentences in half. Rejoin anything whose predecessor
+    # did not actually finish a sentence.
+    blocks = [x for x in out if x != ""]
+    merged = []
+    for block in blocks:
+        if (merged and not block.startswith("#") and not merged[-1].startswith("#")
+                and not ENDS_SENTENCE.search(merged[-1])
+                and not NEW_THOUGHT.match(block)):
+            merged[-1] = f"{merged[-1]} {block}"
+            continue
+        merged.append(block)
+    return "\n\n".join(merged) + "\n"
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("pdf", type=Path)
+    ap.add_argument("-o", "--out", type=Path, default=Path("lma.md"))
+    ap.add_argument("--index-pages", default="10-16",
+                    help="PDF pages holding LETTERS BY NUMBER (default 10-16)")
+    ap.add_argument("--body-start", type=int, default=17,
+                    help="first PDF page of the letters (default 17)")
+    ap.add_argument("--report", action="store_true")
+    args = ap.parse_args()
+
+    if not args.pdf.exists():
+        sys.exit(f"No such file: {args.pdf}")
+
+    first, last = (int(x) for x in args.index_pages.split("-"))
+
+    with pdfplumber.open(args.pdf) as pdf:
+        index = read_index(pdf, first - 1, last - 1)
+        pages = [(i + 1, read_page_lines(pdf.pages[i]))
+                 for i in range(args.body_start - 1, len(pdf.pages))]
+
+    if not index:
+        sys.exit("No letters found in the index pages — check --index-pages.")
+
+    cands = candidates(pages)
+    offset = page_offset(index, cands)
+    placed, missing = place(index, cands, pages, offset)
+
+    total_lines = sum(len(c) for c in cands.values())
+    md = to_markdown(pages, placed, "Letters, Memoranda and Agreements")
+    args.out.write_text(md, encoding="utf-8")
+
+    print(f"{len(index)} letters in the index")
+    print(f"{len(placed)} placed, {len(missing)} not found")
+    print(f"{total_lines - len(placed)} '(n)' lines rejected as cross-references")
+    print(f"page offset: printed + {offset}")
+    print(f"wrote {args.out} ({len(md):,} chars)")
+
+    if args.report and missing:
+        print("\nNot placed:")
+        for n, title, printed in missing:
+            print(f"  ({n}) {title}  [index page {printed}]")
+
+
+if __name__ == "__main__":
+    main()
