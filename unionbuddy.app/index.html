@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#10293C" />
   <meta name="color-scheme" content="dark" />
   <title>Union Buddy | Smart Contract Assistant</title>
-  <link rel="stylesheet" href="styles.css?v=20261205d" />
+  <link rel="stylesheet" href="styles.css?v=20261205e" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap" rel="stylesheet">
@@ -69,12 +69,19 @@
 
       <ul class="nav-menu">
         <li class="nav-item active">
-          <a href="#">
+          <a href="#" id="nav-contract">
             <i class="fa-solid fa-file-contract"></i>
             <span>Contract benefits</span>
           </a>
         </li>
-        
+
+        <li class="nav-item">
+          <a href="#" id="nav-room">
+            <i class="fa-solid fa-comments"></i>
+            <span>Member chat</span>
+          </a>
+        </li>
+
         <li class="nav-item has-submenu">
           <a href="#" class="menu-toggle">
             <i class="fa-solid fa-book"></i>
@@ -155,6 +162,42 @@
         </div>
       </div>
       
+      <!-- Member chat room -->
+      <section class="room" id="room" hidden>
+        <header class="room-head">
+          <div>
+            <h2 class="room-title">Member chat</h2>
+            <p class="room-sub" id="room-sub"></p>
+          </div>
+          <button type="button" class="room-out" id="room-signout">Sign out</button>
+        </header>
+
+        <div class="room-gate" id="room-gate"></div>
+
+        <div class="room-admin" id="room-admin" hidden></div>
+
+        <div class="room-body" id="room-body" hidden>
+          <p class="room-notice">
+            Posts here are not private and not confidential. They are stored,
+            they can be read by whoever runs this site, and they could be
+            obtained by the company in a grievance or legal dispute. Messages
+            are deleted automatically after 30 days. Nothing posted here
+            replaces talking to your committeeperson.
+          </p>
+
+          <ol class="room-log" id="room-log"></ol>
+
+          <form class="room-form" id="room-form">
+            <textarea id="room-input" rows="1" maxlength="2000"
+                      placeholder="Post to the room"></textarea>
+            <span class="room-count" id="room-count"></span>
+            <button type="submit" class="send-btn" aria-label="Post message">
+              <i class="fa-solid fa-paper-plane"></i>
+            </button>
+          </form>
+        </div>
+      </section>
+
       <!-- Chat Input Area -->
       <div class="chat-input-area">
         <form id="chat-form" class="chat-form">
@@ -248,6 +291,7 @@
   </div>
 
   <!-- Script -->
-  <script src="script.js?v=20261205d"></script>
+  <script src="script.js?v=20261205e"></script>
+  <script type="module" src="room.js?v=20261205e"></script>
 </body>
 </html>

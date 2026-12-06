@@ -1,0 +1,94 @@
+rules_version = '2';
+
+// Union Buddy — Firestore security rules.
+//
+// These are the only thing standing between the member chat and the open
+// internet. The browser talks to Firestore directly, so anything not denied
+// here is permitted to anyone who opens devtools. Deny by default; grant
+// narrowly.
+//
+// Note: the Flask app reads the contract chunks with service-account
+// credentials, which bypass these rules entirely. Denying browser access to
+// those collections below does not affect the Q&A.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function memberDoc() {
+      return get(/databases/$(database)/documents/members/$(request.auth.uid)).data;
+    }
+
+    function isApproved() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/members/$(request.auth.uid))
+        && memberDoc().status == 'approved';
+    }
+
+    function isAdmin() {
+      return isApproved() && memberDoc().role == 'admin';
+    }
+
+    // ---- Contract corpus: server-side only ------------------------------
+    // The embeddings and the contract text are not the browser's business.
+    match /chunks/{doc}  { allow read, write: if false; }
+    match /_meta/{doc}   { allow read, write: if false; }
+
+    // ---- Members --------------------------------------------------------
+    match /members/{uid} {
+      // You can see yourself. Admins can see the roster.
+      allow get:  if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+
+      // Signing in creates your own record, always pending, never admin.
+      // A user who hand-crafts this write still cannot grant themselves
+      // anything: the status and role values are pinned here.
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.uid == uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.role == 'member';
+
+      // Only an admin approves, bans or promotes — and not on their own
+      // record, so an admin cannot quietly rewrite their own role.
+      allow update: if isAdmin() && request.auth.uid != uid;
+
+      // Records are banned, not deleted, so a banned member cannot sign
+      // back in and land in a fresh pending state.
+      allow delete: if false;
+    }
+
+    // ---- Messages -------------------------------------------------------
+    match /messages/{id} {
+      allow read: if isApproved();
+
+      allow create: if isApproved()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 2000
+        // serverTimestamp() resolves to request.time, so a client cannot
+        // backdate or forward-date a post.
+        && request.resource.data.createdAt == request.time
+        // Retention is not optional: every message carries its own expiry,
+        // and the TTL policy deletes on it. Capped so nobody writes a
+        // message that outlives the window.
+        && request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt < request.time + duration.value(31, 'd');
+
+      // Nobody edits a posted message, including its author. An edited
+      // record is worse than no record.
+      allow update: if false;
+
+      allow delete: if isAdmin();
+    }
+
+    // ---- Everything else -------------------------------------------------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

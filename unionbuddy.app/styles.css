@@ -1001,6 +1001,232 @@ body.sidebar-open .sidebar-overlay { opacity: 1; pointer-events: auto; }
   }
 }
 
+/* A class with its own `display` outranks the UA rule behind the `hidden`
+   attribute, so without this every .room / .room-body we "hide" stays on
+   screen. Cheap to add, silent and confusing to omit. */
+[hidden] { display: none !important; }
+
+/* ---------- Member chat -------------------------------------------------
+   Deliberately NOT on the cream card. Cream is the contract — the quoted,
+   cited, durable thing. This is people talking, and it should not borrow
+   the authority of the page stock. */
+
+.room {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  background: var(--shop-deep);
+}
+
+.room-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid var(--shop-line);
+}
+.room-title {
+  margin: 0;
+  font-family: var(--ui);
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--on-shop);
+}
+.room-sub {
+  margin: 3px 0 0;
+  font-size: .78rem;
+  color: var(--steel-dim);
+}
+.room-out {
+  flex: none;
+  background: none;
+  border: 1px solid var(--shop-line);
+  border-radius: var(--radius);
+  color: var(--steel);
+  font-family: var(--ui);
+  font-size: .78rem;
+  padding: 7px 12px;
+  cursor: pointer;
+}
+.room-out:active { background: var(--shop-raised); }
+
+/* Gate: signed out, pending, banned */
+.room-gate {
+  margin: auto;
+  max-width: 24rem;
+  padding: 32px 24px;
+  text-align: center;
+}
+.gate-title {
+  margin: 0 0 8px;
+  font-family: var(--book);
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: var(--on-shop);
+}
+.gate-detail {
+  margin: 0 0 20px;
+  font-size: .92rem;
+  line-height: 1.5;
+  color: var(--steel);
+}
+.room-gate .primary-btn { padding: 11px 20px; border-radius: var(--radius); cursor: pointer; }
+
+/* The notice members read before they type. Quiet, but not hidden: it is
+   the one thing that stops someone writing something that hurts them. */
+.room-notice {
+  margin: 0;
+  padding: 11px 20px;
+  border-bottom: 1px solid var(--shop-line);
+  background: var(--shop);
+  font-size: .74rem;
+  line-height: 1.5;
+  color: var(--steel-dim);
+}
+
+.room-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.room-log {
+  list-style: none;
+  margin: 0;
+  padding: 14px 20px 18px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.room-empty {
+  color: var(--steel-dim);
+  font-size: .9rem;
+  padding: 24px 0;
+  text-align: center;
+}
+
+.post { position: relative; margin: 0 0 3px; max-width: 42rem; }
+.post-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 14px 0 3px;
+}
+.post:first-child .post-head { margin-top: 0; }
+.post-who {
+  font-family: var(--ui);
+  font-size: .82rem;
+  font-weight: 600;
+  color: var(--on-shop);
+}
+.post.mine .post-who { color: var(--union); }
+.post-when { font-size: .7rem; color: var(--steel-dim); }
+.post-text {
+  margin: 0;
+  /* Sans, not the contract serif. The serif is the agreement's voice and
+     carries its authority; this is coworkers talking. */
+  font-family: var(--ui);
+  font-size: .95rem;
+  line-height: 1.5;
+  color: var(--on-shop);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.post-del {
+  position: absolute;
+  top: 0;
+  right: 0;
+  opacity: 0;
+  background: var(--shop-raised);
+  border: 1px solid var(--shop-line);
+  border-radius: 6px;
+  color: var(--steel);
+  font-family: var(--ui);
+  font-size: .68rem;
+  padding: 3px 8px;
+  cursor: pointer;
+}
+.post:focus-within .post-del { opacity: 1; }
+
+.room-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 12px 20px calc(12px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--shop-line);
+  background: var(--shop);
+}
+#room-input {
+  flex: 1;
+  resize: none;
+  max-height: 8rem;
+  padding: 11px 14px;
+  background: var(--shop-deep);
+  border: 1px solid var(--shop-line);
+  border-radius: var(--radius);
+  color: var(--on-shop);
+  font-family: var(--ui);
+  font-size: .95rem;
+  line-height: 1.4;
+}
+#room-input::placeholder { color: var(--steel-dim); }
+.room-count { font-size: .7rem; color: var(--steel-dim); padding-bottom: 14px; }
+
+/* Approval queue, admins only */
+.room-admin {
+  padding: 12px 20px 14px;
+  border-bottom: 1px solid var(--shop-line);
+  background: var(--shop);
+}
+.admin-head {
+  margin: 0 0 10px;
+  font-family: var(--ui);
+  font-size: .72rem;
+  font-weight: 600;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  color: var(--steel-dim);
+}
+.admin-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+}
+.admin-who { display: flex; flex-direction: column; min-width: 0; }
+.admin-name { font-family: var(--ui); font-size: .88rem; color: var(--on-shop); }
+.admin-mail {
+  font-size: .74rem;
+  color: var(--steel-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.admin-act { display: flex; gap: 6px; flex: none; }
+.admin-btn {
+  border-radius: 7px;
+  border: 1px solid var(--shop-line);
+  background: var(--shop-raised);
+  color: var(--on-shop);
+  font-family: var(--ui);
+  font-size: .76rem;
+  padding: 6px 11px;
+  cursor: pointer;
+}
+.admin-btn.ok { background: var(--union); border-color: var(--union); color: var(--on-accent); }
+.admin-btn:disabled { opacity: .5; }
+
+@media (hover: hover) {
+  .post:hover .post-del { opacity: 1; }
+  .room-out:hover { color: var(--on-shop); border-color: var(--steel-dim); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: .01ms !important;
