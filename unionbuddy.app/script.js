@@ -43,13 +43,20 @@ document.addEventListener('DOMContentLoaded', () => {
   // index.html, then add an entry here under that key.
   const PLANT_CHANNELS = {
     'sterling-heights': [
-      { name: 'UAW Local 1700', url: 'https://youtube.com/@uawlocal-1700', kind: 'youtube' }
+      { name: 'UAW Local 1700', url: 'https://youtube.com/@uawlocal-1700', kind: 'youtube' },
+      { name: 'Local 1700 website', url: 'https://www.uaw1700.com/', kind: 'link',
+        label: 'uaw1700.com' }
     ]
   };
 
-  // Shown to every member whatever their plant.
+  // Shown to every member whatever their plant. The Hub is the company's
+  // own portal, not the union's, so it is labelled as such: a member should
+  // not have to guess whose site they are being sent to from a union app.
   const UNION_LINKS = [
-    { name: 'UAW Stellantis Dept', url: 'https://uaw.org/stellantis/', kind: 'link' }
+    { name: 'UAW Stellantis Dept', url: 'https://uaw.org/stellantis/', kind: 'link',
+      label: 'uaw.org' },
+    { name: 'The Hub (company)', url: 'http://thehub.fcagroup.com/', kind: 'link',
+      label: 'fcagroup.com' }
   ];
 
   // Conversations kept on this device only. Nothing is sent anywhere.
@@ -958,7 +965,8 @@ document.addEventListener('DOMContentLoaded', () => {
                  : '<i class="fa-solid fa-arrow-up-right-from-square"></i>') +
         '<span class="rail-title"></span><span class="rail-when"></span>';
       a.querySelector('.rail-title').textContent = ch.name;
-      a.querySelector('.rail-when').textContent = youtube ? 'YouTube' : 'uaw.org';
+      a.querySelector('.rail-when').textContent =
+        ch.label || (youtube ? 'YouTube' : 'link');
       host.appendChild(a);
     });
   };
