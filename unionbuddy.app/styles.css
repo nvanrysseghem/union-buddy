@@ -198,15 +198,17 @@ body.sidebar-open .sidebar-overlay { opacity: 1; pointer-events: auto; }
   display: grid;
   place-items: center;
   border-radius: 9px;
-  background: var(--union);
-  color: var(--on-accent);
-  font-family: var(--book);
-  font-size: 1.55rem;
-  font-weight: 600;
+  /* Not the accent. Red marks what you can act on, and a brand mark is
+     not an action: in the same red as the button below it, the two
+     compete and the accent stops meaning "press this". */
+  background: var(--shop-raised);
+  border: 1px solid var(--shop-line);
+  color: var(--union);
+  font-family: var(--ui);
+  font-size: 1.02rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   line-height: 1;
-  /* The section mark sits high in its em box; nudge it onto the optical
-     centre rather than the geometric one. */
-  padding-bottom: 3px;
 }
 
 .sidebar-header { padding: 0 var(--gutter) 14px; }
