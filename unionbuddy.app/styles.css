@@ -244,6 +244,42 @@ body.sidebar-open .sidebar-overlay { opacity: 1; pointer-events: auto; }
   color: var(--steel-dim);
 }
 
+/* The heading is still a heading for a screen reader; the button inside
+   it is what gets pressed. */
+.rail-head-wrap { margin: 0; font: inherit; }
+
+button.rail-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  background: none;
+  border: 0;
+  font-family: var(--ui);
+  text-align: left;
+  cursor: pointer;
+}
+.rail-chevron {
+  margin-left: auto;
+  font-size: .62rem;
+  transition: transform .2s ease;
+}
+
+/* Collapsing to a zero-height grid row animates to the content's real
+   height, which a fixed max-height cannot do without guessing it. */
+.rail-body {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows .22s ease;
+}
+.rail-body > * {
+  min-height: 0;
+  overflow: hidden;
+}
+.rail.collapsed .rail-body { grid-template-rows: 0fr; }
+.rail.collapsed .rail-chevron { transform: rotate(-90deg); }
+
 .rail-empty {
   margin: 0;
   padding: 6px 12px 2px;

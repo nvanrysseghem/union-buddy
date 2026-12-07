@@ -58,6 +58,9 @@ document.addEventListener('DOMContentLoaded', () => {
   ];
 
   // Conversations kept on this device only. Nothing is sent anywhere.
+  // Whether Recent is collapsed, so it stays how the member left it.
+  const RECENT_OPEN_KEY = 'unionBuddyRecentOpen';
+
   const CHATS_KEY = 'unionBuddyChats';
   const MAX_CHATS = 20;
   let turns = [];
@@ -97,6 +100,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // storage or the dropdown's default. The channel rail depends on it.
     setupEventListeners();
     renderChannels();
+    setupRecentToggle();
     checkForFirstTimeUser();
     
     // Set up Web Speech API if available
@@ -932,6 +936,27 @@ document.addEventListener('DOMContentLoaded', () => {
       btn.querySelector('.rail-when').textContent = relativeDay(c.updated);
       btn.addEventListener('click', () => openChat(c.id));
       host.appendChild(btn);
+    });
+  };
+
+  const setRecentOpen = (open) => {
+    const rail = document.getElementById('rail-recent');
+    const btn = document.getElementById('recent-toggle');
+    if (!rail || !btn) return;
+    rail.classList.toggle('collapsed', !open);
+    btn.setAttribute('aria-expanded', String(open));
+    try { localStorage.setItem(RECENT_OPEN_KEY, open ? '1' : '0'); }
+    catch (e) { /* private mode */ }
+  };
+
+  const setupRecentToggle = () => {
+    const btn = document.getElementById('recent-toggle');
+    if (!btn) return;
+    let open = true;
+    try { open = localStorage.getItem(RECENT_OPEN_KEY) !== '0'; } catch (e) {}
+    setRecentOpen(open);
+    btn.addEventListener('click', () => {
+      setRecentOpen(btn.getAttribute('aria-expanded') !== 'true');
     });
   };
 
