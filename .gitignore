@@ -8,3 +8,6 @@ venv/
 chunks.json
 contract.md
 *.pdf
+lma.md
+local1700.md
+*.md.bak
