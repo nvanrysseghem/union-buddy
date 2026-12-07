@@ -1,6 +1,8 @@
 import os
 import sys
+import time
 import traceback
+from collections import deque
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -21,6 +23,12 @@ OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY")
 COLLECTION = os.environ.get("CHUNK_COLLECTION", "chunks")
 ANSWER_MODEL = os.environ.get("ANSWER_MODEL", "gpt-5-mini")
 NEIGHBORS = int(os.environ.get("NEIGHBOR_COUNT", "5"))
+# /chat is open to anyone who finds the site. Every question costs an
+# embedding plus a completion, so an uncapped endpoint is somebody else's
+# budget to spend. A contract question is a sentence; 1000 characters is
+# generous for one and refuses a pasted book.
+MAX_QUERY_CHARS = int(os.environ.get("MAX_QUERY_CHARS", "1000"))
+RATE_PER_MIN = int(os.environ.get("RATE_LIMIT_PER_MINUTE", "12"))
 # The plants this serves are on Eastern time; "today" should mean their today.
 PLANT_TZ = ZoneInfo(os.environ.get("PLANT_TIMEZONE", "America/Detroit"))
 
@@ -33,6 +41,33 @@ db = firestore.Client()
 
 def log(msg):
     print(msg, file=sys.stderr, flush=True)
+
+
+# Per-instance, in memory: Cloud Run may run several containers, so this
+# bounds abuse rather than preventing it. That is the right trade here --
+# a shared counter would mean a datastore round trip on every question to
+# defend a site a few hundred people use.
+_recent = {}
+
+
+def over_rate_limit(ip):
+    now = time.monotonic()
+    seen = _recent.setdefault(ip, deque())
+    while seen and now - seen[0] > 60:
+        seen.popleft()
+    if not seen:
+        # Drop callers who have gone quiet, so the map cannot grow forever.
+        for other in [k for k, v in _recent.items() if not v and k != ip]:
+            del _recent[other]
+    if len(seen) >= RATE_PER_MIN:
+        return True
+    seen.append(now)
+    return False
+
+
+def client_ip():
+    forwarded = request.headers.get("X-Forwarded-For", "")
+    return forwarded.split(",")[0].strip() or request.remote_addr or "unknown"
 
 
 def embedding_model():
@@ -154,9 +189,21 @@ def generate_answer(question, chunks):
 def chat():
     try:
         payload = request.get_json(silent=True) or {}
-        user_query = (payload.get("query") or "").strip()
+        raw = payload.get("query")
+        # A non-string query would blow up on .strip() and surface as a 500.
+        user_query = raw.strip() if isinstance(raw, str) else ""
         if not user_query:
             return jsonify({"error": "Query not provided"}), 400
+
+        if len(user_query) > MAX_QUERY_CHARS:
+            return jsonify({"error": (
+                f"That question is too long. Keep it under "
+                f"{MAX_QUERY_CHARS} characters.")}), 400
+
+        if over_rate_limit(client_ip()):
+            return jsonify({"error": (
+                "Too many questions at once. Give it a minute and try "
+                "again.")}), 429
 
         plant = (payload.get("plantLocation") or "").strip().lower()
         chunks = retrieve(user_query, plant=plant)

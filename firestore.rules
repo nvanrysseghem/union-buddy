@@ -67,6 +67,10 @@ service cloud.firestore {
 
       allow create: if isApproved()
         && request.resource.data.uid == request.auth.uid
+        // uid alone is not enough: the name shown beside a post is what a
+        // reader believes. Unchecked, an approved member could post under
+        // the chair's name, and the record would look authentic.
+        && request.resource.data.displayName == memberDoc().displayName
         && request.resource.data.text is string
         && request.resource.data.text.size() > 0
         && request.resource.data.text.size() <= 2000

@@ -37,6 +37,7 @@ def parse(md_text: str):
     path = []
     page = None
     table = []
+    table_page = None      # the page the table STARTED on
 
     def pending():
         """Emit any table rows collected so far, as one paragraph."""
@@ -50,6 +51,12 @@ def parse(md_text: str):
         line = raw.strip()
 
         if line.startswith("|"):
+            if not table:
+                # Cite where a table begins, not where it ends. A table that
+                # runs across three pages is yielded once the page after it
+                # has been reached, so recording the current page sends a
+                # member two pages past the row they asked about.
+                table_page = page
             if SEPARATOR.match(line) and len(table) > 1:
                 # A table running across a page break is re-emitted with a
                 # fresh header on the next page. That is one table to a
@@ -74,7 +81,8 @@ def parse(md_text: str):
 
         rows = pending()
         if rows:
-            yield list(path), page, rows
+            yield list(path), table_page if table_page is not None else page, rows
+            table_page = None
 
         hm = HEADING.match(line)
         if hm:
@@ -89,7 +97,7 @@ def parse(md_text: str):
 
     rows = pending()
     if rows:
-        yield list(path), page, rows
+        yield list(path), table_page if table_page is not None else page, rows
 
 
 def group(paragraphs, target_tokens: int, overlap_tokens: int):

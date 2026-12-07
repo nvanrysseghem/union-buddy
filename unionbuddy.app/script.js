@@ -65,6 +65,13 @@ document.addEventListener('DOMContentLoaded', () => {
   // blank and quietly falling back to the national agreement alone.
   const PLANT_KEY = 'unionBuddyPlant';
   let userPlant = localStorage.getItem(PLANT_KEY) || '';
+
+  // What a member types, and what the model returns, both land in innerHTML
+  // below. Markdown needs no angle brackets, so neutralising them keeps
+  // every heading, list and table working while stopping a pasted (or
+  // model-echoed) tag from becoming live DOM.
+  const noTags = (s) => String(s == null ? '' : s)
+    .replace(/</g, '&lt;').replace(/>/g, '&gt;');
   let currentLanguage = 'en';
   let speechRecognition = null;
 
@@ -331,8 +338,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const welcomeMeta = document.createElement('p');
     welcomeMeta.className = 'welcome-meta';
-    welcomeMeta.textContent = 'UAW\u2013Stellantis Production, Maintenance and Parts Agreement, '
-      + '20 November 2023. 116 sections, searchable. Every answer cites where it came from.';
+    welcomeMeta.textContent = 'The 2023 UAW\u2013Stellantis national agreement, the Letters, '
+      + 'Memoranda and Agreements book, and your plant\u2019s local agreement. Every answer '
+      + 'cites which book and which section it came from.';
     welcomeScreen.appendChild(welcomeMeta);
 
     const promptsContainer = document.createElement('div');
@@ -742,7 +750,7 @@ document.addEventListener('DOMContentLoaded', () => {
       
       const content = msg.querySelector('.message-text');
       if (content && typeof marked !== 'undefined') {
-        content.innerHTML = marked.parse(text);
+        content.innerHTML = marked.parse(noTags(text));
       } else {
         console.error("Marked library not available or message-text element not found");
       }
@@ -754,7 +762,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (sender === 'user') {
         msg.innerHTML = `
           <div class="message-content">
-            <div class="message-text">${text}</div>
+            <div class="message-text">${noTags(text)}</div>
           </div>
           <div class="message-timestamp">
             ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
@@ -764,7 +772,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (typeof marked !== 'undefined') {
           msg.innerHTML = `
             <div class="message-content">
-              <div class="message-text">${marked.parse(text)}</div>
+              <div class="message-text">${marked.parse(noTags(text))}</div>
             </div>
             <div class="message-actions">
               <button class="message-action-btn copy-btn" title="Copy to clipboard" aria-label="Copy message">
@@ -782,7 +790,7 @@ document.addEventListener('DOMContentLoaded', () => {
           console.error("Marked library not available");
           msg.innerHTML = `
             <div class="message-content">
-              <div class="message-text">${text}</div>
+              <div class="message-text">${noTags(text)}</div>
             </div>
             <div class="message-actions">
               <button class="message-action-btn copy-btn" title="Copy to clipboard" aria-label="Copy message">

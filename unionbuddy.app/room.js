@@ -149,18 +149,30 @@ onAuthStateChanged(auth, async (user) => {
   });
 });
 
+// Listeners are torn down on sign-out, but access can also be taken away
+// while the page is open. Without this, a banned member keeps a live
+// listener that Firestore then rejects, and they see a load error rather
+// than being told their access was removed.
+function stopRoomListeners() {
+  if (stopMessages) { stopMessages(); stopMessages = null; }
+  if (stopRoster) { stopRoster(); stopRoster = null; }
+}
+
 function applyProfile() {
   if (!profile) {
+    stopRoomListeners();
     gateMessage('Account not found', 'Sign out and in again.', 'Sign out', () => signOut(auth));
     return;
   }
 
   if (profile.status === 'banned') {
+    stopRoomListeners();
     gateMessage('Access removed', 'Your access to the room has been removed. Speak to whoever runs this site.');
     return;
   }
 
   if (profile.status !== 'approved') {
+    stopRoomListeners();
     gateMessage(
       'Waiting on approval',
       'Your request is in. Someone will approve it, and this page will open on its own when they do.',
@@ -176,7 +188,13 @@ function applyProfile() {
       (profile.role === 'admin' ? ' · admin' : '');
   }
   watchMessages();
-  if (profile.role === 'admin') watchRoster(); else el.admin.hidden = true;
+  if (profile.role === 'admin') {
+    watchRoster();
+  } else {
+    // Demotion mid-session: drop the roster listener too, not just the panel.
+    if (stopRoster) { stopRoster(); stopRoster = null; }
+    el.admin.hidden = true;
+  }
 }
 
 /* ---------- messages ---------------------------------------------------- */
