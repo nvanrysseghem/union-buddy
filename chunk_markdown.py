@@ -18,17 +18,52 @@ from pathlib import Path
 
 HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
 PAGE = re.compile(r"^<!--\s*page\s+(\d+)\s*-->$")
+SEPARATOR = re.compile(r"^\|[\s:|-]+\|$")
+BLANK_ROW = re.compile(r"^\|(?:\s*\|)+$")
 
 # Rough token estimate: English prose runs about 4 characters per token.
 CHARS_PER_TOKEN = 4
 
 
 def parse(md_text: str):
-    """Yield (heading_path, page, paragraph) for every paragraph."""
+    """Yield (heading_path, page, paragraph) for every paragraph.
+
+    A table is yielded whole. Rows are meaningless apart from their header
+    and from each other: the holiday schedule is 94 rows covering six
+    contract years, and split across chunks a question about this year
+    retrieves the slice holding some other year, with the heading and the
+    citation looking equally right either way.
+    """
     path = []
     page = None
+    table = []
+
+    def pending():
+        """Emit any table rows collected so far, as one paragraph."""
+        if table:
+            rows = "\n".join(table)
+            table.clear()
+            return rows
+        return None
+
     for raw in md_text.splitlines():
         line = raw.strip()
+
+        if line.startswith("|"):
+            if SEPARATOR.match(line) and len(table) > 1:
+                # A table running across a page break is re-emitted with a
+                # fresh header on the next page. That is one table to a
+                # reader, so drop the repeated header and keep collecting
+                # rather than start a second fragment.
+                if BLANK_ROW.match(table[-1]):
+                    table.pop()
+                continue
+            table.append(line)
+            continue
+
+        # A blank line or a page marker does not end a table. Contract
+        # tables run across page breaks, and treating the marker as the end
+        # is what split the holiday schedule into year-sized fragments.
         if not line:
             continue
 
@@ -36,6 +71,10 @@ def parse(md_text: str):
         if pm:
             page = int(pm.group(1))
             continue
+
+        rows = pending()
+        if rows:
+            yield list(path), page, rows
 
         hm = HEADING.match(line)
         if hm:
@@ -47,6 +86,10 @@ def parse(md_text: str):
             continue
 
         yield list(path), page, line
+
+    rows = pending()
+    if rows:
+        yield list(path), page, rows
 
 
 def group(paragraphs, target_tokens: int, overlap_tokens: int):
