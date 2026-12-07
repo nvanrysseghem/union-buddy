@@ -1,17 +1,29 @@
 {
   "name": "Union Buddy",
   "short_name": "Union Buddy",
-  "description": "Unofficial assistant for the UAW-Stellantis national hourly agreement.",
+  "description": "Unofficial assistant for the UAW-Stellantis national agreement, the Letters and Memoranda book, and your plant's local agreement.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#1c1c1e",
-  "theme_color": "#1c1c1e",
+  "background_color": "#10293C",
+  "theme_color": "#10293C",
   "icons": [
     {
-      "src": "images/logo.png",
+      "src": "images/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "images/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "images/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

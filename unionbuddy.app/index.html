@@ -7,14 +7,19 @@
   <meta name="theme-color" content="#10293C" />
   <meta name="color-scheme" content="dark" />
   <title>Union Buddy | Smart Contract Assistant</title>
-  <link rel="stylesheet" href="styles.css?v=20261207c" />
+  <link rel="stylesheet" href="styles.css?v=20261207d" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/marked@4.3.0/marked.min.js"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <link rel="manifest" href="manifest.json">
-  <link rel="apple-touch-icon" href="images/logo.png">
+  <!-- Without an explicit icon link a browser shows its generic globe.
+       The mark sits on white: it is red and navy on transparency, which
+       disappears against a dark tab bar. -->
+  <link rel="icon" href="images/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" href="images/icon-192.png" sizes="192x192">
+  <link rel="apple-touch-icon" href="images/apple-touch-icon.png">
 </head>
 <body>
   <a href="#chat" class="skip-link">Skip to main content</a>
@@ -305,7 +310,7 @@
   </div>
 
   <!-- Script -->
-  <script src="script.js?v=20261207c"></script>
-  <script type="module" src="room.js?v=20261207c"></script>
+  <script src="script.js?v=20261207d"></script>
+  <script type="module" src="room.js?v=20261207d"></script>
 </body>
 </html>
