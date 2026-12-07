@@ -193,15 +193,42 @@ def build_context(chunks):
     return "\n\n".join(parts)
 
 
+def prompt_fields(today, context, question, language):
+    """Every placeholder PROMPT is allowed to contain, in one place.
+
+    A placeholder added to the template without being added here is a
+    KeyError on the next question a member asks -- which is exactly how
+    rule 7 took /chat down. The check below turns that into a container
+    that refuses to start, so Cloud Run keeps serving the last good
+    revision instead of handing every member a 500.
+    """
+    return {
+        "today": today,
+        "context": context,
+        "question": question,
+        "language": LANGUAGES.get(language, "English"),
+    }
+
+
+try:
+    PROMPT.format(**prompt_fields("", "", "", "en"))
+except KeyError as missing:
+    raise RuntimeError(
+        f"PROMPT contains {missing} but prompt_fields() does not supply it. "
+        "Add it there before deploying."
+    ) from None
+
+
 def generate_answer(question, chunks, language="en"):
     response = openai.chat.completions.create(
         model=ANSWER_MODEL,
         messages=[{
             "role": "user",
-            "content": PROMPT.format(
+            "content": PROMPT.format(**prompt_fields(
                 today=datetime.now(PLANT_TZ).strftime("%A, %d %B %Y"),
                 context=build_context(chunks),
-                question=question),
+                question=question,
+                language=language)),
         }],
     )
     return response.choices[0].message.content
