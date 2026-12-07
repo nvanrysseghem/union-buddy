@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#10293C" />
   <meta name="color-scheme" content="dark" />
   <title>Union Buddy | Smart Contract Assistant</title>
-  <link rel="stylesheet" href="styles.css?v=20261207j" />
+  <link rel="stylesheet" href="styles.css?v=20261207k" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap" rel="stylesheet">
@@ -79,7 +79,7 @@
         </li>
 
         <li class="nav-item has-submenu">
-          <a href="#" class="menu-toggle">
+          <a href="#" class="menu-toggle" role="button" aria-expanded="false">
             <i class="fa-solid fa-book"></i>
             <span>Resources</span>
             <i class="fa-solid fa-chevron-down toggle-icon"></i>
@@ -237,9 +237,6 @@
             <textarea id="user-input" placeholder="Ask a question" rows="1"></textarea>
           </div>
           <div class="input-actions">
-            <button type="button" class="input-btn attachment-btn" id="attachment-button" aria-label="Attach files">
-              <i class="fa-solid fa-paperclip"></i>
-            </button>
             <button type="submit" class="send-btn" id="send-button" aria-label="Send message">
               <i class="fa-solid fa-paper-plane"></i>
             </button>
@@ -250,33 +247,6 @@
         </div>
       </div>
     </main>
-  </div>
-
-  <!-- File Upload Modal -->
-  <div class="modal" id="file-upload-modal">
-    <div class="modal-content">
-      <div class="modal-header">
-        <h3>Upload Contract Document</h3>
-        <button id="close-upload-modal" class="close-modal-btn" aria-label="Close modal">
-          <i class="fa-solid fa-xmark"></i>
-        </button>
-      </div>
-      <div class="modal-body">
-        <div class="file-upload-container" id="file-upload-area">
-          <input type="file" id="contract-file" class="file-input" accept=".pdf,.doc,.docx,.txt">
-          <div class="upload-instructions">
-            <i class="fa-solid fa-cloud-arrow-up"></i>
-            <p>Drag & drop your contract document here or click to browse</p>
-            <span>Supported formats: PDF, Word, Text</span>
-          </div>
-          <div class="upload-preview" id="upload-preview"></div>
-        </div>
-      </div>
-      <div class="modal-footer">
-        <button id="cancel-upload" class="secondary-btn">Cancel</button>
-        <button id="confirm-upload" class="primary-btn">Upload & Analyze</button>
-      </div>
-    </div>
   </div>
 
   <!-- Feedback Modal -->
@@ -320,7 +290,7 @@
   </div>
 
   <!-- Script -->
-  <script src="script.js?v=20261207j"></script>
-  <script type="module" src="room.js?v=20261207j"></script>
+  <script src="script.js?v=20261207k"></script>
+  <script type="module" src="room.js?v=20261207k"></script>
 </body>
 </html>

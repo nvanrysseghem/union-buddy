@@ -328,7 +328,7 @@ button.rail-head {
   color: var(--steel-dim);
 }
 
-.rail-item.channel i { width: 18px; text-align: center; font-size: 1rem; color: #C94B42; }
+.rail-item.channel i { width: 18px; text-align: center; font-size: 1rem; color: var(--union); }
 .rail-item.channel .rail-when { font-size: .7rem; opacity: .8; }
 
 /* The rails sit above the nav; separate them so a channel link doesn't
@@ -379,9 +379,18 @@ button.rail-head {
   padding: 0 0 0 28px;
   max-height: 0;
   overflow: hidden;
-  transition: max-height .25s ease;
+  /* visibility, not just height: a zero-height overflow-hidden list still
+     holds its links in the tab order, so a keyboard member tabbed into five
+     invisible destinations. Delayed on close so the collapse still animates. */
+  visibility: hidden;
+  transition: max-height .25s ease, visibility 0s linear .25s;
 }
-.submenu.expanded { max-height: 420px; }
+/* The class goes on the nav-item, which is what the toggle sets. */
+.nav-item.expanded > .submenu {
+  max-height: 420px;
+  visibility: visible;
+  transition: max-height .25s ease, visibility 0s;
+}
 .submenu a { font-size: .9rem; min-height: 44px; }
 
 .sidebar-footer {
@@ -464,6 +473,20 @@ button.rail-head {
   max-width: 44rem;
   margin: 0 auto;
   padding-top: 8px;
+}
+
+/* On a tall screen the six questions sat at the top with a field of empty
+   below them, which read as a page that had failed to finish loading.
+   Auto margins centre the block in whatever height is left over, and
+   unlike justify-content they never clip the top when the viewport is
+   short enough that the questions overflow. */
+.chat-area.is-welcome {
+  display: flex;
+  flex-direction: column;
+}
+.chat-area.is-welcome .welcome-screen {
+  width: 100%;
+  margin-block: auto;
 }
 
 .welcome-title {
@@ -755,7 +778,7 @@ button.rail-head {
 }
 .input-container:focus-within {
   border-color: var(--union);
-  box-shadow: 0 0 0 3px rgba(227, 169, 60, .14);
+  box-shadow: 0 0 0 3px rgba(208, 58, 66, .16);
 }
 
 #user-input {

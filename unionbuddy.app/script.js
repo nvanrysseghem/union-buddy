@@ -8,19 +8,12 @@ document.addEventListener('DOMContentLoaded', () => {
   const sidebar = document.getElementById('sidebar');
   const sidebarOverlay = document.getElementById('sidebar-overlay');
   const newChatButton = document.getElementById('new-chat');
-  const attachmentButton = document.getElementById('attachment-button');
   const mobileSearchBtn = document.getElementById('mobile-search-btn');
   const mobileSettingsBtn = document.getElementById('mobile-settings-btn');
   const voiceButton = document.getElementById('voice-button');
   const plantSelector = document.getElementById('plant-selector');
   const languageButtons = document.querySelectorAll('.language-btn');
   const resourceLinks = document.querySelectorAll('.resource-link');
-  const fileUploadModal = document.getElementById('file-upload-modal');
-  const closeUploadModalButton = document.getElementById('close-upload-modal');
-  const contractFileInput = document.getElementById('contract-file');
-  const confirmUploadButton = document.getElementById('confirm-upload');
-  const cancelUploadButton = document.getElementById('cancel-upload');
-  const uploadPreview = document.getElementById('upload-preview');
   const feedbackModal = document.getElementById('feedback-modal');
   const closeFeedbackModalButton = document.getElementById('close-feedback-modal');
   const submitFeedbackButton = document.getElementById('submit-feedback');
@@ -44,9 +37,24 @@ document.addEventListener('DOMContentLoaded', () => {
   const PLANT_CHANNELS = {
     'sterling-heights': [
       { name: 'Local 1700 podcast', url: 'https://youtube.com/@uawlocal-1700', kind: 'youtube' },
-      { name: 'Local 1700 website', url: 'https://www.uaw1700.com/', kind: 'link',
-        label: 'uaw1700.com' }
+      // No host label: "uaw1700.com" beside "Local 1700 website" tells a
+      // member nothing the name hasn't, and it was squeezing the name into
+      // an ellipsis. A host label earns its place only where the
+      // destination isn't obvious, as fcagroup.com does behind "The Hub".
+      { name: 'Local 1700 website', url: 'https://www.uaw1700.com/', kind: 'link' }
     ]
+  };
+
+  // The Resources menu asks these. Each is phrased the way a member would
+  // say it out loud, so retrieval has something to match against.
+  // Health Benefits and Education answer thinly until Exhibit B and the
+  // training materials are loaded; the answer says so rather than guessing.
+  const RESOURCE_QUESTIONS = {
+    collective: 'What is the grievance procedure and what are the steps?',
+    healthcare: 'What health care coverage does the contract provide?',
+    timeoff: 'How much vacation time am I entitled to, and how is it scheduled?',
+    safety: 'What are my rights to refuse unsafe work?',
+    education: 'What tuition assistance or training does the contract provide?'
   };
 
   // Shown to every member whatever their plant.
@@ -135,9 +143,10 @@ document.addEventListener('DOMContentLoaded', () => {
         const parentItem = toggle.closest('.nav-item');
         const toggleIcon = toggle.querySelector('.toggle-icon');
         if (parentItem) {
-          parentItem.classList.toggle('expanded');
+          const open = parentItem.classList.toggle('expanded');
+          toggle.setAttribute('aria-expanded', String(open));
           if (toggleIcon) {
-            toggleIcon.classList.toggle('rotated');
+            toggleIcon.classList.toggle('rotated', open);
           }
         }
       });
@@ -265,8 +274,8 @@ document.addEventListener('DOMContentLoaded', () => {
         break;
       case 4:
         stepContent = `
-          <h2>Upload Contract Documents</h2>
-          <p>Need help with a specific document? Upload it using the paperclip icon, and I'll analyze it for you.</p>
+          <h2>Every answer is cited</h2>
+          <p>Answers name the book and the section they came from, so you can look it up and take it to your committeeperson.</p>
           <div class="onboarding-actions">
             <button id="prev-step" class="secondary-btn">Back</button>
             <button id="next-step" class="primary-btn">Next</button>
@@ -398,6 +407,8 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     
     welcomeScreen.appendChild(promptsContainer);
+    // Centres the block in the leftover height; dropped once a conversation starts.
+    chat.classList.add('is-welcome');
     chat.appendChild(welcomeScreen);
   };
   
@@ -432,102 +443,6 @@ document.addEventListener('DOMContentLoaded', () => {
       sidebarOverlay.classList.remove('active');
     }
     document.body.classList.remove('sidebar-open');
-  };
-
-  // Open file upload modal
-  const openFileUploadModal = () => {
-    if (fileUploadModal) {
-      fileUploadModal.classList.add('active');
-    }
-  };
-
-  // Close file upload modal
-  const closeFileUploadModal = () => {
-    if (fileUploadModal) {
-      fileUploadModal.classList.remove('active');
-      // Reset the file input
-      if (contractFileInput) {
-        contractFileInput.value = '';
-      }
-      if (uploadPreview) {
-        uploadPreview.innerHTML = '';
-        uploadPreview.classList.remove('active');
-      }
-    }
-  };
-
-  // Handle file selection
-  const handleFileSelection = (event) => {
-    const file = event.target.files[0];
-    if (file && uploadPreview) {
-      uploadPreview.innerHTML = '';
-      uploadPreview.classList.add('active');
-      
-      const fileInfo = document.createElement('div');
-      fileInfo.className = 'file-info';
-      
-      // Determine file icon based on extension
-      let fileIcon = 'fa-file';
-      const extension = file.name.split('.').pop().toLowerCase();
-      if (['pdf'].includes(extension)) {
-        fileIcon = 'fa-file-pdf';
-      } else if (['doc', 'docx'].includes(extension)) {
-        fileIcon = 'fa-file-word';
-      } else if (['txt'].includes(extension)) {
-        fileIcon = 'fa-file-lines';
-      }
-      
-      fileInfo.innerHTML = `
-        <div class="file-preview">
-          <i class="fa-solid ${fileIcon}"></i>
-        </div>
-        <div class="file-details">
-          <div class="file-name">${file.name}</div>
-          <div class="file-size">${formatFileSize(file.size)}</div>
-        </div>
-      `;
-      
-      uploadPreview.appendChild(fileInfo);
-    }
-  };
-
-  // Format file size for display
-  const formatFileSize = (bytes) => {
-    if (bytes < 1024) return bytes + ' bytes';
-    else if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
-    else return (bytes / 1048576).toFixed(1) + ' MB';
-  };
-
-  // Handle file upload
-  const handleFileUpload = () => {
-    if (!contractFileInput) return;
-    
-    const file = contractFileInput.files[0];
-    if (file) {
-      // In a real implementation, this would upload the file to a server
-      // For demo purposes, we'll simulate the process
-      closeFileUploadModal();
-      
-      // Show loading indicator
-      showLoading();
-      
-      // Simulate file processing
-      setTimeout(() => {
-        const fileType = file.name.split('.').pop().toLowerCase();
-        let response;
-        
-        // Simulate different responses based on file type
-        if (fileType === 'pdf') {
-          response = "I've analyzed your PDF document. This appears to be section 14.3 of your contract regarding healthcare benefits. Based on this document, you have comprehensive coverage including dental and vision with a $20 co-pay for regular office visits. Would you like me to explain any specific part in more detail?";
-        } else if (['doc', 'docx'].includes(fileType)) {
-          response = "I've processed your Word document which contains information about retirement benefits. According to this document, after 25 years of service, you're eligible for full pension benefits regardless of age. Would you like me to explain the early retirement options as well?";
-        } else {
-          response = "I've reviewed your document about paid time off policies. According to this document, you accrue 10 hours of PTO per month, and you can carry over up to 80 hours to the next calendar year. Is there anything specific about your PTO that you'd like to know?";
-        }
-        
-        simulateStreamingResponse(response);
-      }, 2000);
-    }
   };
 
   // Open feedback modal
@@ -671,45 +586,19 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   // Handle resource topic selection
+  //
+  // A topic is a question put to the books, not a page of stored text.
+  // It takes the same road as everything else a member asks: retrieval,
+  // then an answer that names the book and section. A contract tool must
+  // never hold an answer of its own, because the books get renegotiated
+  // and a stored answer does not.
   const handleResourceSelection = (topic) => {
-    if (!chat) return;
-    
-    // Clear chat
-    while (chat.firstChild) {
-      chat.removeChild(chat.firstChild);
-    }
-    
-    // Remove welcome screen if present
-    const welcomeScreen = document.querySelector('.welcome-screen');
-    if (welcomeScreen) {
-      chat.removeChild(welcomeScreen);
-      chatStarted = true;
-    }
-    
-    // Show loading indicator
-    showLoading();
-    
-    // Simulate response based on topic
-    let response;
-    switch(topic) {
-      case 'healthcare':
-        response = "# UAW Healthcare Benefits\n\nYour contract provides comprehensive healthcare coverage through Blue Cross Blue Shield. Here are the key points:\n\n- **Medical Coverage**: $20 co-pay for primary care visits, $35 for specialists\n- **Prescription Plan**: Tiered system with $10/$25/$45 co-pays\n- **Dental Coverage**: 100% preventative, 80% basic, 50% major\n- **Vision Plan**: Annual eye exam covered, $150 allowance for frames/lenses\n\nFor dependents, coverage extends to spouse and children under 26. There's a health savings account option with employer contributions of $500 annually.\n\nWould you like details on any specific aspect of your healthcare benefits?";
-        break;
-      case 'timeoff':
-        response = "# UAW Time Off Policies\n\nYour contract provides several types of paid time off:\n\n- **Vacation**: 2 weeks (1-5 years), 3 weeks (5-15 years), 4 weeks (15+ years)\n- **Sick Leave**: 10 days annually, accumulating up to 30 days\n- **Personal Days**: 3 days per year, must be scheduled in advance\n- **Bereavement**: 3 days for immediate family, 1 day for extended family\n- **Holidays**: 11 paid holidays including floating holiday\n\nTime off requests should be submitted at least two weeks in advance for approval.\n\nWould you like information about a specific type of leave?";
-        break;
-      case 'safety':
-        response = "# Workplace Safety Rights\n\nYour contract guarantees important safety protections:\n\n- **Right to Refuse**: You can refuse unsafe work without retaliation\n- **Safety Committee**: Joint union-management committee meets monthly\n- **Training**: Annual safety training required for all employees\n- **Equipment**: Company must provide all necessary safety equipment\n- **Reporting**: Incidents must be reported within 24 hours\n\nThe contract also specifies ergonomic evaluations every 3 years and hazardous material protocols.\n\nDo you have concerns about a specific safety issue?";
-        break;
-      default:
-        response = "I can help you understand your contract rights and benefits. Please select a specific topic or ask me a question.";
-    }
-    
-    // Simulate streaming response
-    setTimeout(() => {
-      simulateStreamingResponse(response);
-    }, 1000);
-    
+    const question = RESOURCE_QUESTIONS[topic];
+    if (!question || !input) return;
+
+    input.value = question;
+    handleFormSubmit();
+
     // Close sidebar on mobile
     if (window.innerWidth <= 768) {
       closeSidebar();
@@ -724,6 +613,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const welcomeScreen = document.querySelector('.welcome-screen');
     if (welcomeScreen) {
       chat.removeChild(welcomeScreen);
+      chat.classList.remove('is-welcome');
       chatStarted = true;
     }
     
@@ -998,8 +888,10 @@ document.addEventListener('DOMContentLoaded', () => {
                  : '<i class="fa-solid fa-arrow-up-right-from-square"></i>') +
         '<span class="rail-title"></span><span class="rail-when"></span>';
       a.querySelector('.rail-title').textContent = ch.name;
+      // A missing label means the name already says where it goes; "link"
+      // would be noise, and it stole room from the name.
       a.querySelector('.rail-when').textContent =
-        ch.label || (youtube ? 'YouTube' : 'link');
+        ch.label || (youtube ? 'YouTube' : '');
       host.appendChild(a);
     });
   };
@@ -1238,31 +1130,6 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
     
-    // Attachment button - open file upload modal
-    if (attachmentButton) {
-      attachmentButton.addEventListener('click', openFileUploadModal);
-    }
-    
-    // File upload modal close button
-    if (closeUploadModalButton) {
-      closeUploadModalButton.addEventListener('click', closeFileUploadModal);
-    }
-    
-    // Cancel upload button
-    if (cancelUploadButton) {
-      cancelUploadButton.addEventListener('click', closeFileUploadModal);
-    }
-    
-    // Contract file input change
-    if (contractFileInput) {
-      contractFileInput.addEventListener('change', handleFileSelection);
-    }
-    
-    // Confirm upload button
-    if (confirmUploadButton) {
-      confirmUploadButton.addEventListener('click', handleFileUpload);
-    }
-    
     // Feedback modal close button
     if (closeFeedbackModalButton) {
       closeFeedbackModalButton.addEventListener('click', closeFeedbackModal);
@@ -1329,9 +1196,7 @@ document.addEventListener('DOMContentLoaded', () => {
       
       // Escape to close modals
       if (e.key === 'Escape') {
-        if (fileUploadModal && fileUploadModal.classList.contains('active')) {
-          closeFileUploadModal();
-        } else if (feedbackModal && feedbackModal.classList.contains('active')) {
+        if (feedbackModal && feedbackModal.classList.contains('active')) {
           closeFeedbackModal();
         } else if (onboardingOverlay && onboardingOverlay.classList.contains('active')) {
           closeOnboarding();
