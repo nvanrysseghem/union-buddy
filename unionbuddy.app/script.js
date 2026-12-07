@@ -43,19 +43,17 @@ document.addEventListener('DOMContentLoaded', () => {
   // index.html, then add an entry here under that key.
   const PLANT_CHANNELS = {
     'sterling-heights': [
-      { name: 'UAW Local 1700', url: 'https://youtube.com/@uawlocal-1700', kind: 'youtube' },
+      { name: 'Local 1700 podcast', url: 'https://youtube.com/@uawlocal-1700', kind: 'youtube' },
       { name: 'Local 1700 website', url: 'https://www.uaw1700.com/', kind: 'link',
         label: 'uaw1700.com' }
     ]
   };
 
-  // Shown to every member whatever their plant. The Hub is the company's
-  // own portal, not the union's, so it is labelled as such: a member should
-  // not have to guess whose site they are being sent to from a union app.
+  // Shown to every member whatever their plant.
   const UNION_LINKS = [
     { name: 'UAW Stellantis Dept', url: 'https://uaw.org/stellantis/', kind: 'link',
       label: 'uaw.org' },
-    { name: 'The Hub (company)', url: 'http://thehub.fcagroup.com/', kind: 'link',
+    { name: 'The Hub', url: 'http://thehub.fcagroup.com/', kind: 'link',
       label: 'fcagroup.com' }
   ];
 
