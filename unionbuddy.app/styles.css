@@ -333,10 +333,10 @@ button.rail-head {
 
 /* The rails sit above the nav; separate them so a channel link doesn't
    read as a navigation item. */
-.rail + .nav-menu { border-top: 1px solid var(--shop-line); padding-top: 10px; }
+.nav-menu + .rail { border-top: 1px solid var(--shop-line); padding-top: 14px; }
 
 .nav-menu {
-  flex: 1;
+  flex: none;
   list-style: none;
   margin: 0;
   padding: 0 10px;
@@ -385,6 +385,7 @@ button.rail-head {
 .submenu a { font-size: .9rem; min-height: 44px; }
 
 .sidebar-footer {
+  margin-top: auto;
   padding: 14px var(--gutter) 0;
   border-top: 1px solid var(--shop-line);
   display: grid;
