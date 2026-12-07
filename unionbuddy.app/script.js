@@ -1071,12 +1071,19 @@ document.addEventListener('DOMContentLoaded', () => {
         })
       });
       
-      console.log('Response status:', res.status, res.statusText);
-      
-      // Check if request was successful
+      // The server explains itself — "too many questions at once", "that
+      // question is too long" — and the old code threw that away and told
+      // every member it was a network problem. Say what actually happened.
       if (!res.ok) {
-        console.error(`API error: ${res.status} ${res.statusText}`);
-        throw new Error(`API returned ${res.status}: ${res.statusText}`);
+        let said = '';
+        try { said = (await res.json()).error || ''; } catch (e) { /* not JSON */ }
+        console.error(`API error: ${res.status} ${res.statusText} ${said}`);
+        simulateStreamingResponse(said || (
+          res.status >= 500
+            ? 'The contract database had a problem answering that. Try again in a minute.'
+            : `That request was refused (${res.status}). Try rewording the question.`
+        ));
+        return;
       }
       
       const data = await res.json();
@@ -1091,11 +1098,13 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       
     } catch (err) {
-      console.error('Error connecting to backend:', err);
-      
-      // Show error message
-      const errorMessage = "I'm having trouble connecting to the contract database right now. This might be due to network issues or system maintenance. Please try again in a few minutes.";
-      simulateStreamingResponse(errorMessage);
+      // Only a genuine transport failure reaches here now, so the message
+      // can say that and mean it.
+      console.error('Could not reach the backend:', err);
+      simulateStreamingResponse(
+        "Couldn't reach Union Buddy just now \u2014 that's usually the " +
+        "connection rather than the contract. Try again in a minute."
+      );
     }
   };
 
