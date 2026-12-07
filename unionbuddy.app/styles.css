@@ -187,12 +187,26 @@ body.sidebar-open .sidebar-overlay { opacity: 1; pointer-events: auto; }
   letter-spacing: -0.01em;
   color: var(--on-shop);
 }
-.sidebar-brand img {
+/* The same mark as the browser tab, set rather than drawn: one identity
+   everywhere, crisp at any resolution, and no cream tile -- which was the
+   one element in the sidebar not speaking the rest of the design's
+   language. */
+.brand-mark {
+  flex: none;
   width: 36px;
   height: 36px;
-  border-radius: 8px;
-  background: var(--page);
-  padding: 2px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--union);
+  color: var(--on-accent);
+  font-family: var(--book);
+  font-size: 1.55rem;
+  font-weight: 600;
+  line-height: 1;
+  /* The section mark sits high in its em box; nudge it onto the optical
+     centre rather than the geometric one. */
+  padding-bottom: 3px;
 }
 
 .sidebar-header { padding: 0 var(--gutter) 14px; }
