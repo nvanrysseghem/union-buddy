@@ -27,6 +27,7 @@ index's title, which also repairs titles that wrap onto a second line.
 
 import argparse
 import difflib
+import io
 import json
 import re
 import sys
@@ -36,6 +37,11 @@ try:
     import pdfplumber
 except ImportError:
     sys.exit("pip install pdfplumber")
+
+try:
+    import pypdf
+except ImportError:
+    pypdf = None
 
 NUMBERED = re.compile(r"^\s*\((\d{1,3})\)\s+(\S.*)$")
 SUBCLAUSE = re.compile(r"^\s*(\(?[a-z0-9]{1,3}[.)])\s+\S")
@@ -59,8 +65,58 @@ ROTATED_NOTE = ("_[A landscape table on this page of the printed book is not "
                 "included: it is rotated in the PDF and cannot be extracted "
                 "reliably. Check the printed book.]_")
 
+# Cheap check that recovered text is English rather than interleaved rubbish.
+# Clean prose runs 8-25% of these; scrambled text barely registers.
+COMMON = {"the", "and", "will", "in", "of", "to", "for", "with", "a", "is",
+          "be", "new", "through", "continue", "from", "by", "or", "that",
+          "shall", "this", "are", "on", "at", "as"}
 
-def read_page_lines(page):
+
+def looks_scrambled(text: str) -> bool:
+    tokens = re.findall(r"[A-Za-z]+", text.lower())
+    if len(tokens) < 40:
+        return False
+    hits = sum(1 for t in tokens if t in COMMON)
+    return (hits / len(tokens)) < 0.06
+
+
+def upright_copy(pdf_path, index: int):
+    """One landscape page turned upright, with redrawn characters removed.
+
+    The rotated pages carry real content -- plant-by-plant investment
+    commitments -- so turning the page and reading it is better than
+    dropping it. Fake bold is drawn by stamping each glyph twice a
+    fraction of a point apart, which extraction reads as doubled letters
+    ("JJooiinntt VVeennttuurree"), so near-identical characters collapse
+    to one.
+    """
+    if pypdf is None:
+        return None
+    try:
+        reader = pypdf.PdfReader(str(pdf_path))
+        writer = pypdf.PdfWriter()
+        page = reader.pages[index]
+        page.rotate(90)
+        writer.add_page(page)
+        buf = io.BytesIO()
+        writer.write(buf)
+        buf.seek(0)
+        turned = pdfplumber.open(buf).pages[0]
+    except Exception:
+        return None
+
+    seen, keep = set(), set()
+    for c in turned.chars:
+        key = (c["text"], round(c["x0"] / 2.0), round(c["top"] / 2.0))
+        if key in seen:
+            continue
+        seen.add(key)
+        keep.add(id(c))
+    return turned.filter(
+        lambda o: o.get("object_type") != "char" or id(o) in keep)
+
+
+def read_page_lines(page, pdf_path=None, index=None):
     """Lines with their left edge, plus whether each starts a paragraph.
 
     These books indent the first line of a paragraph instead of leaving a
@@ -76,8 +132,14 @@ def read_page_lines(page):
     chars = page.chars
     rotated = sum(1 for c in chars if not c.get("upright", True))
     if chars and rotated / len(chars) > 0.5:
-        return [{"text": ROTATED_NOTE, "indent": True, "rotated": True}]
-    if rotated:
+        turned = upright_copy(pdf_path, index) if pdf_path is not None else None
+        if turned is not None and not looks_scrambled(turned.extract_text() or ""):
+            page = turned
+        else:
+            # Some of these pages hold two text runs interleaved, which no
+            # amount of deduplication untangles. Say so rather than emit it.
+            return [{"text": ROTATED_NOTE, "indent": True, "rotated": True}]
+    elif rotated:
         page = page.filter(lambda o: o.get("upright", True))
 
     lines = page.extract_text_lines()
@@ -247,7 +309,7 @@ def main():
 
     with pdfplumber.open(args.pdf) as pdf:
         index = read_index(pdf, first - 1, last - 1)
-        pages = [(i + 1, read_page_lines(pdf.pages[i]))
+        pages = [(i + 1, read_page_lines(pdf.pages[i], args.pdf, i))
                  for i in range(args.body_start - 1, len(pdf.pages))]
 
     if not index:
