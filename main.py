@@ -3,7 +3,7 @@ import sys
 import time
 import traceback
 from collections import deque
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from flask import Flask, request, jsonify, send_from_directory
@@ -21,6 +21,11 @@ app = Flask(__name__, static_folder=STATIC_DIR, static_url_path="")
 PROJECT_ID = os.environ.get("PROJECT_ID")
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY")
 COLLECTION = os.environ.get("CHUNK_COLLECTION", "chunks")
+FEEDBACK_COLLECTION = os.environ.get("FEEDBACK_COLLECTION", "feedback")
+# Long enough to act on a pattern, short enough that a member's typed
+# question isn't kept forever. Needs a Firestore TTL policy on expiresAt
+# for this collection; the one on messages does not cover it.
+FEEDBACK_TTL_DAYS = int(os.environ.get("FEEDBACK_TTL_DAYS", "180"))
 ANSWER_MODEL = os.environ.get("ANSWER_MODEL", "gpt-5-mini")
 NEIGHBORS = int(os.environ.get("NEIGHBOR_COUNT", "5"))
 # /chat is open to anyone who finds the site. Every question costs an
@@ -249,6 +254,53 @@ def chat():
     except Exception as e:
         log(f"Error in /chat: {e}\n{traceback.format_exc()}")
         return jsonify({"error": "Something went wrong handling that question."}), 500
+
+
+@app.route("/feedback", methods=["POST"])
+def feedback():
+    """A member telling us an answer was wrong is the most useful signal
+    this site produces, so it is written down rather than logged and lost.
+
+    The question and the answer are stored with the rating, because a bare
+    thumbs-down names nothing you could go and fix. That means storing a
+    sentence a member typed, so it is kept only when they choose to send
+    it, it is capped, and it expires. No IP, no identity.
+    """
+    try:
+        payload = request.get_json(silent=True) or {}
+
+        rating = payload.get("rating")
+        if rating not in ("up", "down"):
+            return jsonify({"error": "Rating not provided"}), 400
+
+        if over_rate_limit(client_ip()):
+            return jsonify({"error": "Too many at once. Try again shortly."}), 429
+
+        def text(key, cap):
+            raw = payload.get(key)
+            return (raw.strip()[:cap] if isinstance(raw, str) else "")
+
+        language = (payload.get("language") or "en").strip().lower()
+        if language not in LANGUAGES:
+            language = "en"
+
+        db.collection(FEEDBACK_COLLECTION).add({
+            "rating": rating,
+            "comment": text("comment", 2000),
+            "question": text("question", MAX_QUERY_CHARS),
+            "answer": text("answer", 8000),
+            "plant": text("plant", 60).lower(),
+            "language": language,
+            "createdAt": datetime.now(tz=ZoneInfo("UTC")),
+            "expiresAt": datetime.now(tz=ZoneInfo("UTC")) + timedelta(days=FEEDBACK_TTL_DAYS),
+        })
+
+        log(f"Feedback: {rating} on {text('question', 60)!r}")
+        return jsonify({"ok": True})
+
+    except Exception as e:
+        log(f"Error in /feedback: {e}\n{traceback.format_exc()}")
+        return jsonify({"error": "Could not record that."}), 500
 
 
 @app.route("/")

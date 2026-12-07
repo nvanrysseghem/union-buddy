@@ -73,6 +73,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const CHATS_KEY = 'unionBuddyChats';
   const MAX_CHATS = 20;
   let turns = [];
+  let pendingFeedback = { question: '', answer: '' };
   let chatStarted = false;
   let currentOnboardingStep = 1;
   let isRecording = false;
@@ -155,16 +156,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Check for first-time user and show onboarding
   const checkForFirstTimeUser = () => {
-    const hasVisitedBefore = localStorage.getItem('uawUnionBuddyHasVisited');
-    
-    if (!hasVisitedBefore) {
-      // Show onboarding after a short delay
-      setTimeout(() => {
-        showOnboarding();
-      }, 1000);
-      
-      // Set flag in localStorage
-      localStorage.setItem('uawUnionBuddyHasVisited', 'true');
+    // Private browsing throws on both calls; a member who cannot be
+    // remembered should still get the site, not a dead script.
+    let seen = true;
+    try { seen = !!localStorage.getItem('uawUnionBuddyHasVisited'); } catch (e) { return; }
+
+    if (!seen) {
+      setTimeout(showOnboarding, 1000);
+      try { localStorage.setItem('uawUnionBuddyHasVisited', 'true'); } catch (e) { /* private mode */ }
     }
   };
 
@@ -241,11 +240,17 @@ document.addEventListener('DOMContentLoaded', () => {
     
     let stepContent = '';
     
+    // Three screens, not five. A member on break wants to type a question,
+    // and each screen here has to earn the delay: what this is and what it
+    // is not, why an answer can be trusted, and the one setting that
+    // changes the answers they get.
     switch(currentOnboardingStep) {
       case 1:
         stepContent = `
-          <h2>Welcome to Union Buddy!</h2>
-          <p>Your personal assistant for UAW contract information. Let me show you around.</p>
+          <h2>This is not official</h2>
+          <p>Union Buddy reads the agreements and answers questions about them.
+          It is not the union and it is not the company. For anything urgent,
+          or anything you are about to act on, go to your committeeperson.</p>
           <div class="onboarding-actions">
             <button id="skip-tour" class="secondary-btn">Skip</button>
             <button id="next-step" class="primary-btn">Next</button>
@@ -254,8 +259,11 @@ document.addEventListener('DOMContentLoaded', () => {
         break;
       case 2:
         stepContent = `
-          <h2>Ask About Your Contract</h2>
-          <p>Simply type your question about benefits, time off, overtime, or any other contract-related topic, and I'll find the answer for you.</p>
+          <h2>Every answer names its source</h2>
+          <p>Answers come back with the book and the section they came from, so
+          you can look it up yourself and take the page number with you. If an
+          answer has no citation, it found nothing &mdash; it will say so rather
+          than guess.</p>
           <div class="onboarding-actions">
             <button id="prev-step" class="secondary-btn">Back</button>
             <button id="next-step" class="primary-btn">Next</button>
@@ -264,31 +272,13 @@ document.addEventListener('DOMContentLoaded', () => {
         break;
       case 3:
         stepContent = `
-          <h2>Resource Library</h2>
-          <p>Browse common topics in the sidebar to quickly find information about healthcare, retirement, time off, and more.</p>
+          <h2>Set your plant</h2>
+          <p>Local agreements differ. The plant you pick at the bottom of the
+          sidebar decides which local language you are shown, so set it once
+          and the answers will be yours rather than someone else&rsquo;s.</p>
           <div class="onboarding-actions">
             <button id="prev-step" class="secondary-btn">Back</button>
-            <button id="next-step" class="primary-btn">Next</button>
-          </div>
-        `;
-        break;
-      case 4:
-        stepContent = `
-          <h2>Every answer is cited</h2>
-          <p>Answers name the book and the section they came from, so you can look it up and take it to your committeeperson.</p>
-          <div class="onboarding-actions">
-            <button id="prev-step" class="secondary-btn">Back</button>
-            <button id="next-step" class="primary-btn">Next</button>
-          </div>
-        `;
-        break;
-      case 5:
-        stepContent = `
-          <h2>You're All Set!</h2>
-          <p>Start asking questions now, or select from the suggested topics on the home screen.</p>
-          <div class="onboarding-actions">
-            <button id="prev-step" class="secondary-btn">Back</button>
-            <button id="finish-tour" class="primary-btn">Get Started</button>
+            <button id="finish-tour" class="primary-btn">Start asking</button>
           </div>
         `;
         break;
@@ -321,7 +311,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Move to next onboarding step
   const nextOnboardingStep = () => {
-    if (currentOnboardingStep < 5) {
+    if (currentOnboardingStep < 3) {
       currentOnboardingStep++;
       updateOnboardingStep();
     }
@@ -446,7 +436,7 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   // Open feedback modal
-  const openFeedbackModal = (messageId) => {
+  const openFeedbackModal = (exchange) => {
     if (!feedbackModal) return;
     
     // Reset previous selections
@@ -460,8 +450,7 @@ document.addEventListener('DOMContentLoaded', () => {
       feedbackText.value = '';
     }
     
-    // Store message ID for reference
-    feedbackModal.dataset.messageId = messageId;
+    pendingFeedback = exchange || { question: '', answer: '' };
     
     feedbackModal.classList.add('active');
   };
@@ -489,29 +478,39 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   // Submit feedback
-  const submitFeedback = () => {
+  const submitFeedback = async () => {
     if (!feedbackModal) return;
-    
-    const messageId = feedbackModal.dataset.messageId;
-    const feedbackText = document.getElementById('feedback-text');
-    const feedbackValue = feedbackText ? feedbackText.value : '';
-    
-    if (selectedRating) {
-      // In a real implementation, this would send the feedback to a server
-      console.log('Feedback submitted:', {
-        messageId,
-        rating: selectedRating,
-        feedback: feedbackValue
+
+    if (!selectedRating) {
+      showToast('Pick helpful or not helpful first.');
+      return;
+    }
+
+    const box = document.getElementById('feedback-text');
+    const body = {
+      rating: selectedRating === '2' ? 'up' : 'down',
+      comment: box ? box.value : '',
+      question: pendingFeedback.question,
+      answer: pendingFeedback.answer,
+      plant: userPlant || '',
+      language: currentLanguage
+    };
+
+    // Closed straight away: a member who has said their piece should not be
+    // made to wait on a round trip to find out it landed.
+    closeFeedbackModal();
+
+    try {
+      const res = await fetch(`${BACKEND_URL}/feedback`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
       });
-      
-      // Show success toast
-      showToast('Thank you for your feedback!');
-      
-      // Close modal
-      closeFeedbackModal();
-    } else {
-      // Show error if no rating selected
-      showToast('Please select a rating before submitting.');
+      if (!res.ok) throw new Error(`feedback returned ${res.status}`);
+      showToast('Sent. Thanks \u2014 this is how the answers get better.');
+    } catch (err) {
+      console.error('Feedback failed:', err);
+      showToast('Could not send that just now. Try again in a minute.');
     }
   };
 
@@ -550,10 +549,12 @@ document.addEventListener('DOMContentLoaded', () => {
     userPlant = event.target.value;
     try { localStorage.setItem(PLANT_KEY, userPlant); } catch (e) { /* private mode */ }
     renderChannels();
-    
-    // In a real implementation, this would fetch plant-specific information
+
+    // The plant rides along on every question: retrieve() uses it to keep
+    // one local's language out of another local's answers.
     if (userPlant) {
-      showToast(`Location set to: ${event.target.options[event.target.selectedIndex].text}`);
+      const name = event.target.options[event.target.selectedIndex].text;
+      showToast(`Answers will use ${name}.`);
     }
   };
 
@@ -658,10 +659,16 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       
       const content = msg.querySelector('.message-text');
-      if (content && typeof marked !== 'undefined') {
-        content.innerHTML = marked.parse(noTags(text));
-      } else {
-        console.error("Marked library not available or message-text element not found");
+      if (content) {
+        // Every live answer comes through here. If the markdown library
+        // failed to load — a dead CDN, plant wifi, a blocked script — the
+        // old code logged and rendered nothing, so the member got an empty
+        // bubble where the contract should be. Plain text beats silence.
+        if (typeof marked !== 'undefined') {
+          content.innerHTML = marked.parse(noTags(text));
+        } else {
+          content.textContent = text;
+        }
       }
     } else {
       msg = document.createElement('div');
@@ -747,8 +754,19 @@ document.addEventListener('DOMContentLoaded', () => {
     const feedbackButtons = msg.querySelectorAll('.feedback-btn');
     feedbackButtons.forEach(btn => {
       btn.addEventListener('click', () => {
-        const messageId = btn.closest('.message').dataset.id;
-        openFeedbackModal(messageId);
+        const el = btn.closest('.message');
+        const body = el.querySelector('.message-text');
+        // The question this answered is the user message just above it.
+        // A rating without it names nothing anyone could go and fix.
+        let prev = el.previousElementSibling;
+        while (prev && !prev.classList.contains('user')) {
+          prev = prev.previousElementSibling;
+        }
+        const asked = prev ? prev.querySelector('.message-text') : null;
+        openFeedbackModal({
+          answer: body ? body.textContent.trim() : '',
+          question: asked ? asked.textContent.trim() : ''
+        });
       });
     });
   };
