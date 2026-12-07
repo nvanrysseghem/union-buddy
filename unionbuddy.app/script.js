@@ -60,6 +60,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // Conversations kept on this device only. Nothing is sent anywhere.
   // Whether Recent is collapsed, so it stays how the member left it.
   const RECENT_OPEN_KEY = 'unionBuddyRecentOpen';
+  const LANG_KEY = 'unionBuddyLang';
 
   const CHATS_KEY = 'unionBuddyChats';
   const MAX_CHATS = 20;
@@ -101,6 +102,12 @@ document.addEventListener('DOMContentLoaded', () => {
     setupEventListeners();
     renderChannels();
     setupRecentToggle();
+
+    // Restore the member's language so answers keep coming in it.
+    try {
+      const saved = localStorage.getItem(LANG_KEY);
+      if (saved && saved !== currentLanguage) switchLanguage(saved, true);
+    } catch (e) { /* private mode */ }
     checkForFirstTimeUser();
     
     // Set up Web Speech API if available
@@ -636,7 +643,7 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   // Handle language selection
-  const switchLanguage = (lang) => {
+  const switchLanguage = (lang, silent) => {
     currentLanguage = lang;
     
     // Update UI to highlight selected language
@@ -649,15 +656,18 @@ document.addEventListener('DOMContentLoaded', () => {
       selectedLangBtn.classList.add('active');
     }
     
-    // In a real implementation, this would change the interface language
-    // For demo, just show a toast
-    if (lang === 'es') {
-      showToast('¡Idioma cambiado a Español!');
-    } else if (lang === 'fr') {
-      showToast('Langue changée en Français!');
-    } else {
-      showToast('Language changed to English!');
-    }
+    try { localStorage.setItem(LANG_KEY, lang); } catch (e) { /* private mode */ }
+
+    // Say what actually changes. The interface stays in English; the
+    // answers come back in the chosen language, and claiming more than
+    // that is how the old toast misled anyone who tapped ES.
+    // Restoring a saved choice on load is not a change the member made,
+    // so it should not announce itself.
+    if (silent) return;
+    showToast({
+      es: 'Las respuestas vendrán en español.',
+      fr: 'Les réponses seront en français.'
+    }[lang] || 'Answers will come in English.');
   };
 
   // Handle resource topic selection

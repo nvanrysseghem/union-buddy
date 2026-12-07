@@ -129,6 +129,17 @@ def retrieve(question, k=NEIGHBORS, plant=None):
     return out
 
 
+# A member who taps ES wants the answer in Spanish; the interface labels
+# matter far less than the answer does. The contract itself is English, so
+# the citation is left alone -- a translated section name cannot be found
+# in the book a member is holding.
+LANGUAGES = {
+    "en": "English",
+    "es": "Spanish",
+    "fr": "French",
+}
+
+
 PROMPT = """You are Union Buddy, an assistant that answers questions about \
 the UAW-Stellantis national hourly agreement.
 
@@ -151,7 +162,13 @@ Do not guess, and do not fill the gap with what is typical.
 5. Never state a number, date, deadline, or dollar amount that does not \
 appear in the excerpts.
 6. Use short paragraphs or a Markdown table. Keep it plain and direct.
-7. End every answer with exactly this line:
+7. Write the answer in {language}. Leave the citations exactly as they
+appear with the excerpts, in English, including section names and page
+numbers: a member looking a section up is holding an English book, and a
+translated heading cannot be found in it. If you are not answering in
+English, add one short line before the final line saying the contract is
+written in English and this is a translation for convenience.
+8. End every answer with exactly this line:
 
 _Unofficial — verify with your committeeperson or the contract itself._
 
@@ -171,7 +188,7 @@ def build_context(chunks):
     return "\n\n".join(parts)
 
 
-def generate_answer(question, chunks):
+def generate_answer(question, chunks, language="en"):
     response = openai.chat.completions.create(
         model=ANSWER_MODEL,
         messages=[{
@@ -206,6 +223,9 @@ def chat():
                 "again.")}), 429
 
         plant = (payload.get("plantLocation") or "").strip().lower()
+        language = (payload.get("language") or "en").strip().lower()
+        if language not in LANGUAGES:
+            language = "en"
         chunks = retrieve(user_query, plant=plant)
         log(f"Query: {user_query[:80]} [{plant or 'no plant'}] -> {len(chunks)} chunks")
 
@@ -219,7 +239,7 @@ def chat():
             })
 
         return jsonify({
-            "answer": generate_answer(user_query, chunks),
+            "answer": generate_answer(user_query, chunks, language),
             "citations": [
                 {"citation": c.get("citation"), "page": c.get("page")}
                 for c in chunks

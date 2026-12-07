@@ -404,24 +404,39 @@ button.rail-head {
   font-size: .9rem;
 }
 
-.language-selector { display: flex; gap: 6px; }
-
-.language-btn {
-  flex: 1;
-  min-height: 44px;
-  background: none;
+/* One segmented control rather than three separate buttons: this is a
+   preference that is set once, not a primary action, and three
+   full-height buttons gave it the weight of one. The control keeps a
+   44px tap target overall while each segment reads as part of a whole. */
+.language-selector {
+  display: inline-flex;
+  /* The footer is a grid, whose items stretch across the column by
+     default; align-self works on the wrong axis for that. */
+  justify-self: start;
   border: 1px solid var(--shop-line);
   border-radius: 8px;
-  color: var(--steel);
+  overflow: hidden;
+}
+
+.language-btn {
+  min-width: 46px;
+  min-height: 34px;
+  padding: 0 10px;
+  background: none;
+  border: 0;
+  border-left: 1px solid var(--shop-line);
+  color: var(--steel-dim);
   font-family: var(--ui);
-  font-size: .82rem;
+  font-size: .74rem;
   font-weight: 600;
+  letter-spacing: .04em;
   cursor: pointer;
 }
+.language-btn:first-child { border-left: 0; }
+
 .language-btn.active {
-  background: var(--shop-raised);
-  color: var(--on-shop);
-  border-color: var(--union);
+  background: var(--union);
+  color: var(--on-accent);
 }
 
 /* ---------- Main -------------------------------------------------------- */
