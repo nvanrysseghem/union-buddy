@@ -30,6 +30,7 @@ try:
     from google.cloud import firestore
     from google.cloud.firestore_v1.vector import Vector
     from google.cloud.firestore_v1.base_vector_query import DistanceMeasure
+    from google.cloud.firestore_v1.base_query import FieldFilter
 except ImportError as e:
     sys.exit(f"Missing dependency ({e.name}).  "
              "pip install openai google-cloud-firestore")
@@ -256,6 +257,60 @@ def cmd_query(args):
         print("\n".join(shown) + "\n")
 
 
+def cmd_sources(args):
+    """Show what the collection holds.
+
+    --prune only removes chunks of the source being loaded, so a document
+    filed under a label nothing loads any more is invisible to it. That
+    happened: the national agreement's first load used a different source
+    string, and 273 superseded copies stayed behind and kept being
+    retrieved, answering holiday questions with the wrong year. Being able
+    to see the collection is what makes that findable.
+    """
+    db = firestore.Client(database=args.database)
+    counts, ids = {}, {}
+    for snap in db.collection(COLLECTION).select(["source"]).stream():
+        src = (snap.to_dict() or {}).get("source") or "(no source)"
+        counts[src] = counts.get(src, 0) + 1
+        ids.setdefault(src, snap.id)
+
+    if not counts:
+        print("The collection is empty.")
+        return
+    width = max(len(s) for s in counts)
+    print(f"{'source':{width}}  {'chunks':>6}  example id")
+    for src in sorted(counts, key=lambda k: -counts[k]):
+        print(f"{src:{width}}  {counts[src]:6}  {ids[src]}")
+    print(f"\n{sum(counts.values())} chunks across {len(counts)} sources")
+
+
+def cmd_forget(args):
+    """Delete every chunk of one source."""
+    db = firestore.Client(database=args.database)
+    doomed = [snap.id for snap in
+              db.collection(COLLECTION)
+                .where(filter=FieldFilter("source", "==", args.source))
+                .select([]).stream()]
+    if not doomed:
+        sys.exit(f"No chunks have source {args.source!r}. "
+                 f"Run the sources command to see the exact labels.")
+
+    print(f"{len(doomed)} chunks have source {args.source!r}.")
+    if not args.yes:
+        if input("Delete them? [y/N] ").strip().lower() not in ("y", "yes"):
+            sys.exit("Nothing deleted.")
+
+    batch, pending = db.batch(), 0
+    for doc_id in doomed:
+        batch.delete(db.collection(COLLECTION).document(doc_id))
+        pending += 1
+        if pending >= WRITE_LIMIT:
+            batch.commit(); batch, pending = db.batch(), 0
+    if pending:
+        batch.commit()
+    print(f"Deleted {len(doomed)} chunks.")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -275,6 +330,19 @@ def main():
     p_load.add_argument("--force", action="store_true",
                         help="re-embed everything, including unchanged chunks")
     p_load.set_defaults(func=cmd_load)
+
+    p_s = sub.add_parser("sources",
+                         help="what is actually in the collection, by source")
+    p_s.add_argument("--database", default="(default)")
+    p_s.set_defaults(func=cmd_sources)
+
+    p_f = sub.add_parser("forget",
+                         help="delete every chunk of one source")
+    p_f.add_argument("--source", required=True,
+                     help="exact source label, as shown by the sources command")
+    p_f.add_argument("--database", default="(default)")
+    p_f.add_argument("--yes", action="store_true", help="skip the confirmation")
+    p_f.set_defaults(func=cmd_forget)
 
     p_q = sub.add_parser("query", help="retrieve against the loaded chunks")
     p_q.add_argument("question")
