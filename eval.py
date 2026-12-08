@@ -86,10 +86,16 @@ def main_(argv=None):
         rank, hit = check_retrieval(q, chunks)
 
         if rank is None:
-            got = ", ".join(sorted({c.get("source", "?") for c in chunks}))
+            # Show the citations, not the book names: "got back: Savings
+            # Plan" reads like the citation had no section in it, when what
+            # actually happened is that five Savings Plan sections came back
+            # and none of them was the one expected. Different problem.
             print(f"  MISS  {q['q'][:62]}")
             print(f"        wanted {q['expect_source']} > {q['expect_citation']}")
-            print(f"        got back: {got}")
+            for c in chunks[:5]:
+                cite = (c.get("citation") or c.get("source") or "?")
+                page = f"  p{c['page']}" if c.get("page") else ""
+                print(f"        got   {cite[:78]}{page}")
             failures.append(q["q"])
             continue
 

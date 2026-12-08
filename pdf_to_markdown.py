@@ -127,6 +127,38 @@ CID_SPECIAL = {
 # vote below keeps only a clear majority.
 PRINTED_NUM = re.compile(r"^\s*(\d{1,4})\b|\b(\d{1,4})\s*$")
 
+# Some books set their article headings bare -- the body page says only
+# "ARTICLE VI", while the table of contents says "Article VI - Loans to
+# Participants". Cited bare, it sends a member to hunt through a 117-page
+# book; embedded bare, the heading contributes nothing to the search, which
+# is why "can I take a loan against my savings plan" never reached Article
+# VI. The titles are in the book, so take them from the book.
+TOC_ARTICLE = re.compile(
+    r"\bArticle\s+([IVXL]+|\d{1,2})\s*[\u2013\u2014-]\s*([A-Za-z][^.\n]{2,60}?)\s*(?:\.{2,}|\s\d{1,4}\s*$|$)",
+    re.M)
+BARE_ARTICLE = re.compile(r"^\s*(?:ARTICLE|Article)\s+([IVXL]+|\d{1,2})\s*$")
+
+
+def toc_article_titles(pdf, first_page):
+    """{'VI': 'Loans to Participants'} read off the front matter.
+
+    A number is used only where the book gives it ONE title. The Exhibits
+    book holds four separate exhibits, each numbering its articles from one,
+    so "Article III" is Duration of Benefits in Exhibit D and Enrollment in
+    Exhibit F -- and a confidently wrong title on a citation is worse than
+    no title at all. Where the book is ambiguous, leave the heading alone.
+    """
+    front = "\n".join((pdf.pages[i].extract_text() or "")
+                       for i in range(0, min(first_page - 1, 12)))
+    seen = collections.defaultdict(set)
+    for m in TOC_ARTICLE.finditer(front):
+        seen[m.group(1).upper()].add(" ".join(m.group(2).split()))
+    dropped = sorted(k for k, v in seen.items() if len(v) != 1)
+    if dropped:
+        print(f"  article numbers the contents page gives more than one "
+              f"title to, left bare: {', '.join(dropped)}", file=sys.stderr)
+    return {k: next(iter(v)) for k, v in seen.items() if len(v) == 1}
+
 
 def printed_page_offset(pdf, first_page, last_page):
     """How far the PDF index runs ahead of the number printed on the page.
@@ -472,6 +504,11 @@ def extract(pdf_path: Path, report: bool, first_page: int = 1,
             print(f"  page numbers: PDF index runs {page_offset} ahead of the "
                   f"printed number; citing the printed one", file=sys.stderr)
 
+        article_titles = toc_article_titles(pdf, first_page)
+        if article_titles:
+            print(f"  article titles from the table of contents: "
+                  f"{len(article_titles)}", file=sys.stderr)
+
         offset = cid_offset(sample)
         if offset is not None:
             n = sum(len(CID.findall(t)) for t in sample)
@@ -576,6 +613,26 @@ def extract(pdf_path: Path, report: bool, first_page: int = 1,
             print(f"  page {i}/{total}", end="\r", file=sys.stderr)
 
     print(file=sys.stderr)
+    # Title the articles LAST. A heading the book titles itself arrives over
+    # two lines and is only whole once the wrap-merge above has joined them,
+    # so enriching mid-stream pasted a contents-page title onto a heading
+    # that was about to get its own: "Article III - Enrollment DURATION OF
+    # BENEFITS". Only a heading still bare at the end needs the help.
+    if article_titles:
+        used = 0
+        for i, (kind, payload) in enumerate(blocks):
+            if kind != "h" or payload[0] != 1:
+                continue
+            bare = BARE_ARTICLE.match(payload[1])
+            if not bare:
+                continue
+            title = article_titles.get(bare.group(1).upper())
+            if title:
+                blocks[i] = ("h", (1, f"{payload[1]} - {title}"))
+                used += 1
+        print(f"  titled {used} bare article heading(s) from the contents page",
+              file=sys.stderr)
+
     return blocks, candidates, empty_pages
 
 
