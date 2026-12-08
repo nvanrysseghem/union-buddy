@@ -1,49 +1,82 @@
 #!/usr/bin/env bash
-# Load the four UAW-Stellantis benefit books into Union Buddy's index.
+# Load the UAW-Stellantis books into Union Buddy's retrieval index.
 #
-# Run in Cloud Shell, from ~/union-buddy, after: git pull
-# Needs OPENAI_API_KEY in the environment (the Secret Manager line from
-# your ~/.bashrc). Downloads, converts, chunks, embeds. Safe to re-run:
-# --prune replaces a book's chunks rather than duplicating them.
+#   cd ~/union-buddy && git pull && ./load-benefit-books.sh
+#
+# Needs OPENAI_API_KEY in the environment (the Secret Manager line from your
+# ~/.bashrc). Safe to re-run: --prune replaces a book's chunks rather than
+# duplicating them.
+#
+# The four benefit books are downloaded. The three already in the index are
+# processed only if their PDF is sitting in books/, because the copies on
+# uaw.org are NOT the same files you loaded first time round (201 pages
+# against your 204) and the page ranges below are cut to yours.
+#
+# Re-run the three you already have as well. Every citation in the index
+# today points at the PDF's page number rather than the one printed in the
+# book -- eight pages out in the national agreement, sixteen in the Letters
+# book -- so a member who turns to the cited page lands in the wrong section.
 
 set -euo pipefail
 cd ~/union-buddy
 
 : "${OPENAI_API_KEY:?Run the Secret Manager export first}"
-pip install --user --break-system-packages -q pdfplumber openai google-cloud-firestore
+pip install --user --break-system-packages -q pdfplumber pypdf openai google-cloud-firestore
 
 mkdir -p books
 
 # Editions matter. uaw.org also hosts Kokomo battery-plant versions of
-# Exhibit B and the Savings Plan; these four are the Production,
-# Maintenance & Parts books that cover Sterling Heights.
+# Exhibit B and the Savings Plan; these are the Production, Maintenance &
+# Parts books that cover Sterling Heights.
 base=https://uaw.org/wp-content/uploads
-curl -sSfL -o books/exhibit-b.pdf   $base/2024/11/UAW-FCA-Exhibit-B-2023.pdf
-curl -sSfL -o books/exhibits-cf.pdf $base/2025/06/UAW-FCA-Exhibits-C-F.pdf
-curl -sSfL -o books/savings.pdf     $base/2024/11/UAW-FCA-Savings-Plan-2023.pdf
-curl -sSfL -o books/pension.pdf     $base/2024/11/UAW-FCA-Pension-Plan-2023.pdf
+[ -f books/exhibit-b.pdf ]   || curl -sSfL -o books/exhibit-b.pdf   $base/2024/11/UAW-FCA-Exhibit-B-2023.pdf
+[ -f books/exhibits-cf.pdf ] || curl -sSfL -o books/exhibits-cf.pdf $base/2025/06/UAW-FCA-Exhibits-C-F.pdf
+[ -f books/savings.pdf ]     || curl -sSfL -o books/savings.pdf     $base/2024/11/UAW-FCA-Savings-Plan-2023.pdf
+[ -f books/pension.pdf ]     || curl -sSfL -o books/pension.pdf     $base/2024/11/UAW-FCA-Pension-Plan-2023.pdf
 
-# file : first page : last page : the label every answer will cite.
-# The page ranges skip the table of contents at the front and the
-# calendar images and NOTES pages at the back.
+# file : first page : last page : extra flags : the label every answer cites.
+# The ranges skip the table of contents at the front, and the calendar images
+# and NOTES pages at the back. Page numbers inside are detected and converted
+# to the number printed in the book, so no offset is given here.
 books=(
-  "exhibit-b:8:339:Exhibit B (Health Care)"
-  "exhibits-cf:7:152:Exhibits C-F (SUB, Profit Sharing, Legal)"
-  "savings:6:109:Savings Plan"
-  "pension:4:230:Pension Agreement"
+  "exhibit-b:8:339::Exhibit B (Health Care)"
+  "exhibits-cf:7:152::Exhibits C-F (SUB, Profit Sharing, Legal)"
+  "savings:6:109::Savings Plan"
+  "pension:4:230::Pension Agreement"
+  "national:9:196::National Agreement"
+  "local1700:7:65:--strip-watermark:Local 1700 Agreement"
 )
 
 for spec in "${books[@]}"; do
-  IFS=: read -r f first last title <<< "$spec"
+  IFS=: read -r f first last extra title <<< "$spec"
+  if [ ! -f "books/$f.pdf" ]; then
+    echo
+    echo "--- $title: books/$f.pdf not here, skipping."
+    echo "    Put your copy there and re-run to fix its page citations."
+    continue
+  fi
   echo
   echo "=== $title"
   python3 pdf_to_markdown.py "books/$f.pdf" -o "books/$f.md" \
-          -t "$title" --first-page "$first" --last-page "$last"
-  python3 chunk_markdown.py "books/$f.md" -o "books/$f.chunks.json" \
-          --source "$title"
+          -t "$title" --first-page "$first" --last-page "$last" $extra
+  python3 chunk_markdown.py "books/$f.md" -o "books/$f.chunks.json" --source "$title"
   python3 embed_to_firestore.py load "books/$f.chunks.json" --prune
 done
 
+# The Letters book has its own converter: it places each letter using the
+# book's own index rather than guessing from the text.
+if [ -f books/lma.pdf ]; then
+  echo
+  echo "=== Letters, Memoranda and Agreements"
+  python3 lma_to_markdown.py books/lma.pdf -o books/lma.md
+  python3 chunk_markdown.py books/lma.md -o books/lma.chunks.json --source "LMA Book"
+  python3 embed_to_firestore.py load books/lma.chunks.json --prune
+else
+  echo
+  echo "--- LMA book: books/lma.pdf not here, skipping."
+  echo "    Put your copy there and re-run; its citations are 16 pages out."
+fi
+
 echo
-echo "=== Loaded. Every source now in the index:"
+echo "=== Every source now in the index:"
 python3 embed_to_firestore.py sources

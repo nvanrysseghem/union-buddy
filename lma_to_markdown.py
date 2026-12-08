@@ -237,9 +237,14 @@ def place(index, cands, pages, offset):
     return placed, missing
 
 
-def to_markdown(pages, placed, book_title):
+def to_markdown(pages, placed, book_title, offset=0):
+    """offset: printed page + offset = PDF page, so PDF page - offset is the
+    number printed in the book. Citations carry the printed one, because a
+    member checking a letter is holding the book, not the PDF."""
     out, para = [f"# {book_title}", ""], []
     seen_first = False
+    last_page = None
+    pending_page = None
 
     def flush():
         if para:
@@ -248,6 +253,14 @@ def to_markdown(pages, placed, book_title):
             para.clear()
 
     for pno, lines in pages:
+        if pno != last_page:
+            # Hold the marker until a paragraph actually ends. Letters run
+            # across page breaks constantly, and planting it the moment the
+            # page turns splits a sentence in half -- which is the very thing
+            # the rejoin pass below exists to undo. A paragraph is cited to
+            # the page it STARTS on, as tables are.
+            pending_page = pno - offset
+            last_page = pno
         for j, rec in enumerate(lines):
             key = (pno, j)
             if key in placed:
@@ -271,6 +284,9 @@ def to_markdown(pages, placed, book_title):
                 continue
             if rec["indent"] or SUBCLAUSE.match(text):
                 flush()
+            if not para and pending_page is not None:
+                out += [f"<!-- page {pending_page} -->", ""]
+                pending_page = None
             para.append(text)
     flush()
 
@@ -282,6 +298,7 @@ def to_markdown(pages, placed, book_title):
     merged = []
     for block in blocks:
         if (merged and not block.startswith("#") and not merged[-1].startswith("#")
+                and not block.startswith("<!--") and not merged[-1].startswith("<!--")
                 and not ENDS_SENTENCE.search(merged[-1])
                 and not NEW_THOUGHT.match(block)):
             merged[-1] = f"{merged[-1]} {block}"
@@ -320,7 +337,7 @@ def main():
     placed, missing = place(index, cands, pages, offset)
 
     total_lines = sum(len(c) for c in cands.values())
-    md = to_markdown(pages, placed, "Letters, Memoranda and Agreements")
+    md = to_markdown(pages, placed, "Letters, Memoranda and Agreements", offset)
     args.out.write_text(md, encoding="utf-8")
 
     print(f"{len(index)} letters in the index")

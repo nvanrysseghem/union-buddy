@@ -120,6 +120,39 @@ CID_SPECIAL = {
 }
 
 
+# A footer is often the bare number, but the Local 1700 book prints
+# "4 Sterling Heights Assembly Plant", so take a number at either end of the
+# line. That lets body text ("2. The employee has not been absent...") in as a
+# candidate too; those scatter while the real offset repeats, and the modal
+# vote below keeps only a clear majority.
+PRINTED_NUM = re.compile(r"^\s*(\d{1,4})\b|\b(\d{1,4})\s*$")
+
+
+def printed_page_offset(pdf, first_page, last_page):
+    """How far the PDF index runs ahead of the number printed on the page.
+
+    Front matter is numbered in roman or not at all, so PDF page 119 of the
+    Exhibits book is printed "113". Citing the index sends a member six pages
+    wrong in the book they are holding, which defeats the point of citing at
+    all. Read the printed number off each page and take the modal difference.
+    """
+    diffs = []
+    hi = last_page or len(pdf.pages)
+    for i in range(first_page, min(hi, first_page + 120) + 1):
+        lines = (pdf.pages[i - 1].extract_text() or "").strip().splitlines()
+        for line in reversed(lines[-3:]):
+            m = PRINTED_NUM.search(line)
+            if m:
+                diffs.append(i - int(m.group(1) or m.group(2)))
+                break
+    if len(diffs) < 10:
+        return 0
+    offset, hits = collections.Counter(diffs).most_common(1)[0]
+    # Only trust a clear majority; a stray figure in a table can look like a
+    # page number, and a wrong offset is worse than none.
+    return offset if hits >= 0.6 * len(diffs) else 0
+
+
 def cid_offset(pages_text):
     """Derive the shift from the most frequent code, which must be the space."""
     counts = collections.Counter(
@@ -418,7 +451,7 @@ def drop_watermark(page):
 
 def extract(pdf_path: Path, report: bool, first_page: int = 1,
             last_page: int = 0, strip_watermark: bool = False,
-            drop_lines=None):
+            drop_lines=None, args_page_offset=None):
     blocks = []          # list of (kind, payload) where kind in {"h", "p", "page"}
     candidates = []      # unmatched heading-ish lines, for --report
     empty_pages = []
@@ -433,6 +466,12 @@ def extract(pdf_path: Path, report: bool, first_page: int = 1,
             if i < first_page or (last_page and i > last_page):
                 continue
             sample.append(page.extract_text() or "")
+        page_offset = (args_page_offset if args_page_offset is not None
+                       else printed_page_offset(pdf, first_page, last_page))
+        if page_offset:
+            print(f"  page numbers: PDF index runs {page_offset} ahead of the "
+                  f"printed number; citing the printed one", file=sys.stderr)
+
         offset = cid_offset(sample)
         if offset is not None:
             n = sum(len(CID.findall(t)) for t in sample)
@@ -451,7 +490,7 @@ def extract(pdf_path: Path, report: bool, first_page: int = 1,
                 empty_pages.append(i)
                 continue
 
-            blocks.append(("page", i))
+            blocks.append(("page", i - page_offset))
 
             # Line positions tell us where paragraphs start: this contract
             # indents the first line of each paragraph instead of using
@@ -580,6 +619,10 @@ def main():
                          "that text extraction otherwise injects into words)")
     ap.add_argument("--report", action="store_true",
                     help="list ALL-CAPS lines that did not match a heading pattern")
+    ap.add_argument("--page-offset", type=int, default=None,
+                    help="how far the PDF index runs ahead of the number "
+                         "printed on the page; detected automatically when "
+                         "not given, 0 disables")
     args = ap.parse_args()
 
     if not args.pdf.exists():
@@ -592,7 +635,7 @@ def main():
     drop_re = re.compile(args.drop_lines) if args.drop_lines else None
     blocks, candidates, empty_pages = extract(args.pdf, args.report, args.first_page,
                                               args.last_page, args.strip_watermark,
-                                              drop_re)
+                                              drop_re, args.page_offset)
 
     headings = sum(1 for k, _ in blocks if k == "h")
     if headings == 0:
