@@ -11,6 +11,7 @@ then add patterns until the report is empty.
 """
 
 import argparse
+import collections
 import re
 import sys
 from pathlib import Path
@@ -37,19 +38,57 @@ PATTERNS = [
     # ALL-CAPS topic heading: RECOGNITION, DISCHARGE AND DISCIPLINE, ...
     (1, re.compile(r"^\s*([A-Z][A-Z0-9 ’'&/,.()–-]{3,60})$")),
     # Generic fallbacks, harmless here, useful on other contracts.
-    (1, re.compile(r"^\s*(ARTICLE\s+(?:[IVXLCDM]+|\d+)[^.]{0,60})$", re.I)),
+    # "Article II. GROUP LIFE AND DISABILITY" -- the period after the numeral
+    # used to disqualify it, so the heading stayed body text and the word that
+    # wrapped onto the next line, "INSURANCE", became the heading instead: 314
+    # of Exhibit B's chunks were cited to it. Case-sensitive, and the title
+    # must be set in caps, or ordinary sentences opening "Article II. The
+    # Company shall..." are promoted too.
+    (1, re.compile(r"^\s*((?:ARTICLE|Article)\s+(?:[IVXLCDM]+|\d+)[.:]?\s*$"
+                   r"|(?:ARTICLE|Article)\s+(?:[IVXLCDM]+|\d+)[.:]?\s*"
+                   r"[A-Z][A-Z0-9 ,'&/()\u2013-]{2,60})$")),
     (1, re.compile(r"^\s*(APPENDIX\s+[A-Z0-9]+[^.,]{0,50})$")),
-    (2, re.compile(r"^\s*(SECTION\s+[\d.]+\b.*)$", re.I)),
+    # "Section 8. Hearing Aid Expense Benefits" is a heading. A benefits book
+    # is also full of wrapped lines that merely BEGIN with a statutory
+    # reference -- "section 401(a)(17)(B) (the "401(a)(17) Limit"). For" --
+    # and the old case-insensitive ".*" swallowed those, cutting paragraphs in
+    # half mid-sentence and filing the remainder under a nonsense citation. So:
+    # case matters, and the number must be followed by a capitalised title or
+    # by nothing at all.
+    (2, re.compile(r"^\s*((?:SECTION|Section)\s+[\d.]+\s*$"
+                   r"|(?:SECTION|Section)\s+[\d.]+[.:–-]?\s+[A-Z][^\n]{0,70})$")),
 ]
 
 # Subsection markers like "(a)--" start a new paragraph but are not headings.
 SUBSECTION = re.compile(r"^\(([a-z]{1,2}|[ivx]{1,4})\)\s*--")
 
-# An ALL-CAPS line that ends this way is a wrapped sentence (the check-off
-# authorization form is set in caps), not a topic heading.
-NOT_A_HEADING = re.compile(
-    r"(\b(OF|OR|AND|THE|TO|IN|A|AN|AS|FOR|BY|WITH|FROM|THAT|SHALL|IS|ON|AT)$)|[.,;:]$"
-)
+# An ALL-CAPS line ending on a dangling function word is a wrapped sentence
+# (the check-off authorization form is set in caps), not a topic heading.
+STOPWORDS = r"OF|OR|AND|THE|TO|IN|A|AN|AS|FOR|BY|WITH|FROM|THAT|SHALL|IS|ON|AT"
+DANGLING_END = re.compile(rf"\b({STOPWORDS})$")
+TRAILING_PUNCT = re.compile(r"[.,;:]$")
+
+# A line that OPENS on one of those words is the tail of a heading that wrapped
+# ("AUTHORIZATION / FOR CHECK-OFF OF DUES"). Promoting the tail files whatever
+# follows under half a title -- 37 pension sections landed under "FOR CHECK-OFF
+# OF DUES", which tells a member nothing about where their pension rights live.
+DANGLING_START = re.compile(rf"^\s*({STOPWORDS})\b")
+
+# Signature blocks. These books are mostly signed letters, and every one ends
+# in the parties' names set in caps. Promoted, they became the citation for
+# everything that followed: 293 chunks were filed under "INTERNATIONAL UNION,
+# UAW". The words stay in the body; they just stop being a heading.
+SIGNATURE = re.compile(
+    r"^\s*(INTERNATIONAL UNION|UNITED AUTOMOBILE|AGRICULTURAL IMPLEMENT"
+    r"|FCA US LLC|(DAIMLER)?CHRYSLER (CORPORATION|LLC|GROUP)|DAIMLERCHRYSLER"
+    r"|FIAT CHRYSLER|STELLANTIS"
+    r"|ACCEPTED AND APPROVED|APPROVED)\b", re.I)
+
+# A dangling LAST word is the only thing these override: "APPENDIX A" is a real
+# heading left looking like a sentence stranded on the article "a". A trailing
+# semicolon still disqualifies, or cross-references such as "Article II,
+# Section 6E;" become headings and swallow the sections beneath them.
+STRUCTURAL = re.compile(r"^\s*(ARTICLE|APPENDIX|EXHIBIT|SECTION|SCHEDULE)\b", re.I)
 
 # Lines that look structural but are page furniture, not headings.
 NOISE = [
@@ -59,6 +98,47 @@ NOISE = [
     re.compile(r"\.{4,}\s*\*?\d*\s*\d+\s*$"),   # table-of-contents dot leaders
     re.compile(r"^\s*LITHO IN U\.S\.A\.\s*$", re.I),
 ]
+
+# Some books are typeset in a subsetted font carrying no ToUnicode map, so
+# every glyph extracts as "(cid:N)" instead of a letter. The whole of the
+# UAW-FCA Exhibits C-F book is like this: 115,188 of them across all 146
+# pages, which would have embedded as pure noise and answered SUB pay and
+# profit-sharing questions with gibberish.
+#
+# The codes are the character set shifted by a fixed amount, so the offset is
+# recovered rather than assumed: the commonest glyph in any prose document is
+# the space, so whatever cid appears most often IS the space, and the distance
+# from 32 gives the offset for every other character.
+CID = re.compile(r"\(cid:(\d+)\)")
+
+# Ligatures and smart quotes sit outside the shifted range and are read off
+# their surroundings ("bene[]t", "Employee[]s"). Verified in context, not guessed.
+CID_SPECIAL = {
+    191: "fi", 192: "fl", 4231: "ff", 4232: "ffi",
+    179: "\u201c", 180: "\u201d", 182: "\u2019",
+    177: " ",          # a column separator in the two-column letters
+}
+
+
+def cid_offset(pages_text):
+    """Derive the shift from the most frequent code, which must be the space."""
+    counts = collections.Counter(
+        int(n) for t in pages_text for n in CID.findall(t))
+    if not counts:
+        return None
+    commonest, _ = counts.most_common(1)[0]
+    return 32 - commonest
+
+
+def decode_cid(text, offset):
+    def one(m):
+        v = int(m.group(1))
+        if v in CID_SPECIAL:
+            return CID_SPECIAL[v]
+        ch = v + offset
+        return chr(ch) if 32 <= ch <= 126 else ""
+    return CID.sub(one, text)
+
 
 # Short ALL-CAPS lines are heading candidates worth reporting on.
 CANDIDATE = re.compile(r"^[A-Z][A-Z0-9 ,.'&/()\u2013\u2014-]{3,70}$")
@@ -73,8 +153,14 @@ def classify(line: str):
     for level, pattern in PATTERNS:
         m = pattern.match(line)
         if m:
-            if level == 1 and NOT_A_HEADING.search(line.strip()):
-                return None
+            if level == 1:
+                stripped = line.strip()
+                if SIGNATURE.match(stripped) or DANGLING_START.match(stripped):
+                    return None
+                if TRAILING_PUNCT.search(stripped):
+                    return None
+                if DANGLING_END.search(stripped) and not STRUCTURAL.match(stripped):
+                    return None
             text = " ".join(g for g in m.groups() if g)
             if m.re.groups == 2:           # "(12) Title" -> "(12) Title"
                 text = f"({m.group(1)}) {m.group(2).strip()}"
@@ -339,12 +425,28 @@ def extract(pdf_path: Path, report: bool, first_page: int = 1,
 
     with pdfplumber.open(pdf_path) as pdf:
         total = len(pdf.pages)
+
+        # One pass to see whether this book is cid-encoded, and if so by how
+        # much. Cheaper than being wrong about it on every page.
+        sample = []
+        for i, page in enumerate(pdf.pages, start=1):
+            if i < first_page or (last_page and i > last_page):
+                continue
+            sample.append(page.extract_text() or "")
+        offset = cid_offset(sample)
+        if offset is not None:
+            n = sum(len(CID.findall(t)) for t in sample)
+            print(f"  cid-encoded font: {n} glyphs, decoding with offset "
+                  f"{offset:+d}", file=sys.stderr)
+
         for i, page in enumerate(pdf.pages, start=1):
             if strip_watermark:
                 page = drop_watermark(page)
             if i < first_page or (last_page and i > last_page):
                 continue
             text = page.extract_text() or ""
+            if offset is not None:
+                text = decode_cid(text, offset)
             if len(text.strip()) < 40:
                 empty_pages.append(i)
                 continue
@@ -360,9 +462,16 @@ def extract(pdf_path: Path, report: bool, first_page: int = 1,
             # column and the relationships in another, and flattening them
             # silently attaches the wrong number to the wrong relative.
             tables, table_zones = find_tables(page)
+            if offset is not None:
+                # Tables and line boxes come straight off the page object, so
+                # they never passed through the page-level decode above.
+                tables = [(decode_cid(md, offset), top) for md, top in tables]
 
             try:
                 raw_lines = page.extract_text_lines()
+                if offset is not None:
+                    for ln in raw_lines:
+                        ln["text"] = decode_cid(ln["text"], offset)
                 if drop_lines is not None:
                     # A running header or footer repeats on every page and,
                     # once lines are joined into paragraphs, ends up sitting
@@ -406,6 +515,13 @@ def extract(pdf_path: Path, report: bool, first_page: int = 1,
                             and blocks[-1][1][0] == 1 and hit[0] == 1):
                         prev = blocks.pop()[1]
                         hit = (1, f"{prev[1]} {hit[1]}")
+                    # Signature blocks are set in a narrow column, so each
+                    # word of the parties' names arrives as its own line --
+                    # "AGRICULTURAL", "IMPLEMENT", "WORKERS" -- and only the
+                    # merge above puts the name back together. Re-check it
+                    # here or the rebuilt name becomes a heading after all.
+                    if hit[0] == 1 and SIGNATURE.match(hit[1]):
+                        continue
                     blocks.append(("h", hit))
                 else:
                     # A new paragraph starts on an indent or a "(a)--" marker.

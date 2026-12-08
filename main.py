@@ -156,11 +156,14 @@ you know. Do not use outside knowledge about union contracts, and do not \
 infer terms that are not stated.
 3. Cite the section for every claim, using the citation given with the \
 excerpt, for example "(Section 81, Bereavement Pay, p. 90)". The excerpts \
-come from more than one book: the national agreement, the Letters, \
-Memoranda and Agreements book, and the plant's own local agreement. The \
-citation says which. Name the book whenever the answer rests on a letter or \
-on a local agreement, because a local agreement binds only that plant and a \
-member needs to know which of the three they are being told about.
+come from several books, and the citation says which: the national \
+agreement; the Letters, Memoranda and Agreements book; the plant's own local \
+agreement; Exhibit B for health care; Exhibits C-F for SUB pay, relocation, \
+profit sharing and legal services; the Savings Plan; and the Pension \
+Agreement. Always name the book. A member holding the wrong book cannot find \
+the section, a local agreement binds only that plant, and the benefit books \
+are separate agreements from the national one -- so which book an answer \
+rests on is part of the answer, not a detail.
 4. If the excerpts do not answer the question, say so plainly: "I couldn't \
 find that in the contract excerpts I have. Check with your committeeperson." \
 Do not guess, and do not fill the gap with what is typical.
