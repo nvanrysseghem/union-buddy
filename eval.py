@@ -71,8 +71,18 @@ def main_(argv=None):
     print(f"{len(questions)} questions, k={args.k}"
           f"{', generating answers' if args.answers else ''}\n")
 
+    errors = []
     for q in questions:
-        chunks = main.retrieve(q["q"], k=args.k, plant=PLANT)
+        # retrieve() retries transient gRPC drops itself. If one still gets
+        # through, record it and keep going: losing thirty answered questions
+        # because the thirty-first hit a ping timeout is no way to run a check.
+        try:
+            chunks = main.retrieve(q["q"], k=args.k, plant=PLANT)
+        except Exception as e:
+            print(f"  ERR   {q['q'][:62]}")
+            print(f"        {type(e).__name__}: {str(e)[:90]}")
+            errors.append(q["q"])
+            continue
         rank, hit = check_retrieval(q, chunks)
 
         if rank is None:
@@ -96,7 +106,14 @@ def main_(argv=None):
             print(f"  ok    {q['q'][:62]}  ({note})")
             continue
 
-        answer = main.generate_answer(q["q"], chunks)
+        try:
+            answer = main.generate_answer(q["q"], chunks,
+                                          books=main.available_books(PLANT))
+        except Exception as e:
+            print(f"  ERR   {q['q'][:62]}  ({note})")
+            print(f"        {type(e).__name__}: {str(e)[:90]}")
+            errors.append(q["q"])
+            continue
         context = main.build_context(chunks)
         invented = numbers_in(answer) - numbers_in(context) - numbers_in(q["q"])
 
@@ -114,15 +131,19 @@ def main_(argv=None):
         else:
             print(f"  ok    {q['q'][:62]}  ({note})")
 
-    print(f"\n  {len(questions) - len(failures)}/{len(questions)} passed")
+    passed = len(questions) - len(failures) - len(errors)
+    print(f"\n  {passed}/{len(questions)} passed")
+    if errors:
+        print(f"  {len(errors)} could not be run (network, not a wrong answer):")
+        for e in errors:
+            print(f"    - {e}")
     for w in warnings:
         print(f"  page warning: {w}")
     if failures:
         print(f"\n  {len(failures)} failed:")
         for f in failures:
             print(f"    - {f}")
-        return 1
-    return 0
+    return 1 if (failures or errors) else 0
 
 
 if __name__ == "__main__":

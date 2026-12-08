@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 
 from flask import Flask, request, jsonify, send_from_directory
 import openai
+from google.api_core import exceptions as gexc
 from google.cloud import firestore
 from google.cloud.firestore_v1.vector import Vector
 from google.cloud.firestore_v1.base_vector_query import DistanceMeasure
@@ -146,18 +147,38 @@ def available_books(plant=None):
             if s not in PLANT_SPECIFIC or s == mine]
 
 
+# Firestore's vector search is a gRPC stream, and a stream can be dropped
+# mid-flight for reasons that have nothing to do with the query -- "Stream
+# removed (ping timeout)" is the usual one. Retrying costs a member a second;
+# not retrying costs them their answer.
+TRANSIENT = (gexc.ServiceUnavailable, gexc.DeadlineExceeded,
+             gexc.InternalServerError, gexc.Aborted)
+
+
+def nearest(vector, limit, attempts=3):
+    for attempt in range(1, attempts + 1):
+        try:
+            return db.collection(COLLECTION).find_nearest(
+                vector_field="embedding",
+                query_vector=Vector(vector),
+                distance_measure=DistanceMeasure.COSINE,
+                limit=limit,
+            ).get()
+        except TRANSIENT as e:
+            if attempt == attempts:
+                raise
+            wait = 0.4 * (2 ** (attempt - 1))
+            log(f"Vector search {type(e).__name__}, retry {attempt} in {wait}s")
+            time.sleep(wait)
+
+
 def retrieve(question, k=NEIGHBORS, plant=None):
     """Nearest chunks from Firestore's native vector search."""
     mine = LOCAL_AGREEMENTS.get((plant or "").strip().lower())
     # Over-fetch and drop other plants' local agreements here rather than
     # pre-filtering in the query: at this corpus size it costs a few reads
     # and saves a composite index that would need rebuilding per source.
-    hits = db.collection(COLLECTION).find_nearest(
-        vector_field="embedding",
-        query_vector=Vector(embed(question)),
-        distance_measure=DistanceMeasure.COSINE,
-        limit=k * 4,
-    ).get()
+    hits = nearest(embed(question), k * 4)
 
     out = []
     for h in hits:
