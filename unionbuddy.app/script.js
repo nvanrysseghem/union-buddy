@@ -59,8 +59,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Shown to every member whatever their plant.
   const UNION_LINKS = [
-    { name: 'UAW Stellantis Dept', url: 'https://uaw.org/stellantis/', kind: 'link',
-      label: 'uaw.org' },
     { name: 'The Hub', url: 'http://thehub.fcagroup.com/', kind: 'link',
       label: 'fcagroup.com' }
   ];
@@ -72,6 +70,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const CHATS_KEY = 'unionBuddyChats';
   const MAX_CHATS = 20;
+  // Six turns is enough to resolve "this" and "what about..." without
+  // dragging an earlier topic into the current search.
+  const HISTORY_TURNS = 6;
   let turns = [];
   let pendingFeedback = { question: '', answer: '' };
   let chatStarted = false;
@@ -1098,11 +1099,17 @@ document.addEventListener('DOMContentLoaded', () => {
           'Content-Type': 'application/json',
           'Accept': 'application/json'
         },
-        body: JSON.stringify({ 
+        body: JSON.stringify({
           query: text,
           conversationId: currentConversationId,
           plantLocation: userPlant,
-          language: currentLanguage
+          language: currentLanguage,
+          // Without this every question was answered in isolation, so
+          // "can you simplify this?" went off and searched for the word
+          // "formula" and came back about life insurance. Drop the last
+          // entry: this question was pushed onto `turns` a few lines above
+          // and the server already has it as `query`.
+          history: turns.slice(0, -1).slice(-HISTORY_TURNS)
         })
       });
       

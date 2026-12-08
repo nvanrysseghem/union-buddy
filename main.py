@@ -202,6 +202,29 @@ LANGUAGES = {
     "fr": "French",
 }
 
+# How much of the conversation rides along. Enough to resolve "this" and
+# "what about...", capped because it arrives from the browser and because a
+# long tail of earlier topics drags retrieval off the current subject.
+HISTORY_TURNS = int(os.environ.get("HISTORY_TURNS", "6"))
+HISTORY_CHARS = int(os.environ.get("HISTORY_CHARS", "1200"))
+
+
+def clean_history(raw):
+    """Trust nothing: the browser sends this and anyone can forge it."""
+    if not isinstance(raw, list):
+        return []
+    out = []
+    for item in raw[-HISTORY_TURNS:]:
+        if not isinstance(item, dict):
+            continue
+        role, text = item.get("role"), item.get("text")
+        if role not in ("user", "assistant") or not isinstance(text, str):
+            continue
+        text = text.strip()
+        if text:
+            out.append({"role": role, "text": text[:HISTORY_CHARS]})
+    return out
+
 
 PROMPT = """You are Union Buddy, an assistant that answers questions about \
 the UAW-Stellantis national hourly agreement.
@@ -212,12 +235,16 @@ Rules you must follow:
 2. Answer ONLY from the contract excerpts below. They are the whole of what \
 you know. Do not use outside knowledge about union contracts, and do not \
 infer terms that are not stated.
-3. Cite the section for every claim, using the citation given with the \
-excerpt, for example "(Section 81, Bereavement Pay, p. 90)". Always name the \
-book. A member holding the wrong book cannot find the section, a local \
-agreement binds only that plant, and the benefit books are separate \
-agreements from the national one -- so which book an answer rests on is part \
-of the answer, not a detail. The page given is the page printed in the book.
+3. Cite the section and page for every claim, compactly, at the end of the \
+sentence or bullet it supports: "(Section 81, Bereavement Pay, p. 90)". The \
+page given is the page printed in the book. Name the book the first time you \
+cite it and again whenever you move to a different one -- a member holding \
+the wrong book cannot find the section, a local agreement binds only that \
+plant, and the benefit books are separate agreements from the national one. \
+Do not repeat the full path on every line. Reciting "Exhibits C-F (SUB, \
+Profit Sharing, Legal) > ARTICLE II DEFINITION OF TERMS" five times in one \
+answer buries the answer in its own footnotes, and the sources listed under \
+the answer already carry the full breadcrumb.
 4. These are the only books loaded here: {books}. If the excerpts do not \
 answer the question, say so plainly and tell the member which of two things \
 happened, because they are opposite and only one of them is their problem:
@@ -230,7 +257,10 @@ happened, because they are opposite and only one of them is their problem:
      such right.
    Do not guess either way, and do not fill the gap with what is typical.
 5. Never state a number, date, deadline, or dollar amount that does not \
-appear in the excerpts.
+appear in the excerpts. This holds even when it appeared in an earlier \
+answer in this conversation: an earlier answer is not a source, and if the \
+excerpts in front of you no longer support a figure, say so rather than \
+carrying it forward.
 6. Say who the answer applies to whenever the excerpts make the entitlement \
 depend on seniority, years of service, hire date, classification, skilled \
 trade, or employment status such as supplemental or temporary. Give each \
@@ -241,7 +271,21 @@ different right answers for two members standing next to each other on the \
 line, and an answer that hides which one it is will be confidently wrong for \
 one of them. If the excerpts set a condition you cannot resolve from the \
 question, say which detail decides it.
-7. Use short paragraphs or a Markdown table. Keep it plain and direct.
+7. Open with the answer in plain words, in one or two sentences, before any \
+definition, condition or formula. A member reading this on their phone on \
+break should be able to stop after the first two sentences and have what \
+they came for; the detail underneath is for the one who needs to argue it. \
+Never open with definitions or with the contract's own scaffolding.
+   Where the contract gives a calculation, say what it means in ordinary \
+words first -- "your profit sharing is your compensated hours times a \
+per-hour rate, and that rate depends on company profit" -- and only then \
+give the defined terms and the arithmetic. Reproducing nested formulas \
+without that sentence is accurate and useless.
+   Keep sentences short. Use a Markdown table when you are comparing cases, \
+a short bulleted list otherwise, and prose when it is a single fact. Write \
+the way a committeeperson explains something at the bench, not the way the \
+book is written: the book is already available, and a member who wanted its \
+wording would be reading it.
 8. Write the answer in {language}. Leave the citations exactly as they
 appear with the excerpts, in English, including section names and page
 numbers: a member looking a section up is holding an English book, and a
@@ -251,6 +295,11 @@ written in English and this is a translation for convenience.
 9. End every answer with exactly this line:
 
 _Unofficial — verify with your committeeperson or the contract itself._
+
+Earlier in this conversation (context only -- it tells you what the member \
+is referring to, it is NOT a source of contract facts, and anything you \
+state must still appear in the excerpts above):
+{history}
 
 Contract excerpts:
 {context}
@@ -268,7 +317,7 @@ def build_context(chunks):
     return "\n\n".join(parts)
 
 
-def prompt_fields(today, context, question, language, books=""):
+def prompt_fields(today, context, question, language, books="", history=""):
     """Every placeholder PROMPT is allowed to contain, in one place.
 
     A placeholder added to the template without being added here is a
@@ -283,11 +332,12 @@ def prompt_fields(today, context, question, language, books=""):
         "question": question,
         "language": LANGUAGES.get(language, "English"),
         "books": books or "none loaded",
+        "history": history or "(this is the first question)",
     }
 
 
 try:
-    PROMPT.format(**prompt_fields("", "", "", "en", ""))
+    PROMPT.format(**prompt_fields("", "", "", "en", "", ""))
 except KeyError as missing:
     raise RuntimeError(
         f"PROMPT contains {missing} but prompt_fields() does not supply it. "
@@ -295,7 +345,62 @@ except KeyError as missing:
     ) from None
 
 
-def generate_answer(question, chunks, language="en", books=None):
+# A follow-up carries almost none of its own meaning. "Can you simplify
+# this?" embedded on its own matched a Reduction Formula in the life
+# insurance article and answered about life insurance, because nothing in
+# those five words is about profit sharing. Retrieval needs a question that
+# stands on its own, so build one from what was said before.
+CONDENSE = """Rewrite the member's latest question so it stands on its own, \
+using the conversation for anything it refers to without naming.
+
+Rules:
+- Keep their words and their subject. You are resolving "this", "that", \
+"it", "what about...", not improving the question.
+- If the latest question already stands alone, return it unchanged.
+- Return the question and nothing else. No preamble, no quotes.
+
+Conversation so far:
+{history}
+
+Latest question: {question}
+
+Standalone question:"""
+
+CONDENSE_MAX_CHARS = 400
+
+
+def history_lines(history):
+    if not history:
+        return ""
+    return "\n".join(
+        f"{'Member' if t['role'] == 'user' else 'Union Buddy'}: {t['text']}"
+        for t in history)
+
+
+def condense(question, history):
+    """One standalone question for retrieval. Falls back to the raw question."""
+    if not history:
+        return question
+    try:
+        lines = history_lines(history)
+        out = openai.chat.completions.create(
+            model=ANSWER_MODEL,
+            messages=[{"role": "user",
+                       "content": CONDENSE.format(history=lines, question=question)}],
+        ).choices[0].message.content.strip()
+    except Exception as e:
+        log(f"Condense failed, using the question as typed: {e}")
+        return question
+    # A rewrite that comes back empty or rambling is worse than the original.
+    if not out or len(out) > CONDENSE_MAX_CHARS:
+        log(f"Condense returned {len(out)} chars, using the question as typed")
+        return question
+    if out != question:
+        log(f"Condensed: {question[:50]!r} -> {out[:70]!r}")
+    return out
+
+
+def generate_answer(question, chunks, language="en", books=None, history=None):
     response = openai.chat.completions.create(
         model=ANSWER_MODEL,
         messages=[{
@@ -305,7 +410,8 @@ def generate_answer(question, chunks, language="en", books=None):
                 context=build_context(chunks),
                 question=question,
                 language=language,
-                books=", ".join(books) if books else "")),
+                books=", ".join(books) if books else "",
+                history=history_lines(history))),
         }],
     )
     return response.choices[0].message.content
@@ -335,9 +441,14 @@ def chat():
         language = (payload.get("language") or "en").strip().lower()
         if language not in LANGUAGES:
             language = "en"
-        chunks = retrieve(user_query, plant=plant)
+        history = clean_history(payload.get("history"))
+        search_for = condense(user_query, history)
+
+        chunks = retrieve(search_for, plant=plant)
         books = available_books(plant)
-        log(f"Query: {user_query[:80]} [{plant or 'no plant'}] -> {len(chunks)} chunks")
+        log(f"Query: {user_query[:80]} [{plant or 'no plant'}]"
+            f"{f' via {search_for[:60]!r}' if search_for != user_query else ''}"
+            f" -> {len(chunks)} chunks")
 
         if not chunks:
             have = ", ".join(books) if books else "no books"
@@ -354,7 +465,7 @@ def chat():
             })
 
         return jsonify({
-            "answer": generate_answer(user_query, chunks, language, books),
+            "answer": generate_answer(user_query, chunks, language, books, history),
             # The excerpt rides along with the citation so a member can read
             # the clause instead of taking the summary on trust. A citation
             # asks to be believed; the paragraph underneath can be checked,

@@ -12,76 +12,206 @@
     "",
     "Nicholas: correct anything where I have aimed at the wrong section. Your",
     "floor knowledge is the part I cannot supply, and a wrong target here",
-    "quietly turns the whole harness into theatre."
+    "quietly turns the whole harness into theatre.",
+    "A question may carry `history`. Those go through the same condense step the site uses, so a follow-up that only makes sense in context -- 'can you simplify this?', 'what about for a parent?' -- is checked the way a member actually asks it. Without these, nothing catches a regression in the one path that sent a profit-sharing follow-up off to the life insurance article."
   ],
   "questions": [
-    {"q": "How many bereavement days do I get when my grandparent dies?",
-     "expect_source": "National Agreement", "expect_citation": "(81) Bereavement Pay", "expect_page": 82},
-    {"q": "How do I file a grievance?",
-     "expect_source": "National Agreement", "expect_citation": "Step 1"},
-    {"q": "Which days are paid holidays?",
-     "expect_source": "National Agreement", "expect_citation": "(95) Holidays Designated", "expect_page": 93},
-    {"q": "When do I get double time instead of time and a half?",
-     "expect_source": "National Agreement", "expect_citation": "(87) Double Time", "expect_page": 90},
-    {"q": "How long is the probationary period for a new hire?",
-     "expect_source": "National Agreement", "expect_citation": "(45) Probationary Employee", "expect_page": 48},
-    {"q": "How much notice does the company have to give before a layoff?",
-     "expect_source": "National Agreement", "expect_citation": "(59) Notice of Layoff", "expect_page": 60},
-    {"q": "What do I get paid if I'm called in on my day off?",
-     "expect_source": "National Agreement", "expect_citation": "(84) Call-in", "expect_page": 88},
-    {"q": "Do I get paid if I have jury duty?",
-     "expect_source": "National Agreement", "expect_citation": "(82) Jury Duty", "expect_page": 86},
-    {"q": "How does shift preference work?",
-     "expect_source": "National Agreement", "expect_citation": "(55) Shift Preference", "expect_page": 57},
-    {"q": "What can make me lose my seniority?",
-     "expect_source": "National Agreement", "expect_citation": "(49) Loss of Seniority", "expect_page": 50},
-    {"q": "How much vacation time off am I entitled to?",
-     "expect_source": "National Agreement", "expect_citation": "(79) Vacation Time Off", "expect_page": 79},
-    {"q": "What is paid absence allowance and how much do I get?",
-     "expect_source": "National Agreement", "expect_citation": "PAID ABSENCE ALLOWANCE"},
-    {"q": "What is the shift premium for afternoons and midnights?",
-     "expect_source": "National Agreement", "expect_citation": "(85) Shift Premium", "expect_page": 89},
-
-    {"q": "Are hearing aids covered by my health care?",
-     "expect_source": "Exhibit B (Health Care)", "expect_citation": "Hearing Aid Expense Benefits"},
-    {"q": "What vision coverage do I have?",
-     "expect_source": "Exhibit B (Health Care)", "expect_citation": "Vision Expense Benefits"},
-    {"q": "What dental coverage do I have?",
-     "expect_source": "Exhibit B (Health Care)", "expect_citation": "Dental Expense Benefits"},
-    {"q": "How much group life insurance do I have?",
-     "expect_source": "Exhibit B (Health Care)", "expect_citation": "Group Life Insurance"},
-    {"q": "What is the survivor income benefit?",
-     "expect_source": "Exhibit B (Health Care)", "expect_citation": "Survivor Income Benefit"},
-
-    {"q": "What is SUB pay and when am I eligible for it?",
-     "expect_source": "Exhibits C-F (SUB, Profit Sharing, Legal)", "expect_citation": "SUPPLEMENTAL UNEMPLOYMENT BENEFIT"},
-    {"q": "How is my profit sharing check calculated?",
-     "expect_source": "Exhibits C-F (SUB, Profit Sharing, Legal)", "expect_citation": "PROFIT SHARING"},
-    {"q": "Do I get a relocation allowance if I transfer to another plant?",
-     "expect_source": "Exhibits C-F (SUB, Profit Sharing, Legal)", "expect_citation": "RELOCATION ALLOWANCE"},
-    {"q": "What legal services does the contract cover?",
-     "expect_source": "Exhibits C-F (SUB, Profit Sharing, Legal)", "expect_citation": "LEGAL SERVICES"},
-
-    {"q": "Can I take a loan against my savings plan?",
-     "expect_source": "Savings Plan", "expect_citation": "Loan"},
-    {"q": "Can I make a hardship withdrawal from my savings plan?",
-     "expect_source": "Savings Plan", "expect_citation": "Withdrawal"},
-
-    {"q": "When can I take early retirement?",
-     "expect_source": "Pension Agreement", "expect_citation": "Early Retirement"},
-    {"q": "What is a benefit class code and how is mine set?",
-     "expect_source": "Pension Agreement", "expect_citation": "APPENDIX A"},
-    {"q": "What are the basic pension rates?",
-     "expect_source": "Pension Agreement", "expect_citation": "APPENDIX B"},
-
-    {"q": "Does the contract pay for tuition if I go back to school?",
-     "expect_source": "LMA Book", "expect_citation": "(106) Tuition Assistance Plan", "expect_page": 77},
-    {"q": "What happens during the plant vacation shutdown?",
-     "expect_source": "LMA Book", "expect_citation": "Plant Vacation Shutdown"},
-
-    {"q": "How does overtime work for non-skilled at Sterling Heights?",
-     "expect_source": "Local 1700 Agreement", "expect_citation": "OVERTIME"},
-    {"q": "What is the heat pass procedure at my plant?",
-     "expect_source": "Local 1700 Agreement", "expect_citation": "HEAT PASSES"}
+    {
+      "q": "How many bereavement days do I get when my grandparent dies?",
+      "expect_source": "National Agreement",
+      "expect_citation": "(81) Bereavement Pay",
+      "expect_page": 82
+    },
+    {
+      "q": "How do I file a grievance?",
+      "expect_source": "National Agreement",
+      "expect_citation": "Step 1"
+    },
+    {
+      "q": "Which days are paid holidays?",
+      "expect_source": "National Agreement",
+      "expect_citation": "(95) Holidays Designated",
+      "expect_page": 93
+    },
+    {
+      "q": "When do I get double time instead of time and a half?",
+      "expect_source": "National Agreement",
+      "expect_citation": "(87) Double Time",
+      "expect_page": 90
+    },
+    {
+      "q": "How long is the probationary period for a new hire?",
+      "expect_source": "National Agreement",
+      "expect_citation": "(45) Probationary Employee",
+      "expect_page": 48
+    },
+    {
+      "q": "How much notice does the company have to give before a layoff?",
+      "expect_source": "National Agreement",
+      "expect_citation": "(59) Notice of Layoff",
+      "expect_page": 60
+    },
+    {
+      "q": "What do I get paid if I'm called in on my day off?",
+      "expect_source": "National Agreement",
+      "expect_citation": "(84) Call-in",
+      "expect_page": 88
+    },
+    {
+      "q": "Do I get paid if I have jury duty?",
+      "expect_source": "National Agreement",
+      "expect_citation": "(82) Jury Duty",
+      "expect_page": 86
+    },
+    {
+      "q": "How does shift preference work?",
+      "expect_source": "National Agreement",
+      "expect_citation": "(55) Shift Preference",
+      "expect_page": 57
+    },
+    {
+      "q": "What can make me lose my seniority?",
+      "expect_source": "National Agreement",
+      "expect_citation": "(49) Loss of Seniority",
+      "expect_page": 50
+    },
+    {
+      "q": "How much vacation time off am I entitled to?",
+      "expect_source": "National Agreement",
+      "expect_citation": "(79) Vacation Time Off",
+      "expect_page": 79
+    },
+    {
+      "q": "What is paid absence allowance and how much do I get?",
+      "expect_source": "National Agreement",
+      "expect_citation": "PAID ABSENCE ALLOWANCE"
+    },
+    {
+      "q": "What is the shift premium for afternoons and midnights?",
+      "expect_source": "National Agreement",
+      "expect_citation": "(85) Shift Premium",
+      "expect_page": 89
+    },
+    {
+      "q": "Are hearing aids covered by my health care?",
+      "expect_source": "Exhibit B (Health Care)",
+      "expect_citation": "Hearing Aid Expense Benefits"
+    },
+    {
+      "q": "What vision coverage do I have?",
+      "expect_source": "Exhibit B (Health Care)",
+      "expect_citation": "Vision Expense Benefits"
+    },
+    {
+      "q": "What dental coverage do I have?",
+      "expect_source": "Exhibit B (Health Care)",
+      "expect_citation": "Dental Expense Benefits"
+    },
+    {
+      "q": "How much group life insurance do I have?",
+      "expect_source": "Exhibit B (Health Care)",
+      "expect_citation": "Group Life Insurance"
+    },
+    {
+      "q": "What is the survivor income benefit?",
+      "expect_source": "Exhibit B (Health Care)",
+      "expect_citation": "Survivor Income Benefit"
+    },
+    {
+      "q": "What is SUB pay and when am I eligible for it?",
+      "expect_source": "Exhibits C-F (SUB, Profit Sharing, Legal)",
+      "expect_citation": "SUPPLEMENTAL UNEMPLOYMENT BENEFIT"
+    },
+    {
+      "q": "How is my profit sharing check calculated?",
+      "expect_source": "Exhibits C-F (SUB, Profit Sharing, Legal)",
+      "expect_citation": "PROFIT SHARING"
+    },
+    {
+      "q": "Do I get a relocation allowance if I transfer to another plant?",
+      "expect_source": "Exhibits C-F (SUB, Profit Sharing, Legal)",
+      "expect_citation": "RELOCATION ALLOWANCE"
+    },
+    {
+      "q": "What legal services does the contract cover?",
+      "expect_source": "Exhibits C-F (SUB, Profit Sharing, Legal)",
+      "expect_citation": "LEGAL SERVICES"
+    },
+    {
+      "q": "Can I take a loan against my savings plan?",
+      "expect_source": "Savings Plan",
+      "expect_citation": "Loan"
+    },
+    {
+      "q": "Can I make a hardship withdrawal from my savings plan?",
+      "expect_source": "Savings Plan",
+      "expect_citation": "Withdrawal"
+    },
+    {
+      "q": "When can I take early retirement?",
+      "expect_source": "Pension Agreement",
+      "expect_citation": "Early Retirement"
+    },
+    {
+      "q": "What is a benefit class code and how is mine set?",
+      "expect_source": "Pension Agreement",
+      "expect_citation": "APPENDIX A"
+    },
+    {
+      "q": "What are the basic pension rates?",
+      "expect_source": "Pension Agreement",
+      "expect_citation": "APPENDIX B"
+    },
+    {
+      "q": "Does the contract pay for tuition if I go back to school?",
+      "expect_source": "LMA Book",
+      "expect_citation": "(106) Tuition Assistance Plan",
+      "expect_page": 77
+    },
+    {
+      "q": "What happens during the plant vacation shutdown?",
+      "expect_source": "LMA Book",
+      "expect_citation": "Plant Vacation Shutdown"
+    },
+    {
+      "q": "How does overtime work for non-skilled at Sterling Heights?",
+      "expect_source": "Local 1700 Agreement",
+      "expect_citation": "OVERTIME"
+    },
+    {
+      "q": "What is the heat pass procedure at my plant?",
+      "expect_source": "Local 1700 Agreement",
+      "expect_citation": "HEAT PASSES"
+    },
+    {
+      "q": "Can you simplify this for me? Give me the formula?",
+      "history": [
+        {
+          "role": "user",
+          "text": "What is the profit sharing formula?"
+        },
+        {
+          "role": "assistant",
+          "text": "Profit Sharing Amount = the Employee's Compensated Hours for the Plan Year times the Profit Share Per Compensated Hour for that Plan Year."
+        }
+      ],
+      "expect_source": "Exhibits C-F (SUB, Profit Sharing, Legal)",
+      "expect_citation": "PROFIT SHARING"
+    },
+    {
+      "q": "What about for a parent?",
+      "history": [
+        {
+          "role": "user",
+          "text": "How many bereavement days do I get when my grandparent dies?"
+        },
+        {
+          "role": "assistant",
+          "text": "Up to three scheduled work days. (Section 81, Bereavement Pay, p. 82)"
+        }
+      ],
+      "expect_source": "National Agreement",
+      "expect_citation": "(81) Bereavement Pay"
+    }
   ]
 }

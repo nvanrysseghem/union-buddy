@@ -77,7 +77,12 @@ def main_(argv=None):
         # through, record it and keep going: losing thirty answered questions
         # because the thirty-first hit a ping timeout is no way to run a check.
         try:
-            chunks = main.retrieve(q["q"], k=args.k, plant=PLANT)
+            # A question may carry the turns that came before it. Those go
+            # through the same condense step the site uses, so a follow-up
+            # that only makes sense in context is checked the way a member
+            # actually asks it.
+            search_for = main.condense(q["q"], main.clean_history(q.get("history")))
+            chunks = main.retrieve(search_for, k=args.k, plant=PLANT)
         except Exception as e:
             print(f"  ERR   {q['q'][:62]}")
             print(f"        {type(e).__name__}: {str(e)[:90]}")
@@ -100,6 +105,8 @@ def main_(argv=None):
             continue
 
         note = f"rank {rank}"
+        if q.get("history"):
+            note += f'  via "{search_for[:44]}"'
 
         # A page that is out by a page or two is the chunk starting just
         # before or after the section; further than that is a real drift.
