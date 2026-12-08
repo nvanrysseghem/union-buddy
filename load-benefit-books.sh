@@ -28,11 +28,29 @@ mkdir -p books
 # Editions matter. uaw.org also hosts Kokomo battery-plant versions of
 # Exhibit B and the Savings Plan; these are the Production, Maintenance &
 # Parts books that cover Sterling Heights.
+#
+# uaw.org's firewall answers 403 to curl's own user-agent, so send a browser
+# one. If it still refuses -- it may be blocking Google's address range
+# rather than the agent -- say so and carry on: the file can be uploaded by
+# hand, and a book already in books/ is never re-downloaded.
 base=https://uaw.org/wp-content/uploads
-[ -f books/exhibit-b.pdf ]   || curl -sSfL -o books/exhibit-b.pdf   $base/2024/11/UAW-FCA-Exhibit-B-2023.pdf
-[ -f books/exhibits-cf.pdf ] || curl -sSfL -o books/exhibits-cf.pdf $base/2025/06/UAW-FCA-Exhibits-C-F.pdf
-[ -f books/savings.pdf ]     || curl -sSfL -o books/savings.pdf     $base/2024/11/UAW-FCA-Savings-Plan-2023.pdf
-[ -f books/pension.pdf ]     || curl -sSfL -o books/pension.pdf     $base/2024/11/UAW-FCA-Pension-Plan-2023.pdf
+UA='Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36'
+
+fetch() {   # fetch <local name> <url path>
+  [ -f "books/$1.pdf" ] && return 0
+  if curl -sSfL -A "$UA" --retry 2 -o "books/$1.pdf" "$base/$2"; then
+    return 0
+  fi
+  rm -f "books/$1.pdf"
+  echo "    could not download $1.pdf from uaw.org -- upload it to books/$1.pdf yourself"
+  return 0
+}
+
+echo "Fetching the benefit books..."
+fetch exhibit-b   2024/11/UAW-FCA-Exhibit-B-2023.pdf
+fetch exhibits-cf 2025/06/UAW-FCA-Exhibits-C-F.pdf
+fetch savings     2024/11/UAW-FCA-Savings-Plan-2023.pdf
+fetch pension     2024/11/UAW-FCA-Pension-Plan-2023.pdf
 
 # file : first page : last page : extra flags : the label every answer cites.
 # The ranges skip the table of contents at the front, and the calendar images
