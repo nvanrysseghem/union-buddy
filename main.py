@@ -33,6 +33,9 @@ NEIGHBORS = int(os.environ.get("NEIGHBOR_COUNT", "5"))
 # budget to spend. A contract question is a sentence; 1000 characters is
 # generous for one and refuses a pasted book.
 MAX_QUERY_CHARS = int(os.environ.get("MAX_QUERY_CHARS", "1000"))
+# Long enough for a whole clause or a rate table, short enough that five of
+# them do not make the reply unwieldy on a phone.
+MAX_EXCERPT_CHARS = int(os.environ.get("MAX_EXCERPT_CHARS", "2500"))
 RATE_PER_MIN = int(os.environ.get("RATE_LIMIT_PER_MINUTE", "12"))
 # The plants this serves are on Eastern time; "today" should mean their today.
 PLANT_TZ = ZoneInfo(os.environ.get("PLANT_TIMEZONE", "America/Detroit"))
@@ -108,6 +111,40 @@ LOCAL_AGREEMENTS = {
 }
 PLANT_SPECIFIC = set(LOCAL_AGREEMENTS.values())
 
+# What is actually in the index, read from the index itself rather than
+# listed here by hand, so it cannot drift from the truth. Exhibit B sat
+# unloaded for weeks and health care questions simply came back thin, with
+# nothing anywhere saying why. A member is owed the difference between "the
+# contract does not give you that" and "this site has not been given that
+# book yet" -- those are opposite answers, and the second is our fault.
+_sources_cache = {"at": 0.0, "names": []}
+SOURCES_TTL = 600
+
+
+def indexed_sources():
+    now = time.monotonic()
+    if _sources_cache["names"] and now - _sources_cache["at"] < SOURCES_TTL:
+        return _sources_cache["names"]
+    try:
+        names = sorted({
+            d.get("source", "") for d in
+            (h.to_dict() for h in
+             db.collection(COLLECTION).select(["source"]).limit(5000).stream())
+            if d.get("source")
+        })
+    except Exception as e:                      # never block an answer on this
+        log(f"Could not list sources: {e}")
+        return _sources_cache["names"]
+    _sources_cache.update(at=now, names=names)
+    return names
+
+
+def available_books(plant=None):
+    """The books this member can actually be answered from."""
+    mine = LOCAL_AGREEMENTS.get((plant or "").strip().lower())
+    return [s for s in indexed_sources()
+            if s not in PLANT_SPECIFIC or s == mine]
+
 
 def retrieve(question, k=NEIGHBORS, plant=None):
     """Nearest chunks from Firestore's native vector search."""
@@ -155,28 +192,42 @@ Rules you must follow:
 you know. Do not use outside knowledge about union contracts, and do not \
 infer terms that are not stated.
 3. Cite the section for every claim, using the citation given with the \
-excerpt, for example "(Section 81, Bereavement Pay, p. 90)". The excerpts \
-come from several books, and the citation says which: the national \
-agreement; the Letters, Memoranda and Agreements book; the plant's own local \
-agreement; Exhibit B for health care; Exhibits C-F for SUB pay, relocation, \
-profit sharing and legal services; the Savings Plan; and the Pension \
-Agreement. Always name the book. A member holding the wrong book cannot find \
-the section, a local agreement binds only that plant, and the benefit books \
-are separate agreements from the national one -- so which book an answer \
-rests on is part of the answer, not a detail.
-4. If the excerpts do not answer the question, say so plainly: "I couldn't \
-find that in the contract excerpts I have. Check with your committeeperson." \
-Do not guess, and do not fill the gap with what is typical.
+excerpt, for example "(Section 81, Bereavement Pay, p. 90)". Always name the \
+book. A member holding the wrong book cannot find the section, a local \
+agreement binds only that plant, and the benefit books are separate \
+agreements from the national one -- so which book an answer rests on is part \
+of the answer, not a detail. The page given is the page printed in the book.
+4. These are the only books loaded here: {books}. If the excerpts do not \
+answer the question, say so plainly and tell the member which of two things \
+happened, because they are opposite and only one of them is their problem:
+   - the question is about a subject one of those books covers, and the \
+     answer was not found in the excerpts -- say "I couldn't find that in \
+     the contract excerpts I have. Check with your committeeperson."
+   - the question is about something none of those books covers -- say which \
+     book or document would hold it and that this site has not been given it \
+     yet, so they know to look elsewhere rather than concluding they have no \
+     such right.
+   Do not guess either way, and do not fill the gap with what is typical.
 5. Never state a number, date, deadline, or dollar amount that does not \
 appear in the excerpts.
-6. Use short paragraphs or a Markdown table. Keep it plain and direct.
-7. Write the answer in {language}. Leave the citations exactly as they
+6. Say who the answer applies to whenever the excerpts make the entitlement \
+depend on seniority, years of service, hire date, classification, skilled \
+trade, or employment status such as supplemental or temporary. Give each \
+case the excerpts cover rather than picking one and stating it flatly, and \
+name the condition in the sentence: "with 15 or more years of seniority...", \
+"for employees hired on or after October 2007...". The same question has \
+different right answers for two members standing next to each other on the \
+line, and an answer that hides which one it is will be confidently wrong for \
+one of them. If the excerpts set a condition you cannot resolve from the \
+question, say which detail decides it.
+7. Use short paragraphs or a Markdown table. Keep it plain and direct.
+8. Write the answer in {language}. Leave the citations exactly as they
 appear with the excerpts, in English, including section names and page
 numbers: a member looking a section up is holding an English book, and a
 translated heading cannot be found in it. If you are not answering in
 English, add one short line before the final line saying the contract is
 written in English and this is a translation for convenience.
-8. End every answer with exactly this line:
+9. End every answer with exactly this line:
 
 _Unofficial — verify with your committeeperson or the contract itself._
 
@@ -196,7 +247,7 @@ def build_context(chunks):
     return "\n\n".join(parts)
 
 
-def prompt_fields(today, context, question, language):
+def prompt_fields(today, context, question, language, books=""):
     """Every placeholder PROMPT is allowed to contain, in one place.
 
     A placeholder added to the template without being added here is a
@@ -210,11 +261,12 @@ def prompt_fields(today, context, question, language):
         "context": context,
         "question": question,
         "language": LANGUAGES.get(language, "English"),
+        "books": books or "none loaded",
     }
 
 
 try:
-    PROMPT.format(**prompt_fields("", "", "", "en"))
+    PROMPT.format(**prompt_fields("", "", "", "en", ""))
 except KeyError as missing:
     raise RuntimeError(
         f"PROMPT contains {missing} but prompt_fields() does not supply it. "
@@ -222,7 +274,7 @@ except KeyError as missing:
     ) from None
 
 
-def generate_answer(question, chunks, language="en"):
+def generate_answer(question, chunks, language="en", books=None):
     response = openai.chat.completions.create(
         model=ANSWER_MODEL,
         messages=[{
@@ -231,7 +283,8 @@ def generate_answer(question, chunks, language="en"):
                 today=datetime.now(PLANT_TZ).strftime("%A, %d %B %Y"),
                 context=build_context(chunks),
                 question=question,
-                language=language)),
+                language=language,
+                books=", ".join(books) if books else "")),
         }],
     )
     return response.choices[0].message.content
@@ -262,23 +315,39 @@ def chat():
         if language not in LANGUAGES:
             language = "en"
         chunks = retrieve(user_query, plant=plant)
+        books = available_books(plant)
         log(f"Query: {user_query[:80]} [{plant or 'no plant'}] -> {len(chunks)} chunks")
 
         if not chunks:
+            have = ", ".join(books) if books else "no books"
             return jsonify({
                 "answer": "I couldn't find anything in the contract for that. "
-                          "Check with your committeeperson.\n\n"
+                          f"What I have loaded is: {have}. If what you're "
+                          "asking about lives in a different book, it isn't "
+                          "here yet — ask your committeeperson rather than "
+                          "taking this as a no.\n\n"
                           "_Unofficial — verify with your committeeperson or "
                           "the contract itself._",
                 "citations": [],
+                "books": books,
             })
 
         return jsonify({
-            "answer": generate_answer(user_query, chunks, language),
+            "answer": generate_answer(user_query, chunks, language, books),
+            # The excerpt rides along with the citation so a member can read
+            # the clause instead of taking the summary on trust. A citation
+            # asks to be believed; the paragraph underneath can be checked,
+            # and checking is the whole point of naming the section.
             "citations": [
-                {"citation": c.get("citation"), "page": c.get("page")}
+                {
+                    "citation": c.get("citation"),
+                    "page": c.get("page"),
+                    "source": c.get("source"),
+                    "text": (c.get("text") or "")[:MAX_EXCERPT_CHARS],
+                }
                 for c in chunks
             ],
+            "books": books,
         })
 
     except Exception as e:

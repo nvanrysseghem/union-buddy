@@ -975,7 +975,8 @@ document.addEventListener('DOMContentLoaded', () => {
       const section = ((c && c.citation) || '').split('>').pop().trim();
       if (!section || seen.has(section)) return;
       seen.add(section);
-      items.push({ section: section, page: c.page });
+      items.push({ section: section, page: c.page,
+                   book: (c && c.source) || '', text: (c && c.text) || '' });
     });
     if (!items.length) return;
 
@@ -986,10 +987,38 @@ document.addEventListener('DOMContentLoaded', () => {
     label.textContent = items.length === 1 ? 'Source' : 'Sources';
     wrap.appendChild(label);
     items.slice(0, 4).forEach(function (it) {
-      const chip = document.createElement('span');
-      chip.className = 'source';
-      chip.textContent = it.page ? it.section + ' \u00b7 p.' + it.page : it.section;
-      wrap.appendChild(chip);
+      // A chip that carries the clause is a button, not a label: a citation
+      // asks to be believed, the paragraph under it can be checked. Plain
+      // <details> so it works with no JS and reads correctly to a screen
+      // reader; the chip stays a chip when there is no text behind it.
+      if (!it.text) {
+        const chip = document.createElement('span');
+        chip.className = 'source';
+        chip.textContent = it.page ? it.section + ' \u00b7 p.' + it.page : it.section;
+        wrap.appendChild(chip);
+        return;
+      }
+      const box = document.createElement('details');
+      box.className = 'source-detail';
+      const sum = document.createElement('summary');
+      sum.className = 'source';
+      sum.textContent = it.page ? it.section + ' \u00b7 p.' + it.page : it.section;
+      box.appendChild(sum);
+      const body = document.createElement('div');
+      body.className = 'source-text';
+      if (it.book) {
+        const bk = document.createElement('div');
+        bk.className = 'source-book';
+        bk.textContent = it.page ? it.book + ', page ' + it.page : it.book;
+        body.appendChild(bk);
+      }
+      const para = document.createElement('p');
+      // textContent, never innerHTML: this is contract text straight from
+      // the index and it is shown exactly as the book has it.
+      para.textContent = it.text;
+      body.appendChild(para);
+      box.appendChild(body);
+      wrap.appendChild(box);
     });
     content.appendChild(wrap);
   };

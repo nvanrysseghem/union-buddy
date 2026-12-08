@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""Check that Union Buddy finds the right section, and does not invent numbers.
+
+    export OPENAI_API_KEY=$(gcloud secrets versions access latest --secret=OPENAI_API_KEY)
+    python eval.py                 # retrieval only -- fast, a few cents
+    python eval.py --answers       # also generate and check each answer
+    python eval.py --only pension  # questions whose expected book matches
+
+Exits non-zero when anything fails, so it can gate a deploy.
+
+Two things are checked, and neither needs anyone to have written down what
+the contract says -- which matters, because an expected answer typed from
+memory is just another thing that can be wrong:
+
+  RETRIEVAL  the chunk that answers the question has to come back in the top
+             k. This is the part of the system nobody had measured. A
+             question can be answered fluently and still be answered from
+             the wrong book.
+
+  INVENTION  every number in the answer has to appear somewhere in the
+             excerpts the model was given. A figure that is in the answer
+             but not in the contract was made up, and for a contract tool
+             that is the worst thing that can happen. This catches it
+             without anyone knowing the right figure in advance.
+"""
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+import main   # the real retrieval and prompt, not a copy of them
+
+HERE = Path(__file__).parent
+PLANT = "sterling-heights"
+
+# Years and section numbers are everywhere in contract prose and carry no
+# risk; what matters is a money amount or a count the model supplied itself.
+NUMBER = re.compile(r"\$?\d[\d,]*(?:\.\d+)?%?")
+
+
+def numbers_in(text):
+    return {m.group(0).lstrip("$").rstrip("%").replace(",", "")
+            for m in NUMBER.finditer(text)}
+
+
+def check_retrieval(q, chunks):
+    """Did the expected section come back, and at what rank?"""
+    for rank, c in enumerate(chunks, 1):
+        if c.get("source") != q["expect_source"]:
+            continue
+        if q["expect_citation"].lower() in (c.get("citation") or "").lower():
+            return rank, c
+    return None, None
+
+
+def main_(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--answers", action="store_true",
+                    help="also generate each answer and check it for invented numbers")
+    ap.add_argument("--only", default="",
+                    help="only questions whose expected book contains this text")
+    ap.add_argument("--k", type=int, default=main.NEIGHBORS)
+    args = ap.parse_args(argv)
+
+    spec = json.loads((HERE / "eval_questions.json").read_text())
+    questions = [q for q in spec["questions"]
+                 if args.only.lower() in q["expect_source"].lower()]
+
+    failures, warnings = [], []
+    print(f"{len(questions)} questions, k={args.k}"
+          f"{', generating answers' if args.answers else ''}\n")
+
+    for q in questions:
+        chunks = main.retrieve(q["q"], k=args.k, plant=PLANT)
+        rank, hit = check_retrieval(q, chunks)
+
+        if rank is None:
+            got = ", ".join(sorted({c.get("source", "?") for c in chunks}))
+            print(f"  MISS  {q['q'][:62]}")
+            print(f"        wanted {q['expect_source']} > {q['expect_citation']}")
+            print(f"        got back: {got}")
+            failures.append(q["q"])
+            continue
+
+        note = f"rank {rank}"
+
+        # A page that is out by a page or two is the chunk starting just
+        # before or after the section; further than that is a real drift.
+        want_page = q.get("expect_page")
+        if want_page and hit.get("page") and abs(hit["page"] - want_page) > 2:
+            note += f"  PAGE {hit['page']}, expected {want_page}"
+            warnings.append(f"{q['q'][:50]}: page {hit['page']} vs {want_page}")
+
+        if not args.answers:
+            print(f"  ok    {q['q'][:62]}  ({note})")
+            continue
+
+        answer = main.generate_answer(q["q"], chunks)
+        context = main.build_context(chunks)
+        invented = numbers_in(answer) - numbers_in(context) - numbers_in(q["q"])
+
+        problems = []
+        if invented:
+            problems.append(f"numbers not in the contract: {sorted(invented)}")
+        if "Unofficial" not in answer:
+            problems.append("missing the unofficial line")
+
+        if problems:
+            print(f"  FAIL  {q['q'][:62]}  ({note})")
+            for p in problems:
+                print(f"        {p}")
+            failures.append(q["q"])
+        else:
+            print(f"  ok    {q['q'][:62]}  ({note})")
+
+    print(f"\n  {len(questions) - len(failures)}/{len(questions)} passed")
+    for w in warnings:
+        print(f"  page warning: {w}")
+    if failures:
+        print(f"\n  {len(failures)} failed:")
+        for f in failures:
+            print(f"    - {f}")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main_())

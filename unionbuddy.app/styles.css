@@ -877,6 +877,53 @@ button.rail-head {
   color: #5A5243;
 }
 
+/* A chip with the clause behind it. Still a chip until it is opened, so the
+   answer is not buried under a wall of contract text; open, it gives the
+   member the paragraph to check the answer against. */
+.source-detail { display: contents; }
+summary.source {
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+summary.source::-webkit-details-marker { display: none; }
+summary.source::after {
+  content: "\00a0\203a";
+  display: inline-block;
+  transition: transform .18s ease;
+}
+.source-detail[open] > summary.source {
+  background: var(--union);
+  color: var(--on-accent);
+}
+.source-detail[open] > summary.source::after { transform: rotate(90deg); }
+summary.source:focus-visible {
+  outline: 2px solid var(--union);
+  outline-offset: 2px;
+}
+
+.source-text {
+  flex-basis: 100%;
+  margin: 8px 0 2px;
+  padding: 12px 14px;
+  background: #F3EFE3;
+  border-left: 3px solid var(--union);
+  border-radius: 0 6px 6px 0;
+  font-size: .84rem;
+  line-height: 1.6;
+  color: #4A4336;
+  max-height: 22rem;
+  overflow-y: auto;
+}
+.source-text p { margin: 0; white-space: pre-wrap; }
+.source-book {
+  margin-bottom: 7px;
+  font-size: .72rem;
+  font-weight: 600;
+  letter-spacing: .03em;
+  color: #8A8372;
+}
+
 /* ---------- Modals ------------------------------------------------------ */
 
 .modal {
