@@ -353,9 +353,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const welcomeMeta = document.createElement('p');
     welcomeMeta.className = 'welcome-meta';
+    // This is the only copy of these words. index.html used to carry a
+    // second static welcome screen that this function overwrote on load,
+    // which is how the line went on naming three books for the weeks after
+    // there were seven.
     welcomeMeta.textContent = 'The 2023 UAW\u2013Stellantis national agreement, the Letters, '
-      + 'Memoranda and Agreements book, and your plant\u2019s local agreement. Every answer '
-      + 'cites which book and which section it came from.';
+      + 'Memoranda and Agreements book, your plant\u2019s local agreement, and the benefit '
+      + 'books \u2014 health care, SUB pay and profit sharing, savings and pension. Every '
+      + 'answer names the book, the section, and the page printed in it, and you can open '
+      + 'the clause it came from.';
     welcomeScreen.appendChild(welcomeMeta);
 
     const promptsContainer = document.createElement('div');
