@@ -54,6 +54,54 @@ def check_retrieval(q, chunks):
     return None, None
 
 
+EXCERPT = 600
+
+
+def review(questions, k):
+    """A sheet for judging whether each question is aimed at the right place.
+
+    Checking my guesses against the books means knowing the books. Reading
+    what a member would actually be shown and saying whether it answers the
+    question does not -- so that is what this prints: the question, the top
+    excerpt retrieval returns for it, and the excerpt of the section the
+    test expects, when those differ.
+    """
+    print("# Eval targets, for checking by hand\n")
+    print("For each question: does the text below answer it? If it does, the")
+    print("target is right. If it does not, note the section that should have")
+    print("come back and I will change the target.\n")
+    print("`AIMED AT` is what the test demands. `TOP HIT` is what retrieval")
+    print("actually ranks first -- when they differ, one of them is wrong.\n")
+
+    for n, q in enumerate(questions, 1):
+        search_for, _ = main.condense(q["q"], main.clean_history(q.get("history")))
+        chunks = main.follow_references(
+            main.retrieve(search_for, k=k, plant=PLANT))
+        rank, hit = check_retrieval(q, chunks)
+
+        print(f"\n---\n\n## {n}. {q['q']}")
+        if q.get("history"):
+            print(f"\n*asked after:* {q['history'][0]['text']}")
+            if search_for != q["q"]:
+                print(f"\n*searched for:* {search_for}")
+        print(f"\n**AIMED AT** `{q['expect_source']} > {q['expect_citation']}`"
+              f"{'' if rank else '  -- NOT FOUND'}")
+
+        top = chunks[0] if chunks else None
+        if top:
+            print(f"\n**TOP HIT** {main.short_citation(top)}\n")
+            print("> " + (top.get("text") or "")[:EXCERPT].replace("\n", "\n> "))
+
+        # Only show the aimed-at section separately when it is not the top
+        # hit; otherwise the sheet says the same thing twice.
+        if hit is not None and hit is not top:
+            print(f"\n**AIMED-AT SECTION** (rank {rank}) {main.short_citation(hit)}\n")
+            print("> " + (hit.get("text") or "")[:EXCERPT].replace("\n", "\n> "))
+
+        print("\n**Right section?**  yes / no -- if no, which:")
+    return 0
+
+
 def main_(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--answers", action="store_true",
@@ -61,11 +109,16 @@ def main_(argv=None):
     ap.add_argument("--only", default="",
                     help="only questions whose expected book contains this text")
     ap.add_argument("--k", type=int, default=main.NEIGHBORS)
+    ap.add_argument("--review", action="store_true",
+                    help="write a markdown sheet for checking the targets by hand")
     args = ap.parse_args(argv)
 
     spec = json.loads((HERE / "eval_questions.json").read_text())
     questions = [q for q in spec["questions"]
                  if args.only.lower() in q["expect_source"].lower()]
+
+    if args.review:
+        return review(questions, args.k)
 
     failures, warnings = [], []
     print(f"{len(questions)} questions, k={args.k}"
