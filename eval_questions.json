@@ -66,9 +66,10 @@
     },
     {
       "q": "How does shift preference work?",
-      "expect_source": "National Agreement",
-      "expect_citation": "(55) Shift Preference",
-      "expect_page": 57
+      "expect_source": "Local 1700 Agreement",
+      "expect_citation": "SHIFT PREFERENCE AGREEMENT",
+      "expect_page": 8,
+      "_why": "National (55) just says this is negotiated locally. The actual rules are in the Local 1700 shift preference agreement."
     },
     {
       "q": "What can make me lose my seniority?",
@@ -85,7 +86,8 @@
     {
       "q": "What is paid absence allowance and how much do I get?",
       "expect_source": "National Agreement",
-      "expect_citation": "PAID ABSENCE ALLOWANCE"
+      "expect_citation": "(104) Payment Schedules",
+      "expect_page": 100
     },
     {
       "q": "What is the shift premium for afternoons and midnights?",
@@ -136,7 +138,8 @@
     {
       "q": "What legal services does the contract cover?",
       "expect_source": "Exhibits C-F (SUB, Profit Sharing, Legal)",
-      "expect_citation": "LEGAL SERVICES"
+      "expect_citation": "GROUP LEGAL SERVICES",
+      "expect_page": 139
     },
     {
       "q": "Can I take a loan against my savings plan?",
@@ -151,7 +154,9 @@
     {
       "q": "When can I take early retirement?",
       "expect_source": "Pension Agreement",
-      "expect_citation": "Early Retirement"
+      "expect_citation": "(7) Early Retirement",
+      "expect_page": 36,
+      "_why": "'Early Retirement' alone also matches SPECIAL EARLY RETIREMENT, a different benefit. (7) is the one a member elects."
     },
     {
       "q": "What is a benefit class code and how is mine set?",

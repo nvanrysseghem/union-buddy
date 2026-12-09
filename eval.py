@@ -44,6 +44,61 @@ def numbers_in(text):
             for m in NUMBER.finditer(text)}
 
 
+def check_targets(questions, books=Path("books")):
+    """Warn where a target matches more than one section of its book.
+
+    expect_citation is a substring, and a short one quietly matches the
+    wrong place: "Early Retirement" also matched SPECIAL EARLY RETIREMENT,
+    and "OVERTIME" matched the skilled trades overtime procedure. Retrieval
+    then returns the wrong section and the eval calls it a pass. This reads
+    the chunk files -- no embeddings, no API calls -- and says which targets
+    cannot tell two sections apart.
+    """
+    import json as _json
+    from collections import defaultdict
+
+    files = sorted(books.glob("*.chunks.json"))
+    if not files:
+        print(f"No chunk files in {books}/ -- cannot check targets.")
+        return 0
+
+    by_source = defaultdict(set)
+    for f in files:
+        with open(f) as fh:
+            for c in _json.load(fh):
+                by_source[c["source"]].add(c["citation"])
+
+    loose, missing = [], []
+    for n, q in enumerate(questions, 1):
+        want, source = q["expect_citation"].lower(), q["expect_source"]
+        if source not in by_source:
+            missing.append((n, q, f"no book named {source!r} in the index"))
+            continue
+        hits = sorted(c for c in by_source[source] if want in c.lower())
+        if not hits:
+            missing.append((n, q, "matches no section in that book"))
+        elif len(hits) > 1:
+            loose.append((n, q, hits))
+
+    for n, q, why in missing:
+        print(f"  MISSING  {n}. {q['q'][:58]}")
+        print(f"           {q['expect_citation']!r}: {why}")
+    for n, q, hits in loose:
+        print(f"  LOOSE    {n}. {q['q'][:58]}")
+        print(f"           {q['expect_citation']!r} matches {len(hits)} sections:")
+        for h in hits[:6]:
+            print(f"             {h}")
+        if len(hits) > 6:
+            print(f"             ...and {len(hits) - 6} more")
+
+    bad = len(loose) + len(missing)
+    if not bad:
+        print(f"  All {len(questions)} targets name exactly one section.")
+    else:
+        print(f"\n  {bad} of {len(questions)} targets need tightening.")
+    return bad
+
+
 def check_retrieval(q, chunks):
     """Did the expected section come back, and at what rank?"""
     for rank, c in enumerate(chunks, 1):
@@ -122,11 +177,17 @@ def main_(argv=None):
     ap.add_argument("--k", type=int, default=main.NEIGHBORS)
     ap.add_argument("--review", action="store_true",
                     help="write a markdown sheet for checking the targets by hand")
+    ap.add_argument("--targets", action="store_true",
+                    help="check the targets name one section each, and stop "
+                         "(reads the chunk files; no embeddings, no cost)")
     args = ap.parse_args(argv)
 
     spec = json.loads((HERE / "eval_questions.json").read_text())
     questions = [q for q in spec["questions"]
                  if args.only.lower() in q["expect_source"].lower()]
+
+    if args.targets:
+        return 1 if check_targets(questions) else 0
 
     if args.review:
         return review(questions, args.k)
