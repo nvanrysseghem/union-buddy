@@ -341,6 +341,9 @@ Question: {question}
 """
 
 
+BOOK_SUFFIX = re.compile(r"\s*\([^)]*\)\s*$")
+
+
 def short_citation(chunk):
     """Book and section, not the whole breadcrumb.
 
@@ -352,9 +355,14 @@ def short_citation(chunk):
     shorten them fights the data it is holding; handing it a short one does
     not. The sources listed under the answer still carry the full path.
     """
-    book = chunk.get("source") or ""
+    # "Exhibits C-F (SUB, Profit Sharing, Legal)" is longer than the section
+    # it introduces and repeats on every line. The parenthetical says what
+    # is in the book, which belongs on the welcome screen, not in a citation
+    # a member reads six times. "Exhibits C-F" is what is on the spine.
+    book = BOOK_SUFFIX.sub("", chunk.get("source") or "").strip()
     crumbs = [c.strip() for c in (chunk.get("citation") or "").split(">")]
-    crumbs = [c for c in crumbs if c and c != book]
+    crumbs = [c for c in crumbs
+              if c and c != book and BOOK_SUFFIX.sub("", c).strip() != book]
     if not crumbs:
         section = book or "unknown section"
         book = ""
