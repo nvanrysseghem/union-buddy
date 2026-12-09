@@ -75,10 +75,18 @@ def check_targets(questions, books=Path("books")):
             missing.append((n, q, f"no book named {source!r} in the index"))
             continue
         hits = sorted(c for c in by_source[source] if want in c.lower())
+        # A target that matches a section AND a subsection of it is not
+        # ambiguous -- the subsection is inside the section, so either is
+        # the right place. Only matches in different branches of the book
+        # mean the target cannot tell two places apart.
+        roots = []
+        for h in sorted(hits, key=len):
+            if not any(h.startswith(r) for r in roots):
+                roots.append(h)
         if not hits:
             missing.append((n, q, "matches no section in that book"))
-        elif len(hits) > 1:
-            loose.append((n, q, hits))
+        elif len(roots) > 1:
+            loose.append((n, q, roots))
 
     for n, q, why in missing:
         print(f"  MISSING  {n}. {q['q'][:58]}")

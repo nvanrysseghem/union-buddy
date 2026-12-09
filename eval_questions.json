@@ -26,7 +26,7 @@
     {
       "q": "How do I file a grievance?",
       "expect_source": "National Agreement",
-      "expect_citation": "Step 1"
+      "expect_citation": "GRIEVANCE PROCEDURE > (24) Step 1"
     },
     {
       "q": "Which days are paid holidays?",
@@ -49,7 +49,7 @@
     {
       "q": "How much notice does the company have to give before a layoff?",
       "expect_source": "National Agreement",
-      "expect_citation": "(59) Notice of Layoff",
+      "expect_citation": "LAYOFF AND RECALL > (59) Notice of Layoff",
       "expect_page": 60
     },
     {
@@ -67,14 +67,14 @@
     {
       "q": "How does shift preference work?",
       "expect_source": "Local 1700 Agreement",
-      "expect_citation": "SHIFT PREFERENCE AGREEMENT",
+      "expect_citation": "EXHIBIT B - SHIFT PREFERENCE AGREEMENT",
       "expect_page": 8,
       "_why": "National (55) just says this is negotiated locally. The actual rules are in the Local 1700 shift preference agreement."
     },
     {
       "q": "What can make me lose my seniority?",
       "expect_source": "National Agreement",
-      "expect_citation": "(49) Loss of Seniority",
+      "expect_citation": "SENIORITY > (49) Loss of Seniority",
       "expect_page": 50
     },
     {
@@ -113,7 +113,8 @@
     {
       "q": "How much group life insurance do I have?",
       "expect_source": "Exhibit B (Health Care)",
-      "expect_citation": "Group Life Insurance"
+      "expect_citation": "Section 1. Group Life Insurance",
+      "_why": "Section 3 is Optional Group Life Insurance, a different thing."
     },
     {
       "q": "What is the survivor income benefit?",
@@ -182,7 +183,8 @@
     {
       "q": "How does overtime work for non-skilled at Sterling Heights?",
       "expect_source": "Local 1700 Agreement",
-      "expect_citation": "OVERTIME"
+      "expect_citation": "EXHIBIT D - UNDERSTANDING ON OVERTIME",
+      "_why": "Exhibit D is non-skilled, Exhibit E is skilled trades. Plain 'OVERTIME' matched eight sections including the skilled ones."
     },
     {
       "q": "What is the heat pass procedure at my plant?",
