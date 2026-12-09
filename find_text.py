@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""Find which section of which book actually contains a phrase.
+
+Plain text search over the chunk files. No embeddings, no API calls, no
+Firestore, no cost. This answers a different question from retrieval: not
+"what does the model think is relevant" but "where do these words appear",
+which is what you want when a search result looks wrong and you need to know
+whether the right section exists at all before blaming the ranking for
+missing it.
+
+    python3 find_text.py "vacation entitlement"
+    python3 find_text.py "paid absence allowance" --source National
+    python3 find_text.py "weeks of vacation|vacation weeks" --regex
+
+Hits are grouped by section and ranked by how often the phrase appears
+there, so the section that is really about the subject comes first.
+"""
+
+import argparse
+import json
+import re
+import sys
+from collections import defaultdict
+from pathlib import Path
+
+
+def chunks(books: Path):
+    files = sorted(books.glob("*.chunks.json"))
+    if not files:
+        sys.exit(f"No chunk files in {books}/. Run ./load-benefit-books.sh first.")
+    for f in files:
+        with open(f) as fh:
+            yield from json.load(fh)
+
+
+def body_of(chunk):
+    """The contract text, without the breadcrumb prepended for embedding."""
+    text = chunk.get("text") or ""
+    crumb = chunk.get("citation") or ""
+    if crumb and text.startswith(crumb):
+        text = text[len(crumb):]
+    return text.strip()
+
+
+def main():
+    ap = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("phrase", help="text to look for (case-insensitive)")
+    ap.add_argument("--books", type=Path, default=Path("books"))
+    ap.add_argument("--source", default=None,
+                    help="only search this book (substring of its name)")
+    ap.add_argument("--regex", action="store_true",
+                    help="treat the phrase as a regular expression")
+    ap.add_argument("--sections", type=int, default=8,
+                    help="how many sections to show (default 8)")
+    ap.add_argument("--snippets", type=int, default=1,
+                    help="snippets per section (default 1)")
+    args = ap.parse_args()
+
+    try:
+        pat = re.compile(args.phrase if args.regex else re.escape(args.phrase),
+                         re.IGNORECASE)
+    except re.error as e:
+        sys.exit(f"Bad regex: {e}")
+
+    groups, total, searched = defaultdict(list), 0, 0
+    for c in chunks(args.books):
+        if args.source and args.source.lower() not in c["source"].lower():
+            continue
+        searched += 1
+        body = body_of(c)
+        hits = list(pat.finditer(body))
+        if hits:
+            total += len(hits)
+            groups[(c["source"], c["citation"])].append((c["page"], body, hits))
+
+    if not searched:
+        sys.exit(f"No book matched --source {args.source!r}.")
+
+    if not groups:
+        print(f"No hit for {args.phrase!r} in {searched} chunks.")
+        print("The words are not there. That is not the same as the subject")
+        print("being missing -- the books may call it something else.")
+        return 1
+
+    print(f"{total} hit(s) for {args.phrase!r} across {len(groups)} section(s)\n")
+
+    ranked = sorted(groups.items(),
+                    key=lambda kv: -sum(len(h) for _, _, h in kv[1]))
+    for (source, citation), entries in ranked[:args.sections]:
+        pages = sorted({p for p, _, _ in entries if p is not None})
+        where = ""
+        if pages:
+            where = f"p. {pages[0]}"
+            if pages[-1] != pages[0]:
+                where += f"-{pages[-1]}"
+        n = sum(len(h) for _, _, h in entries)
+        # The citation already opens with the book's name.
+        trail = citation
+        if trail.startswith(source):
+            trail = trail[len(source):].lstrip(" >") or source
+        print(f"=== {source} > {trail}")
+        print(f"    {where}   {n} hit(s) in {len(entries)} chunk(s)")
+        for page, body, hits in entries[:args.snippets]:
+            m = hits[0]
+            lo, hi = max(0, m.start() - 120), min(len(body), m.end() + 240)
+            snip = body[lo:hi].replace("\n", " ")
+            print(f"    {'...' if lo else ''}{snip}{'...' if hi < len(body) else ''}")
+        print()
+
+    if len(ranked) > args.sections:
+        print(f"...and {len(ranked) - args.sections} more section(s). "
+              f"Raise --sections to see them.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
