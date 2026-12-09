@@ -113,8 +113,8 @@
     {
       "q": "How much group life insurance do I have?",
       "expect_source": "Exhibit B (Health Care)",
-      "expect_citation": "(1) Life and Accidental Death and Dismemberment",
-      "_why": "Section 1 only points at the Schedule of Benefits; Section 9 holds the schedule but keeps just its first line, because 'Section N.' and '(N)' are the same heading level and the schedule became a sibling of its own section. The table with the amounts is under (1) Life and Accidental Death and Dismemberment, p105. Re-aim this if that hierarchy is fixed.",
+      "expect_citation": "Section 9. Schedule of Benefits",
+      "_why": "Section 1 only points here: amounts are 'determined from the Schedule of Benefits set forth in Article II., Section 9'. The table of amounts is under Section 9, which is where a member would flip to.",
       "expect_page": 105
     },
     {
@@ -125,8 +125,8 @@
     {
       "q": "What is SUB pay and when am I eligible for it?",
       "expect_source": "Exhibits C-F (SUB, Profit Sharing, Legal)",
-      "expect_citation": "Article I ELIGIBILITY FOR BENEFITS",
-      "_why": "The question asks when you are eligible, which is Article I of the SUB plan. Plain 'SUPPLEMENTAL UNEMPLOYMENT BENEFIT' also matched the duration and disputed-claims sections."
+      "expect_citation": "(1) Eligibility for a Regular Benefit",
+      "_why": "Article I alone matched all four of its subsections, including Disputed Claims. This is the one that answers the question."
     },
     {
       "q": "How is my profit sharing check calculated?",
