@@ -167,3 +167,19 @@ def fake_convert(module, pages, **kw):
     finally:
         module.pdfplumber = _types.SimpleNamespace(open=real_open)
         module.find_tables = real_tables
+
+
+def citations_from(module, pages, source="Test Book"):
+    """Run fixture pages through convert -> render -> chunk.
+
+    Returns the citation breadcrumb of every chunk, which is what a member
+    is shown. Tests the three stages together, because a heading level is
+    only right or wrong once the chunker has built a path out of it.
+    """
+    import chunk_markdown as cm
+
+    blocks = fake_convert(module, pages)
+    md = module.render(blocks, source)
+    paragraphs = list(cm.parse(md))
+    chunks = cm.group(paragraphs, target_tokens=400, overlap_tokens=0)
+    return [" > ".join(p for p in c["heading_path"] if p) for c in chunks]

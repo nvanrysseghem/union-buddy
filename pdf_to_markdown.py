@@ -28,13 +28,26 @@ except ImportError:
 # --------------------------------------------------------------------------
 # Tuned for the UAW-FCA Production, Maintenance and Parts agreement, which
 # nests ALL-CAPS topic headings over "(12) Numbered Section Title" headings.
+# "(12) Section Title" sits a level BELOW "Section 9. Schedule of Benefits".
+# The National Agreement numbers its sections (12) directly under an all-caps
+# topic, and has no "Section 9." headings, so the skipped level there pads
+# with an empty string that the breadcrumb filters out and its citations do
+# not change. Exhibit B, the Pension Agreement and the Savings Plan nest both:
+# Article II > Section 9. Schedule of Benefits > (1) Life and Accidental Death
+# and Dismemberment. At the same level the schedule became a SIBLING of the
+# section it belongs to, leaving "Section 9." holding its first line -- 19
+# characters -- and its 5,258-character table cited to a heading that never
+# says which section it came from.
+NUMBERED_LEVEL = 3
+
 PATTERNS = [
     # (12) Section Title  -- the numbered sections, checked before the
-    # all-caps rule so a short all-caps section title still gets level 2.
+    # all-caps rule so a short all-caps section title still gets a level.
     # Titles may contain abbreviation dots ("S.U.B.P."), so allow a period
     # unless it is followed by a space and a lowercase word -- that is a
     # sentence continuing, not a title.
-    (2, re.compile(r"^\s*\*?\((\d{1,3})\)\s+([A-Z](?!.*\.\s+[a-z]).{2,70})$")),
+    (NUMBERED_LEVEL,
+     re.compile(r"^\s*\*?\((\d{1,3})\)\s+([A-Z](?!.*\.\s+[a-z]).{2,70})$")),
     # ALL-CAPS topic heading: RECOGNITION, DISCHARGE AND DISCIPLINE, ...
     (1, re.compile(r"^\s*([A-Z][A-Z0-9 ’'&/,.()–-]{3,60})$")),
     # Generic fallbacks, harmless here, useful on other contracts.
@@ -251,7 +264,7 @@ def classify(line: str):
             # A numbered line that is not title case is a paragraph that
             # happens to be numbered. Fall through: a later pattern may
             # still claim it, and if none does it stays body text.
-            if level == 2 and m.group(0).lstrip().startswith("(") \
+            if level == NUMBERED_LEVEL and m.group(0).lstrip().startswith("(") \
                     and not title_case(m.group(2)):
                 continue
             if level == 1:

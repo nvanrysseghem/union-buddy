@@ -8,8 +8,8 @@ Exits non-zero on failure, so it can run before a deploy.
 import json
 import sys
 
-from harness import (ROOT, Checks, FakeCollection, fake_convert, fake_db,
-                     fake_openai, load_main)
+from harness import (ROOT, Checks, FakeCollection, citations_from,
+                     fake_convert, fake_db, fake_openai, load_main)
 
 main = load_main()
 
@@ -307,3 +307,46 @@ def test_a_target_does_not_match_the_book_name():
                "citation": f"{source} > ARTICLE IV PAYMENT OF PROFIT SHARING AMOUNTS"}
     rank, hit = ev.check_retrieval(q, [legal, sharing])
     assert rank == 2, rank
+
+
+# -------------------------------------------------------------- heading depth
+
+def test_national_style_citations_are_unchanged_by_the_depth_change():
+    """(N) under an all-caps topic: the skipped level must leave no trace.
+
+    The National Agreement numbers sections (81) directly under a topic and
+    has no "Section 9." headings. Moving (N) a level deeper pads the path
+    with an empty string, which the breadcrumb drops -- so these citations
+    must read exactly as they did before.
+    """
+    import pdf_to_markdown as p
+    pages = [[
+        "LEAVE OF ABSENCE",
+        "(81) Bereavement Pay",
+        "  An employee shall be paid for up to three (3) days.",
+    ]]
+    crumbs = citations_from(p, pages, "National Agreement")
+    assert any(c == "National Agreement > LEAVE OF ABSENCE > (81) Bereavement Pay"
+               for c in crumbs), crumbs
+
+
+def test_a_numbered_subsection_nests_under_its_section():
+    """Exhibit B: Article > Section 9. > (1) ...
+
+    At the same level the schedule became a sibling of its own section, so
+    the table of insurance amounts was cited to a heading that never said
+    which section it belonged to.
+    """
+    import pdf_to_markdown as p
+    pages = [[
+        "ARTICLE II. GROUP LIFE AND DISABILITY INSURANCE",
+        "Section 9. Schedule of Benefits",
+        "  A. Hourly Employees",
+        "(1) Life and Accidental Death and Dismemberment",
+        "  Base Hourly Rate less than 13.95 pays a benefit amount of $64,000.",
+    ]]
+    crumbs = citations_from(p, pages, "Exhibit B (Health Care)")
+    want = ("Exhibit B (Health Care) > ARTICLE II. GROUP LIFE AND DISABILITY "
+            "INSURANCE > Section 9. Schedule of Benefits > "
+            "(1) Life and Accidental Death and Dismemberment")
+    assert any(c == want for c in crumbs), crumbs
