@@ -74,6 +74,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // dragging an earlier topic into the current search.
   const HISTORY_TURNS = 6;
   let turns = [];
+  let lastCitations = [];
   let pendingFeedback = { question: '', answer: '' };
   let chatStarted = false;
   let currentOnboardingStep = 1;
@@ -830,6 +831,9 @@ document.addEventListener('DOMContentLoaded', () => {
     saveCurrentChat();
     currentConversationId = chatRecord.id;
     turns = chatRecord.turns.slice();
+    // A restored chat has the words but not the excerpts behind them, and
+    // the ones in hand belong to whatever was on screen before. Start clean.
+    lastCitations = [];
     chat.innerHTML = '';
     chatStarted = true;
 
@@ -1109,7 +1113,13 @@ document.addEventListener('DOMContentLoaded', () => {
           // "formula" and came back about life insurance. Drop the last
           // entry: this question was pushed onto `turns` a few lines above
           // and the server already has it as `query`.
-          history: turns.slice(0, -1).slice(-HISTORY_TURNS)
+          history: turns.slice(0, -1).slice(-HISTORY_TURNS),
+          // The excerpts behind the previous answer. If this turn is asking
+          // to reword that answer rather than asking the contract something
+          // new, the server works from these instead of searching again --
+          // searching again is what sent a profit sharing follow-up off to
+          // fertility benefits.
+          context: lastCitations
         })
       });
       
@@ -1132,6 +1142,9 @@ document.addEventListener('DOMContentLoaded', () => {
       console.log('API response received');
       
       if (data && data.answer) {
+        // Kept so the next turn can hand them back if it only asks to
+        // reword this answer. Replaced every turn, never accumulated.
+        lastCitations = Array.isArray(data.citations) ? data.citations : [];
         simulateStreamingResponse(data.answer, data.citations);
       } else {
         console.warn('No answer in API response, using fallback response');
@@ -1185,6 +1198,7 @@ document.addEventListener('DOMContentLoaded', () => {
       newChatButton.addEventListener('click', () => {
         saveCurrentChat();
         turns = [];
+      lastCitations = [];
         currentConversationId = Date.now().toString();
 
         // Create welcome screen

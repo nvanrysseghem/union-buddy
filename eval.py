@@ -81,7 +81,8 @@ def main_(argv=None):
             # through the same condense step the site uses, so a follow-up
             # that only makes sense in context is checked the way a member
             # actually asks it.
-            search_for = main.condense(q["q"], main.clean_history(q.get("history")))
+            search_for, _reuse = main.condense(
+                q["q"], main.clean_history(q.get("history")))
             chunks = main.retrieve(search_for, k=args.k, plant=PLANT)
         except Exception as e:
             print(f"  ERR   {q['q'][:62]}")

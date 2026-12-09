@@ -1,3 +1,4 @@
+import re
 import os
 import sys
 import time
@@ -209,6 +210,31 @@ HISTORY_TURNS = int(os.environ.get("HISTORY_TURNS", "6"))
 HISTORY_CHARS = int(os.environ.get("HISTORY_CHARS", "1200"))
 
 
+def clean_context(raw):
+    """Excerpts the browser is handing back from the answer before this one.
+
+    Forgeable, like the history, so it is capped the same way. It cannot
+    widen what a member can see: it only ever carries chunks the server
+    itself sent to that browser a moment earlier.
+    """
+    if not isinstance(raw, list):
+        return []
+    out = []
+    for item in raw[:NEIGHBORS]:
+        if not isinstance(item, dict):
+            continue
+        text = item.get("text")
+        if not isinstance(text, str) or not text.strip():
+            continue
+        out.append({
+            "text": text[:MAX_EXCERPT_CHARS],
+            "citation": str(item.get("citation") or "")[:300],
+            "source": str(item.get("source") or "")[:120],
+            "page": item.get("page") if isinstance(item.get("page"), int) else None,
+        })
+    return out
+
+
 def clean_history(raw):
     """Trust nothing: the browser sends this and anyone can forge it."""
     if not isinstance(raw, list):
@@ -271,7 +297,14 @@ different right answers for two members standing next to each other on the \
 line, and an answer that hides which one it is will be confidently wrong for \
 one of them. If the excerpts set a condition you cannot resolve from the \
 question, say which detail decides it.
-7. Open with the answer in plain words, in one or two sentences, before any \
+7. Answer the member about their contract, never about the paperwork in \
+front of you. "This excerpt is a worksheet which records...", "the sheet \
+lists...", "the excerpt shows the fields you must fill" -- a member did not \
+ask what the document looks like, and telling them is the least useful true \
+thing you could say. If an excerpt is a form or a worksheet, read what it \
+tells you about their entitlement and say that; if it tells you nothing \
+useful, say you could not find the answer rather than describing the form.
+   Open with the answer in plain words, in one or two sentences, before any \
 definition, condition or formula. A member reading this on their phone on \
 break should be able to stop after the first two sentences and have what \
 they came for; the detail underneath is for the one who needs to argue it. \
@@ -308,13 +341,35 @@ Question: {question}
 """
 
 
+def short_citation(chunk):
+    """Book and section, not the whole breadcrumb.
+
+    The stored citation is the full path -- "Exhibits C-F (SUB, Profit
+    Sharing, Legal) > EXHIBIT F SUPPLEMENTAL AGREEMENT > Section 3.
+    Non-Applicability of Collective". The prompt tells the model to cite
+    what it is given, so it reproduced that in full on every line and the
+    answer disappeared under its own footnotes. Asking it in the prompt to
+    shorten them fights the data it is holding; handing it a short one does
+    not. The sources listed under the answer still carry the full path.
+    """
+    book = chunk.get("source") or ""
+    crumbs = [c.strip() for c in (chunk.get("citation") or "").split(">")]
+    crumbs = [c for c in crumbs if c and c != book]
+    if not crumbs:
+        section = book or "unknown section"
+        book = ""
+    # A bare "Section 3" means nothing on its own; keep its parent with it.
+    elif len(crumbs[-1]) < 14 and len(crumbs) > 1:
+        section = f"{crumbs[-2]}, {crumbs[-1]}"
+    else:
+        section = crumbs[-1]
+    page = f", p. {chunk['page']}" if chunk.get("page") else ""
+    return f"{book} \u2014 {section}{page}" if book else f"{section}{page}"
+
+
 def build_context(chunks):
-    parts = []
-    for c in chunks:
-        citation = c.get("citation") or c.get("source") or "unknown section"
-        page = f", p. {c['page']}" if c.get("page") else ""
-        parts.append(f"[{citation}{page}]\n{c.get('text', '')}")
-    return "\n\n".join(parts)
+    return "\n\n".join(
+        f"[{short_citation(c)}]\n{c.get('text', '')}" for c in chunks)
 
 
 def prompt_fields(today, context, question, language, books="", history=""):
@@ -350,23 +405,33 @@ except KeyError as missing:
 # insurance article and answered about life insurance, because nothing in
 # those five words is about profit sharing. Retrieval needs a question that
 # stands on its own, so build one from what was said before.
-CONDENSE = """Rewrite the member's latest question so it stands on its own, \
-using the conversation for anything it refers to without naming.
+CONDENSE = """A member is talking to a contract assistant. Work out two \
+things about their latest message.
 
-Rules:
-- Keep their words and their subject. You are resolving "this", "that", \
-"it", "what about...", not improving the question.
-- If the latest question already stands alone, return it unchanged.
-- Return the question and nothing else. No preamble, no quotes.
+QUESTION: rewrite it so it stands on its own, resolving "this", "that", \
+"it", "what about..." from the conversation. Keep their words and their \
+subject -- you are resolving references, not improving the question. If it \
+already stands alone, repeat it unchanged.
+
+REUSE: answer yes if they are asking about the ANSWER THEY JUST GOT rather \
+than about something new -- simplify it, shorten it, put it in plain \
+English, explain it again, what does that mean. Answer no if they are \
+asking about the contract again, even on the same subject ("what about for \
+a parent?", "does that apply on afternoons?").
+
+Reply in exactly this form, nothing else:
+QUESTION: <the standalone question>
+REUSE: <yes or no>
 
 Conversation so far:
 {history}
 
-Latest question: {question}
-
-Standalone question:"""
+Latest message: {question}
+"""
 
 CONDENSE_MAX_CHARS = 400
+QUESTION_LINE = re.compile(r"^QUESTION:\s*(.+)$", re.M)
+REUSE_LINE = re.compile(r"^REUSE:\s*(yes|no)\b", re.M | re.I)
 
 
 def history_lines(history):
@@ -378,26 +443,38 @@ def history_lines(history):
 
 
 def condense(question, history):
-    """One standalone question for retrieval. Falls back to the raw question."""
+    """(question to search for, whether to reuse the last answer's excerpts).
+
+    "Can you simplify that?" is a question about the answer on the screen,
+    not about the contract. Searching again for it threw away the excerpts
+    that produced that answer and fetched a fresh set -- which is how a
+    profit sharing follow-up came back citing fertility benefits and a life
+    insurance reduction formula. Falls back to searching, which is the
+    behaviour that is merely unhelpful rather than wrong.
+    """
     if not history:
-        return question
+        return question, False
     try:
-        lines = history_lines(history)
         out = openai.chat.completions.create(
             model=ANSWER_MODEL,
-            messages=[{"role": "user",
-                       "content": CONDENSE.format(history=lines, question=question)}],
+            messages=[{"role": "user", "content": CONDENSE.format(
+                history=history_lines(history), question=question)}],
         ).choices[0].message.content.strip()
     except Exception as e:
-        log(f"Condense failed, using the question as typed: {e}")
-        return question
-    # A rewrite that comes back empty or rambling is worse than the original.
-    if not out or len(out) > CONDENSE_MAX_CHARS:
-        log(f"Condense returned {len(out)} chars, using the question as typed")
-        return question
-    if out != question:
-        log(f"Condensed: {question[:50]!r} -> {out[:70]!r}")
-    return out
+        log(f"Condense failed, searching for the question as typed: {e}")
+        return question, False
+
+    found = QUESTION_LINE.search(out)
+    rewritten = found.group(1).strip() if found else ""
+    reuse = bool(REUSE_LINE.search(out)) and \
+        REUSE_LINE.search(out).group(1).lower() == "yes"
+
+    if not rewritten or len(rewritten) > CONDENSE_MAX_CHARS:
+        log(f"Condense returned nothing usable, searching as typed: {out[:80]!r}")
+        return question, reuse
+    if rewritten != question or reuse:
+        log(f"Condensed: {question[:40]!r} -> {rewritten[:60]!r} reuse={reuse}")
+    return rewritten, reuse
 
 
 def generate_answer(question, chunks, language="en", books=None, history=None):
@@ -442,9 +519,19 @@ def chat():
         if language not in LANGUAGES:
             language = "en"
         history = clean_history(payload.get("history"))
-        search_for = condense(user_query, history)
+        search_for, reuse = condense(user_query, history)
 
-        chunks = retrieve(search_for, plant=plant)
+        # Asked to reword the last answer, work from the excerpts that
+        # produced it. The browser sends them back rather than the server
+        # holding them: Cloud Run runs more than one instance and the next
+        # question is not guaranteed to land on the one that answered the
+        # last, so a server-side cache would miss at random.
+        carried = clean_context(payload.get("context")) if reuse else []
+        if carried:
+            chunks = carried
+            log(f"Reusing {len(chunks)} excerpts from the previous answer")
+        else:
+            chunks = retrieve(search_for, plant=plant)
         books = available_books(plant)
         log(f"Query: {user_query[:80]} [{plant or 'no plant'}]"
             f"{f' via {search_for[:60]!r}' if search_for != user_query else ''}"
