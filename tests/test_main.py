@@ -8,7 +8,8 @@ Exits non-zero on failure, so it can run before a deploy.
 import json
 import sys
 
-from harness import ROOT, Checks, FakeCollection, fake_db, fake_openai, load_main
+from harness import (ROOT, Checks, FakeCollection, fake_convert, fake_db,
+                     fake_openai, load_main)
 
 main = load_main()
 
@@ -190,3 +191,61 @@ if __name__ == "__main__":
     ])
     print(f"\n{'FAILED: ' + str(failed) + ' check(s)' if failed else 'All checks passed.'}")
     sys.exit(1 if failed else 0)
+
+
+# ---------------------------------------------------------------- page breaks
+
+def test_page_break_rejoins_a_split_sentence():
+    """A sentence cut by a page break must come back as one paragraph.
+
+    The real failure: "...shall be paid for three (3)" ended page 82 and
+    "full working days in the case of the death..." opened page 83, so the
+    chunk a member retrieved had no number in it at all.
+    """
+    import pdf_to_markdown as p
+    pages = [
+        ["An employee shall be paid for up to three (3)"],
+        ["full working days in the case of the death of a spouse."],
+    ]
+    out = fake_convert(p, pages)
+    paras = [b[1] for b in out if b[0] == "p"]
+    assert len(paras) == 1, paras
+    assert "three (3) full working days" in paras[0]
+
+
+def test_carried_paragraph_keeps_the_page_it_started_on():
+    """The citation has to point at the page the sentence began on."""
+    import pdf_to_markdown as p
+    pages = [
+        ["An employee shall be paid for up to three (3)"],
+        ["full working days in the case of the death of a spouse.",
+         "    A separate paragraph begins here and ends here."],
+    ]
+    out = fake_convert(p, pages)
+    kinds = [(k, v if k == "page" else v[:20]) for k, v in out]
+    # page 1, the rejoined paragraph, then page 2 and its own paragraph
+    assert kinds[0] == ("page", 1), kinds
+    assert kinds[1][0] == "p", kinds
+    assert kinds[2] == ("page", 2), kinds
+
+
+def test_a_finished_sentence_is_not_glued_to_the_next_page():
+    import pdf_to_markdown as p
+    pages = [
+        ["The employee shall notify the Company in advance."],
+        ["bereavement pay shall not be paid for any such day."],
+    ]
+    out = fake_convert(p, pages)
+    paras = [b[1] for b in out if b[0] == "p"]
+    assert len(paras) == 2, paras
+
+
+def test_a_heading_closes_the_previous_page_paragraph():
+    import pdf_to_markdown as p
+    pages = [
+        ["An employee shall be paid for up to three (3)"],
+        ["ARTICLE 12", "Overtime shall be distributed equally."],
+    ]
+    out = fake_convert(p, pages)
+    paras = [b[1] for b in out if b[0] == "p"]
+    assert paras[0].endswith("three (3)"), paras

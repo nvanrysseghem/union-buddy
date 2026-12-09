@@ -106,3 +106,64 @@ class Checks:
 
     def true(self, label, got):
         return self.ok(label, bool(got), True)
+
+
+class FakePage:
+    """Enough of a pdfplumber page to drive extract() without a real PDF.
+
+    A fixture line that starts with spaces is an indented line, which is how
+    this contract marks the first line of a paragraph.
+    """
+
+    def __init__(self, lines):
+        self.lines = lines
+
+    def extract_text(self):
+        # extract() skips a page under 40 characters as blank, so pad.
+        body = "\n".join(ln.strip() for ln in self.lines)
+        return body + " " * max(0, 41 - len(body))
+
+    def extract_text_lines(self):
+        return [{"text": ln.strip(), "x0": 50.0 if ln.startswith(" ") else 40.0,
+                 "top": 10.0 * n, "bottom": 10.0 * n + 8, "x1": 400.0}
+                for n, ln in enumerate(self.lines)]
+
+    def extract_tables(self):
+        return []
+
+    @property
+    def chars(self):
+        return []
+
+    @property
+    def objects(self):
+        return {}
+
+    def find_tables(self):
+        return []
+
+
+def fake_convert(module, pages, **kw):
+    """Run the module's extract() over fixture pages. Returns its blocks."""
+    import contextlib
+    import types as _types
+
+    class FakePdf:
+        def __init__(self, pages):
+            self.pages = pages
+
+    @contextlib.contextmanager
+    def fake_open(_path):
+        yield FakePdf([FakePage(p) for p in pages])
+
+    real_open = module.pdfplumber.open
+    real_tables = module.find_tables
+    module.pdfplumber = _types.SimpleNamespace(open=fake_open)
+    module.find_tables = lambda page: ([], [])
+    try:
+        blocks, _candidates, _empty = module.extract(
+            "fixture.pdf", report=False, args_page_offset=0, **kw)
+        return blocks
+    finally:
+        module.pdfplumber = _types.SimpleNamespace(open=real_open)
+        module.find_tables = real_tables

@@ -74,6 +74,15 @@ TRAILING_PUNCT = re.compile(r"[.,;:]$")
 # OF DUES", which tells a member nothing about where their pension rights live.
 DANGLING_START = re.compile(rf"^\s*({STOPWORDS})\b")
 
+# A paragraph that runs over a page break has to be put back together, or a
+# chunk starts mid-sentence and the number that answers the question is
+# stranded on the page before: "...shall be paid for three (3)" | "full
+# working days in the case of the death of a spouse". A page ends mid
+# sentence when its last line has no terminal punctuation, and the next page
+# continues it when its first line opens lower case.
+SENTENCE_END = re.compile(r"""[.;:!?]["')\]]?$""")
+CONTINUATION = re.compile(r"^[a-z]")
+
 # Signature blocks. These books are mostly signed letters, and every one ends
 # in the parties' names set in caps. Promoted, they became the citation for
 # everything that followed: 293 chunks were filed under "INTERNATIONAL UNION,
@@ -542,6 +551,24 @@ def extract(pdf_path: Path, report: bool, first_page: int = 1,
             print(f"  cid-encoded font: {n} glyphs, decoding with offset "
                   f"{offset:+d}", file=sys.stderr)
 
+        # The paragraph buffer outlives the page loop so that a sentence
+        # running over a page break stays one paragraph, and the page marker
+        # waits for the first block that really belongs to the new page: a
+        # carried paragraph has to be filed under the page it started on, or
+        # a member sent to look it up lands a page late.
+        buffer = []
+        buffer_page = None   # the page the open paragraph started on
+        page_no = None       # the page being read right now
+        last_marker = None   # the page number last written into blocks
+
+        def emit(block, page):
+            """Append a block, writing its page marker first if it is new."""
+            nonlocal last_marker
+            if page is not None and page != last_marker:
+                blocks.append(("page", page))
+                last_marker = page
+            blocks.append(block)
+
         for i, page in enumerate(pdf.pages, start=1):
             if strip_watermark:
                 page = drop_watermark(page)
@@ -554,7 +581,7 @@ def extract(pdf_path: Path, report: bool, first_page: int = 1,
                 empty_pages.append(i)
                 continue
 
-            blocks.append(("page", i - page_offset))
+            page_no = i - page_offset
 
             # Line positions tell us where paragraphs start: this contract
             # indents the first line of each paragraph instead of using
@@ -598,21 +625,34 @@ def extract(pdf_path: Path, report: bool, first_page: int = 1,
             texts = dehyphenate(texts)
             indents = indents[: len(texts)] + [False] * (len(texts) - len(indents))
 
-            buffer = []
+            # Decide what becomes of a paragraph left open by the previous
+            # page. It carries on only if that page stopped mid sentence and
+            # this one opens lower case with ordinary body text; anything
+            # else -- a heading, a new indent, a number -- means the sentence
+            # really did end at the page break, so close it where it started.
+            if buffer:
+                head = next((s for s in (ln.strip() for ln in texts)
+                             if s and not is_noise(s)), "")
+                if not (not SENTENCE_END.search(buffer[-1])
+                        and CONTINUATION.match(head)
+                        and not classify(head)):
+                    emit(("p", " ".join(buffer)), buffer_page)
+                    buffer, buffer_page = [], None
+
             for position, (line, indented) in enumerate(zip(texts, indents)):
                 for md in table_after.pop(position, []):
                     if buffer:
-                        blocks.append(("p", " ".join(buffer)))
-                        buffer = []
-                    blocks.append(("table", md))
+                        emit(("p", " ".join(buffer)), buffer_page)
+                        buffer, buffer_page = [], None
+                    emit(("table", md), page_no)
                 if is_noise(line):
                     continue
                 hit = classify(line)
                 stripped = line.strip()
                 if hit:
                     if buffer:
-                        blocks.append(("p", " ".join(buffer)))
-                        buffer = []
+                        emit(("p", " ".join(buffer)), buffer_page)
+                        buffer, buffer_page = [], None
                     # A topic heading wrapped over two lines is one heading.
                     if (blocks and blocks[-1][0] == "h"
                             and blocks[-1][1][0] == 1 and hit[0] == 1):
@@ -625,19 +665,25 @@ def extract(pdf_path: Path, report: bool, first_page: int = 1,
                     # here or the rebuilt name becomes a heading after all.
                     if hit[0] == 1 and SIGNATURE.match(hit[1]):
                         continue
-                    blocks.append(("h", hit))
+                    emit(("h", hit), page_no)
                 else:
                     # A new paragraph starts on an indent or a "(a)--" marker.
                     if buffer and (indented or SUBSECTION.match(stripped)):
-                        blocks.append(("p", " ".join(buffer)))
-                        buffer = []
+                        emit(("p", " ".join(buffer)), buffer_page)
+                        buffer, buffer_page = [], None
                     if report and CANDIDATE.match(stripped):
                         candidates.append((i, stripped))
+                    if not buffer:
+                        buffer_page = page_no
                     buffer.append(stripped)
-            if buffer:
-                blocks.append(("p", " ".join(buffer)))
+
+            # The buffer deliberately survives the page: the next page
+            # decides whether this paragraph was finished or cut in half.
 
             print(f"  page {i}/{total}", end="\r", file=sys.stderr)
+
+        if buffer:
+            emit(("p", " ".join(buffer)), buffer_page)
 
     print(file=sys.stderr)
     # Title the articles LAST. A heading the book titles itself arrives over

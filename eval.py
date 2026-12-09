@@ -57,6 +57,17 @@ def check_retrieval(q, chunks):
 EXCERPT = 600
 
 
+def excerpt(chunk):
+    """The chunk's contract text, without the breadcrumb prepended for
+    embedding. The sheet prints the citation on its own line already, so
+    repeating it here only eats into the 600 characters of real text."""
+    text = chunk.get("text") or ""
+    crumb = " > ".join(p for p in chunk.get("heading_path") or [] if p)
+    if crumb and text.startswith(crumb):
+        text = text[len(crumb):]
+    return "> " + text.strip()[:EXCERPT].replace("\n", "\n> ")
+
+
 def review(questions, k):
     """A sheet for judging whether each question is aimed at the right place.
 
@@ -90,13 +101,13 @@ def review(questions, k):
         top = chunks[0] if chunks else None
         if top:
             print(f"\n**TOP HIT** {main.short_citation(top)}\n")
-            print("> " + (top.get("text") or "")[:EXCERPT].replace("\n", "\n> "))
+            print(excerpt(top))
 
         # Only show the aimed-at section separately when it is not the top
         # hit; otherwise the sheet says the same thing twice.
         if hit is not None and hit is not top:
             print(f"\n**AIMED-AT SECTION** (rank {rank}) {main.short_citation(hit)}\n")
-            print("> " + (hit.get("text") or "")[:EXCERPT].replace("\n", "\n> "))
+            print(excerpt(hit))
 
         print("\n**Right section?**  yes / no -- if no, which:")
     return 0
