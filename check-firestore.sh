@@ -10,6 +10,9 @@
 REGION="${REGION:-us-central1}"
 DB="${FIRESTORE_DB:-(default)}"
 PROJECT="$(gcloud config get project 2>/dev/null)"
+TOKEN="$(gcloud auth print-access-token 2>/dev/null)"
+# "(default)" has to be percent-encoded in a URL path.
+DBPATH="$(printf '%s' "$DB" | sed 's/(/%28/; s/)/%29/')"
 
 say() { printf '\n=== %s\n' "$1"; }
 cant() { echo "    could not read this from the CLI -- check it in the console"; }
@@ -44,33 +47,53 @@ else
 fi
 
 say "Vector index on the chunk embeddings"
-if idx=$(gcloud firestore indexes composite list --database="$DB" \
-         --format='value(name,state,fields)' 2>/dev/null); then
-  if echo "$idx" | grep -qi vector; then
-    echo "$idx" | grep -i vector | sed 's/^/    /'
-    echo "$idx" | grep -i vector | grep -qi ready \
-      && echo "    OK: ready." \
-      || echo "    NOT READY: retrieval will fail or fall back until it builds."
+# Through the Admin API rather than gcloud: vector indexes do not reliably
+# show up in `gcloud firestore indexes composite list`, and an earlier
+# version of this script reported "no vector index found" about a database
+# that was answering queries perfectly well. A check that cries wolf is
+# worse than no check.
+if [ -n "$TOKEN" ]; then
+  idx=$(curl -sS -H "Authorization: Bearer $TOKEN" \
+    "https://firestore.googleapis.com/v1/projects/$PROJECT/databases/$DBPATH/collectionGroups/-/indexes" 2>/dev/null)
+  if echo "$idx" | jq -e '.indexes' >/dev/null 2>&1; then
+    echo "$idx" | jq -r '
+      .indexes[]? | select(.fields[]?.vectorConfig)
+      | "    \(.state)  \(.name | split("/") | .[-3])  dims=\(
+          [.fields[]? | select(.vectorConfig) | .vectorConfig.dimension][0])"' \
+      | sort -u | grep . || echo "    no vector index on any collection"
+    echo "$idx" | jq -e '[.indexes[]? | select(.fields[]?.vectorConfig) | select(.state=="READY")] | length > 0' \
+      >/dev/null 2>&1 && echo "    OK: ready." \
+      || echo "    none READY -- retrieval will fail until one builds"
   else
-    echo "    no vector index found -- retrieval cannot work without one"
+    echo "    API said: $(echo "$idx" | jq -r '.error.message? // "unreadable"' 2>/dev/null)"
   fi
 else
   cant
 fi
 
 say "TTL policies (what expires on its own)"
-for group in messages feedback; do
-  echo "  collection '$group', field expiresAt:"
-  if out=$(gcloud firestore fields ttls describe expiresAt \
-           --collection-group="$group" --database="$DB" \
-           --format='value(ttlConfig.state)' 2>/dev/null) && [ -n "$out" ]; then
-    echo "    $out"
-    [ "$out" = "ACTIVE" ] || echo "    not ACTIVE yet -- nothing is being deleted"
-  else
-    echo "    no TTL policy. Documents in '$group' are kept for ever."
-    [ "$group" = feedback ] && echo "    Members' typed questions live here; this one is meant to expire."
-  fi
-done
+# Also through the Admin API. `gcloud firestore fields ttls describe` either
+# does not exist on every gcloud version or wants a different field path; it
+# returned nothing for a policy that is actually there.
+if [ -n "$TOKEN" ]; then
+  for group in messages feedback; do
+    echo "  collection '$group', field expiresAt:"
+    out=$(curl -sS -H "Authorization: Bearer $TOKEN" \
+      "https://firestore.googleapis.com/v1/projects/$PROJECT/databases/$DBPATH/collectionGroups/$group/fields/expiresAt" 2>/dev/null)
+    state=$(echo "$out" | jq -r '.ttlConfig.state? // empty' 2>/dev/null)
+    if [ -n "$state" ]; then
+      echo "    $state"
+      [ "$state" = "ACTIVE" ] || echo "    not ACTIVE yet -- nothing is being deleted"
+    elif echo "$out" | jq -e '.error' >/dev/null 2>&1; then
+      echo "    API said: $(echo "$out" | jq -r '.error.message')"
+    else
+      echo "    no TTL policy. Documents in '$group' are kept for ever."
+      [ "$group" = feedback ] && echo "    Members' typed questions live here; this one is meant to expire."
+    fi
+  done
+else
+  cant
+fi
 
 say "How much is stored"
 if command -v python3 >/dev/null && [ -f embed_to_firestore.py ] && [ -n "$OPENAI_API_KEY" ]; then
