@@ -83,7 +83,15 @@ def main_(argv=None):
             # actually asks it.
             search_for, _reuse = main.condense(
                 q["q"], main.clean_history(q.get("history")))
-            chunks = main.retrieve(search_for, k=args.k, plant=PLANT)
+            # Same path /chat takes, cross-references included. Calling
+            # retrieve() alone meant the harness was not testing what a
+            # member hits, and a question meant to prove references are
+            # followed passed because ordinary search happened to find the
+            # section anyway.
+            found = main.retrieve(search_for, k=args.k, plant=PLANT)
+            searched = {id(c) for c in found}
+            chunks = main.follow_references(found)
+            followed = [c for c in chunks if id(c) not in searched]
         except Exception as e:
             print(f"  ERR   {q['q'][:62]}")
             print(f"        {type(e).__name__}: {str(e)[:90]}")
@@ -106,6 +114,20 @@ def main_(argv=None):
             continue
 
         note = f"rank {rank}"
+
+        # Some questions exist to prove a cross-reference was followed. If
+        # ordinary search turned the section up on its own the question is
+        # still answered, but it has stopped testing what it was written
+        # for, and silently passing is how a check rots.
+        if q.get("expect_followed"):
+            if hit in followed:
+                note += "  followed"
+            else:
+                print(f"  STALE {q['q'][:62]}  ({note})")
+                print("        found by ordinary search, so this no longer "
+                      "tests cross-reference following")
+                warnings.append(f"{q['q'][:50]}: no longer tests following")
+
         if q.get("history"):
             note += f'  via "{search_for[:44]}"'
 
@@ -152,7 +174,7 @@ def main_(argv=None):
         for e in errors:
             print(f"    - {e}")
     for w in warnings:
-        print(f"  page warning: {w}")
+        print(f"  warning: {w}")
     if failures:
         print(f"\n  {len(failures)} failed:")
         for f in failures:

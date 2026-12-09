@@ -218,7 +218,8 @@
       "q": "Which holidays do I get double time for?",
       "expect_source": "National Agreement",
       "expect_citation": "(95) Holidays Designated",
-      "_why": "Double time is (87); it says the holidays are the ones designated in (95). Nothing in this question looks like (95), so it only arrives if cross-references are followed."
+      "_why": "Double time is (87); it says the holidays are the ones designated in (95). Nothing in this question looks like (95), so it only arrives if cross-references are followed.",
+      "expect_followed": true
     }
   ]
 }
