@@ -249,3 +249,36 @@ def test_a_heading_closes_the_previous_page_paragraph():
     out = fake_convert(p, pages)
     paras = [b[1] for b in out if b[0] == "p"]
     assert paras[0].endswith("three (3)"), paras
+
+
+def test_a_bullet_does_not_make_every_line_indented():
+    """The body's left edge is where most lines sit, not the leftmost mark.
+
+    Exhibit B hangs bullets and "(3)" markers left of the prose. Taking the
+    minimum x0 as the margin made every ordinary line measure as indented,
+    so each line became its own paragraph and chunk boundaries fell mid
+    sentence. Both lines here end cleanly, so only the margin decides.
+    """
+    import pdf_to_markdown as p
+    # The fixture's leading spaces mark the BODY; the bullet hangs left of it.
+    pages = [[
+        "  The Company shall pay the full cost of such coverage.",
+        "  Contributions are due on the first of the month.",
+        "\u2022 by making monthly contributions at the applicable rate.",
+    ]]
+    out = fake_convert(p, pages)
+    paras = [b[1] for b in out if b[0] == "p"]
+    # With margin = min(x0) the bullet sets the baseline, both body lines
+    # read as indented, and each becomes a paragraph of its own.
+    assert len(paras) == 1, paras
+
+
+def test_an_indent_after_an_unfinished_sentence_is_not_a_new_paragraph():
+    import pdf_to_markdown as p
+    pages = [[
+        "The Company shall pay the full cost of such coverage for",
+        "    the remainder of the month in which the layoff began.",
+    ]]
+    out = fake_convert(p, pages)
+    paras = [b[1] for b in out if b[0] == "p"]
+    assert len(paras) == 1, paras

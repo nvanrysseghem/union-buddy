@@ -609,8 +609,15 @@ def extract(pdf_path: Path, report: bool, first_page: int = 1,
                     # Heights Assembly Plant 59". Drop it before that happens.
                     raw_lines = [ln for ln in raw_lines
                                  if not drop_lines.search(ln["text"].strip())]
-                margin = min((ln["x0"] for ln in raw_lines), default=0)
                 keep = [ln for ln in raw_lines if not in_zone(ln, table_zones)]
+                # The body's left edge is the position most lines share, not
+                # the leftmost thing on the page. A bullet or a hanging "(3)"
+                # sits further left than the prose, so taking the minimum made
+                # every ordinary line measure as indented -- which turned each
+                # line into its own paragraph and let a chunk boundary fall
+                # anywhere, including the middle of a sentence.
+                margin = collections.Counter(round(ln["x0"]) for ln in keep).most_common(1)
+                margin = margin[0][0] if margin else 0
                 indents = [ln["x0"] - margin > 4 for ln in keep]
                 texts = [ln["text"].rstrip() for ln in keep]
                 table_after = {}   # index in `texts` -> tables to emit after it
@@ -668,7 +675,12 @@ def extract(pdf_path: Path, report: bool, first_page: int = 1,
                     emit(("h", hit), page_no)
                 else:
                     # A new paragraph starts on an indent or a "(a)--" marker.
-                    if buffer and (indented or SUBSECTION.match(stripped)):
+                    # An indent only opens a new paragraph when the line
+                    # before it finished a sentence. A lettered marker always
+                    # does, whatever came before.
+                    if buffer and (SUBSECTION.match(stripped)
+                                   or (indented
+                                       and SENTENCE_END.search(buffer[-1]))):
                         emit(("p", " ".join(buffer)), buffer_page)
                         buffer, buffer_page = [], None
                     if report and CANDIDATE.match(stripped):
