@@ -154,5 +154,15 @@ def main():
     return 0
 
 
+def _quiet_pipe(run):
+    """Piping into head closes stdout early. That is not an error."""
+    import os
+    try:
+        return run()
+    except BrokenPipeError:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        return 0
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(_quiet_pipe(main))
