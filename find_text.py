@@ -42,6 +42,38 @@ def body_of(chunk):
     return text.strip()
 
 
+def show_sections(args, pat):
+    """Print the chunks of every section whose heading matches.
+
+    Retrieval ranks by what a question means; this ignores meaning and goes
+    by the heading, so a section that never comes back can still be read.
+    """
+    found = defaultdict(list)
+    for c in chunks(args.books):
+        if args.source and args.source.lower() not in c["source"].lower():
+            continue
+        if pat.search(c.get("citation") or ""):
+            found[(c["source"], c["citation"])].append(c)
+
+    if not found:
+        print(f"No section heading matches {args.phrase!r}.")
+        return 1
+
+    for (source, citation), cs in sorted(found.items()):
+        trail = citation
+        if trail.startswith(source):
+            trail = trail[len(source):].lstrip(" >") or source
+        print(f"=== {source} > {trail}")
+        print(f"    {len(cs)} chunk(s)\n")
+        for c in sorted(cs, key=lambda c: (c.get("page") or 0, c["id"])):
+            text = body_of(c)
+            print(f"  --- p{c.get('page')}  ({len(text)} chars)  {c['id']}")
+            for line in text.splitlines():
+                print(f"      {line}")
+            print()
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser(
         description=__doc__,
@@ -52,6 +84,10 @@ def main():
                     help="only search this book (substring of its name)")
     ap.add_argument("--regex", action="store_true",
                     help="treat the phrase as a regular expression")
+    ap.add_argument("--citation", action="store_true",
+                    help="match the phrase against section headings instead "
+                         "of the text, and print those sections whole-ish. "
+                         "For reading a section retrieval refuses to return.")
     ap.add_argument("--sections", type=int, default=8,
                     help="how many sections to show (default 8)")
     ap.add_argument("--snippets", type=int, default=1,
@@ -63,6 +99,9 @@ def main():
                          re.IGNORECASE)
     except re.error as e:
         sys.exit(f"Bad regex: {e}")
+
+    if args.citation:
+        return show_sections(args, pat)
 
     groups, total, searched = defaultdict(list), 0, 0
     for c in chunks(args.books):
