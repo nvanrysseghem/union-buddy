@@ -113,8 +113,9 @@
     {
       "q": "How much group life insurance do I have?",
       "expect_source": "Exhibit B (Health Care)",
-      "expect_citation": "Section 1. Group Life Insurance",
-      "_why": "Section 3 is Optional Group Life Insurance, a different thing."
+      "expect_citation": "(1) Life and Accidental Death and Dismemberment",
+      "_why": "Section 1 only points at the Schedule of Benefits; Section 9 holds the schedule but keeps just its first line, because 'Section N.' and '(N)' are the same heading level and the schedule became a sibling of its own section. The table with the amounts is under (1) Life and Accidental Death and Dismemberment, p105. Re-aim this if that hierarchy is fixed.",
+      "expect_page": 105
     },
     {
       "q": "What is the survivor income benefit?",
