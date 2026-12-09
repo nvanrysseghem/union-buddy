@@ -90,6 +90,27 @@ SIGNATURE = re.compile(
 # Section 6E;" become headings and swallow the sections beneath them.
 STRUCTURAL = re.compile(r"^\s*(ARTICLE|APPENDIX|EXHIBIT|SECTION|SCHEDULE)\b", re.I)
 
+# "(81) Bereavement Pay" is a section. "(1) The following Covered Dental
+# Expenses shall" is the first line of a paragraph that happens to be
+# numbered, and promoting it displaced "Section 6. Dental Expense Benefits"
+# as the citation for every chunk of dental coverage -- so a member asking
+# about dental was answered correctly from the right pages and told it came
+# from the group life insurance article.
+#
+# A section title is capitalised; a wrapped sentence is not. Small joining
+# words stay lowercase in a title, so only words of four letters or more
+# have to carry a capital.
+SMALL_WORDS = {"of", "or", "and", "the", "to", "in", "a", "an", "as", "for",
+               "by", "with", "from", "that", "is", "on", "at", "per", "up"}
+
+
+def title_case(text):
+    words = re.findall(r"[A-Za-z][A-Za-z'\u2019-]*", text)
+    if not words:
+        return False
+    return not any(len(w) >= 4 and w.lower() not in SMALL_WORDS
+                   and not w[0].isupper() for w in words[1:])
+
 # Lines that look structural but are page furniture, not headings.
 NOISE = [
     re.compile(r"^\s*(page\s+)?\d{1,4}\s*$", re.I),
@@ -218,6 +239,12 @@ def classify(line: str):
     for level, pattern in PATTERNS:
         m = pattern.match(line)
         if m:
+            # A numbered line that is not title case is a paragraph that
+            # happens to be numbered. Fall through: a later pattern may
+            # still claim it, and if none does it stays body text.
+            if level == 2 and m.group(0).lstrip().startswith("(") \
+                    and not title_case(m.group(2)):
+                continue
             if level == 1:
                 stripped = line.strip()
                 if SIGNATURE.match(stripped) or DANGLING_START.match(stripped):
