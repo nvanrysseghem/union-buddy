@@ -119,26 +119,49 @@ PLANT_SPECIFIC = set(LOCAL_AGREEMENTS.values())
 # nothing anywhere saying why. A member is owed the difference between "the
 # contract does not give you that" and "this site has not been given that
 # book yet" -- those are opposite answers, and the second is our fault.
-_sources_cache = {"at": 0.0, "names": []}
-SOURCES_TTL = 600
+# One pass over the index gives both the list of books and a map from
+# section number to the chunk that holds it. Six hours because it only
+# changes when the books are reloaded, and a full scan is 2,000-odd
+# document reads that a member should not be paying for on every question.
+_index_cache = {"at": 0.0, "sources": [], "sections": {}}
+INDEX_TTL = int(os.environ.get("INDEX_TTL", "21600"))
+
+# "(95) Holidays Designated" -> "95". The books number their sections this
+# way in the citation, which is also how they refer to each other.
+SECTION_KEY = re.compile(r"\((\d{1,3})\)")
+
+
+def read_index():
+    now = time.monotonic()
+    if _index_cache["sources"] and now - _index_cache["at"] < INDEX_TTL:
+        return _index_cache
+    try:
+        sources, sections = set(), {}
+        for doc in db.collection(COLLECTION).select(
+                ["source", "citation"]).limit(8000).stream():
+            d = doc.to_dict()
+            src = d.get("source")
+            if not src:
+                continue
+            sources.add(src)
+            # The deepest crumb is the section this chunk opens; a chunk
+            # that merely continues a section keeps the same key, so first
+            # one wins and the reference lands on the section's start.
+            crumbs = [c.strip() for c in (d.get("citation") or "").split(">")]
+            if len(crumbs) < 2:
+                continue
+            found = SECTION_KEY.match(crumbs[-1])
+            if found:
+                sections.setdefault((src, found.group(1)), doc.id)
+        _index_cache.update(at=now, sources=sorted(sources), sections=sections)
+        log(f"Index: {len(sources)} books, {len(sections)} numbered sections")
+    except Exception as e:                      # never block an answer on this
+        log(f"Could not read the index: {e}")
+    return _index_cache
 
 
 def indexed_sources():
-    now = time.monotonic()
-    if _sources_cache["names"] and now - _sources_cache["at"] < SOURCES_TTL:
-        return _sources_cache["names"]
-    try:
-        names = sorted({
-            d.get("source", "") for d in
-            (h.to_dict() for h in
-             db.collection(COLLECTION).select(["source"]).limit(5000).stream())
-            if d.get("source")
-        })
-    except Exception as e:                      # never block an answer on this
-        log(f"Could not list sources: {e}")
-        return _sources_cache["names"]
-    _sources_cache.update(at=now, names=names)
-    return names
+    return read_index()["sources"]
 
 
 def available_books(plant=None):
@@ -171,6 +194,63 @@ def nearest(vector, limit, attempts=3):
             wait = 0.4 * (2 ** (attempt - 1))
             log(f"Vector search {type(e).__name__}, retry {attempt} in {wait}s")
             time.sleep(wait)
+
+
+# "...holidays designated in Section (95)", "Sections (86) and (87) above".
+# The parentheses matter: "Section 302(c) of the Labor-Management Relations
+# Act" and "section 151 of the Internal Revenue Code" are federal law, not
+# anything in these books, and chasing them would be chasing nothing.
+INTERNAL_REF = re.compile(r"\b[Ss]ections?\s*((?:\(\d{1,3}\)[\s,]*(?:and|through|to)?\s*)+)")
+REF_NUMBER = re.compile(r"\((\d{1,3})\)")
+
+MAX_FOLLOWED = int(os.environ.get("MAX_FOLLOWED_REFS", "3"))
+
+
+def follow_references(chunks):
+    """Pull in the sections the retrieved text points at.
+
+    A contract is built out of cross-references: (87) Double Time says
+    holidays are the ones designated in (95), and (95) is a different
+    section that the search for "double time" has no reason to return. The
+    member then gets half an answer -- correctly cited, and still half.
+
+    Only sections of the same book, only ones not already in hand, and
+    capped, so a densely cross-referenced clause cannot crowd out the
+    excerpts that actually answered the question.
+    """
+    index = read_index()["sections"]
+    if not index:
+        return chunks
+
+    have = {(c.get("source"), m.group(1))
+            for c in chunks
+            for m in [SECTION_KEY.match(
+                ((c.get("citation") or "").split(">")[-1]).strip())]
+            if m}
+    wanted, seen_ids = [], {c.get("id") for c in chunks}
+
+    for c in chunks:
+        src = c.get("source")
+        for group in INTERNAL_REF.findall(c.get("text") or ""):
+            for num in REF_NUMBER.findall(group):
+                key = (src, num)
+                if key in have or key in wanted:
+                    continue
+                if key in index and index[key] not in seen_ids:
+                    wanted.append(key)
+
+    for key in wanted[:MAX_FOLLOWED]:
+        try:
+            doc = db.collection(COLLECTION).document(index[key]).get()
+        except Exception as e:
+            log(f"Could not follow {key}: {e}")
+            continue
+        if doc.exists:
+            extra = doc.to_dict()
+            extra.pop("embedding", None)
+            chunks.append(extra)
+            log(f"Followed reference to Section ({key[1]}) in {key[0]}")
+    return chunks
 
 
 def retrieve(question, k=NEIGHBORS, plant=None):
@@ -271,7 +351,11 @@ Do not repeat the full path on every line. Reciting "Exhibits C-F (SUB, \
 Profit Sharing, Legal) > ARTICLE II DEFINITION OF TERMS" five times in one \
 answer buries the answer in its own footnotes, and the sources listed under \
 the answer already carry the full breadcrumb.
-4. These are the only books loaded here: {books}. If the excerpts do not \
+4. Some excerpts are here because another one pointed at them -- (87) \
+says holidays are the ones designated in (95), so (95) was fetched too. \
+Use them: that is the whole answer, and a member should not have to ask \
+twice for the half that was cross-referenced.
+5. These are the only books loaded here: {books}. If the excerpts do not \
 answer the question, say so plainly and tell the member which of two things \
 happened, because they are opposite and only one of them is their problem:
    - the question is about a subject one of those books covers, and the \
@@ -282,12 +366,12 @@ happened, because they are opposite and only one of them is their problem:
      yet, so they know to look elsewhere rather than concluding they have no \
      such right.
    Do not guess either way, and do not fill the gap with what is typical.
-5. Never state a number, date, deadline, or dollar amount that does not \
+6. Never state a number, date, deadline, or dollar amount that does not \
 appear in the excerpts. This holds even when it appeared in an earlier \
 answer in this conversation: an earlier answer is not a source, and if the \
 excerpts in front of you no longer support a figure, say so rather than \
 carrying it forward.
-6. Say who the answer applies to whenever the excerpts make the entitlement \
+7. Say who the answer applies to whenever the excerpts make the entitlement \
 depend on seniority, years of service, hire date, classification, skilled \
 trade, or employment status such as supplemental or temporary. Give each \
 case the excerpts cover rather than picking one and stating it flatly, and \
@@ -297,7 +381,7 @@ different right answers for two members standing next to each other on the \
 line, and an answer that hides which one it is will be confidently wrong for \
 one of them. If the excerpts set a condition you cannot resolve from the \
 question, say which detail decides it.
-7. Answer the member about their contract, never about the paperwork in \
+8. Answer the member about their contract, never about the paperwork in \
 front of you. "This excerpt is a worksheet which records...", "the sheet \
 lists...", "the excerpt shows the fields you must fill" -- a member did not \
 ask what the document looks like, and telling them is the least useful true \
@@ -319,13 +403,13 @@ a short bulleted list otherwise, and prose when it is a single fact. Write \
 the way a committeeperson explains something at the bench, not the way the \
 book is written: the book is already available, and a member who wanted its \
 wording would be reading it.
-8. Write the answer in {language}. Leave the citations exactly as they
+9. Write the answer in {language}. Leave the citations exactly as they
 appear with the excerpts, in English, including section names and page
 numbers: a member looking a section up is holding an English book, and a
 translated heading cannot be found in it. If you are not answering in
 English, add one short line before the final line saying the contract is
 written in English and this is a translation for convenience.
-9. End every answer with exactly this line:
+10. End every answer with exactly this line:
 
 _Unofficial — verify with your committeeperson or the contract itself._
 
@@ -539,7 +623,7 @@ def chat():
             chunks = carried
             log(f"Reusing {len(chunks)} excerpts from the previous answer")
         else:
-            chunks = retrieve(search_for, plant=plant)
+            chunks = follow_references(retrieve(search_for, plant=plant))
         books = available_books(plant)
         log(f"Query: {user_query[:80]} [{plant or 'no plant'}]"
             f"{f' via {search_for[:60]!r}' if search_for != user_query else ''}"

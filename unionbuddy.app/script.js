@@ -997,7 +997,10 @@ document.addEventListener('DOMContentLoaded', () => {
     label.className = 'sources-label';
     label.textContent = items.length === 1 ? 'Source' : 'Sources';
     wrap.appendChild(label);
-    items.slice(0, 4).forEach(function (it) {
+    // Up to eight: a cross-referenced section is appended after the five
+    // the search returned, and those are exactly the ones a member could
+    // not have found on their own. Cutting the list at four hid them.
+    items.slice(0, 8).forEach(function (it) {
       // A chip that carries the clause is a button, not a label: a citation
       // asks to be believed, the paragraph under it can be checked. Plain
       // <details> so it works with no JS and reads correctly to a screen

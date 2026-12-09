@@ -13,7 +13,8 @@
     "Nicholas: correct anything where I have aimed at the wrong section. Your",
     "floor knowledge is the part I cannot supply, and a wrong target here",
     "quietly turns the whole harness into theatre.",
-    "A question may carry `history`. Those go through the same condense step the site uses, so a follow-up that only makes sense in context -- 'can you simplify this?', 'what about for a parent?' -- is checked the way a member actually asks it. Without these, nothing catches a regression in the one path that sent a profit-sharing follow-up off to the life insurance article."
+    "A question may carry `history`. Those go through the same condense step the site uses, so a follow-up that only makes sense in context -- 'can you simplify this?', 'what about for a parent?' -- is checked the way a member actually asks it. Without these, nothing catches a regression in the one path that sent a profit-sharing follow-up off to the life insurance article.",
+    "Some questions are only answerable if a retrieved section's cross-references are followed. 'Which holidays do I get double time for?' finds (87) Double Time, which defers to (95) Holidays Designated -- a section the search has no reason to return on its own."
   ],
   "questions": [
     {
@@ -212,6 +213,12 @@
       ],
       "expect_source": "National Agreement",
       "expect_citation": "(81) Bereavement Pay"
+    },
+    {
+      "q": "Which holidays do I get double time for?",
+      "expect_source": "National Agreement",
+      "expect_citation": "(95) Holidays Designated",
+      "_why": "Double time is (87); it says the holidays are the ones designated in (95). Nothing in this question looks like (95), so it only arrives if cross-references are followed."
     }
   ]
 }
