@@ -124,12 +124,14 @@
     {
       "q": "What is SUB pay and when am I eligible for it?",
       "expect_source": "Exhibits C-F (SUB, Profit Sharing, Legal)",
-      "expect_citation": "SUPPLEMENTAL UNEMPLOYMENT BENEFIT"
+      "expect_citation": "Article I ELIGIBILITY FOR BENEFITS",
+      "_why": "The question asks when you are eligible, which is Article I of the SUB plan. Plain 'SUPPLEMENTAL UNEMPLOYMENT BENEFIT' also matched the duration and disputed-claims sections."
     },
     {
       "q": "How is my profit sharing check calculated?",
       "expect_source": "Exhibits C-F (SUB, Profit Sharing, Legal)",
-      "expect_citation": "PROFIT SHARING"
+      "expect_citation": "PROFIT SHARING AMOUNTS",
+      "_why": "The book is called 'Exhibits C-F (SUB, Profit Sharing, Legal)', so a target of 'PROFIT SHARING' matched every chunk in it."
     },
     {
       "q": "Do I get a relocation allowance if I transfer to another plant?",
@@ -204,7 +206,7 @@
         }
       ],
       "expect_source": "Exhibits C-F (SUB, Profit Sharing, Legal)",
-      "expect_citation": "PROFIT SHARING"
+      "expect_citation": "PROFIT SHARING AMOUNTS"
     },
     {
       "q": "What about for a parent?",

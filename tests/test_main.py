@@ -282,3 +282,28 @@ def test_an_indent_after_an_unfinished_sentence_is_not_a_new_paragraph():
     out = fake_convert(p, pages)
     paras = [b[1] for b in out if b[0] == "p"]
     assert len(paras) == 1, paras
+
+
+def test_a_target_does_not_match_the_book_name():
+    """One book is named "Exhibits C-F (SUB, Profit Sharing, Legal)".
+
+    Citations open with the book's name, so a target of "PROFIT SHARING"
+    matched every chunk in that book -- GROUP LEGAL SERVICES included --
+    and the question passed whatever retrieval returned.
+    """
+    import importlib.util, sys, types
+    sys.modules.setdefault("main", types.SimpleNamespace(NEIGHBORS=8))
+    spec = importlib.util.spec_from_file_location("ev", ROOT / "eval.py")
+    ev = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ev)
+
+    source = "Exhibits C-F (SUB, Profit Sharing, Legal)"
+    legal = {"source": source, "citation": f"{source} > GROUP LEGAL SERVICES"}
+    q = {"expect_source": source, "expect_citation": "PROFIT SHARING"}
+    rank, hit = ev.check_retrieval(q, [legal])
+    assert rank is None, "a legal-services chunk satisfied a profit-sharing target"
+
+    sharing = {"source": source,
+               "citation": f"{source} > ARTICLE IV PAYMENT OF PROFIT SHARING AMOUNTS"}
+    rank, hit = ev.check_retrieval(q, [legal, sharing])
+    assert rank == 2, rank

@@ -44,6 +44,20 @@ def numbers_in(text):
             for m in NUMBER.finditer(text)}
 
 
+def trail(citation, source):
+    """The citation without the book name it opens with.
+
+    Targets are matched against this, not the raw breadcrumb. One book is
+    called "Exhibits C-F (SUB, Profit Sharing, Legal)", so a target of
+    "PROFIT SHARING" matched every chunk in it -- including GROUP LEGAL
+    SERVICES -- and the question scored a pass whatever came back.
+    """
+    citation = citation or ""
+    if source and citation.startswith(source):
+        return citation[len(source):].lstrip(" >") or citation
+    return citation
+
+
 def check_targets(questions, books=Path("books")):
     """Warn where a target matches more than one section of its book.
 
@@ -74,7 +88,8 @@ def check_targets(questions, books=Path("books")):
         if source not in by_source:
             missing.append((n, q, f"no book named {source!r} in the index"))
             continue
-        hits = sorted(c for c in by_source[source] if want in c.lower())
+        hits = sorted(c for c in by_source[source]
+                      if want in trail(c, source).lower())
         # A target that matches a section AND a subsection of it is not
         # ambiguous -- the subsection is inside the section, so either is
         # the right place. Only matches in different branches of the book
@@ -112,7 +127,8 @@ def check_retrieval(q, chunks):
     for rank, c in enumerate(chunks, 1):
         if c.get("source") != q["expect_source"]:
             continue
-        if q["expect_citation"].lower() in (c.get("citation") or "").lower():
+        if q["expect_citation"].lower() in trail(c.get("citation"),
+                                                 c.get("source")).lower():
             return rank, c
     return None, None
 
