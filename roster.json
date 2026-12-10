@@ -1,49 +1,392 @@
 {
   "_comment": [
-    "Who's who at the Local, so a summary gets their names right.",
+    "Who's who at Local 1700, from the Appointed Reps and Executive Board",
+    "pages of uaw1700.com, as of 9 December 2026.",
     "",
-    "The plant update videos have no written description, so the bullets",
-    "are drafted from automatic captions, and captions mangle names. The",
-    "October 2026 episode rendered the EAP reps as 'Misha Reed and Key",
-    "Bell'. Those are the two people a member in trouble is told to call.",
+    "WHY THIS EXISTS. The plant update videos have no written description,",
+    "so the bullets are drafted from automatic captions, and captions",
+    "mangle names. The October 2026 episode rendered the EAP reps as",
+    "'Misha Reed and Key Bell'. Those are the two people a member in",
+    "trouble is told to call.",
     "",
-    "This list is given to the drafter, which uses it to spell a name",
-    "correctly when the garbled version is plainly one of these people,",
-    "and leaves anyone not on the list marked [CHECK] for you.",
+    "The drafter is given this list and uses it to spell a name correctly",
+    "when the garbled version is plainly one of these people. Anyone not",
+    "here stays marked [CHECK] for you.",
     "",
     "PHONE NUMBERS ARE THE HARD RULE. A number never reaches a member",
-    "from the captions. The drafter keeps a number only when its digits",
-    "match one here, and prints it in this file's formatting; any other",
-    "number is cut out and flagged. Captions heard the attendance",
-    "counselor's number as '586-9786106' -- ten right digits grouped",
-    "wrong, and a member who misdials does not call in and takes points.",
+    "from the captions. It survives only when its digits match one here,",
+    "and prints in this file's formatting. The captions heard the",
+    "attendance rep's number as '586-9786106' -- the right ten digits,",
+    "grouped wrong. A member who misdials does not call in and takes",
+    "points.",
     "",
-    "aliases are optional: spellings the captions actually produced. They",
-    "are a hint, not a requirement -- the drafter also matches on sound",
-    "and on the role mentioned alongside the name.",
+    "NO EMAIL ADDRESSES. The page lists them, many of them personal",
+    "accounts. They do nothing for name and number correction, which is",
+    "all this file is for, and a repo holding them is a liability with no",
+    "matching benefit. If a summary ever needs to quote an address, add",
+    "the one address it needs then.",
     "",
-    "Fill this in from your own union materials, not from memory of a",
-    "recording. Leave phone out entirely rather than guess it.",
+    "aliases are spellings the captions have actually produced, or are",
+    "likely to. They are a hint; the drafter also matches on sound and on",
+    "the role named alongside.",
     "",
-    "The two below are taken from the Local's own podcast episode title,",
-    "'A Presidential Tribute to Brother Charles Bell, EAP Representative",
-    "Mecia Reed and Holiday Conversation' -- so the spelling is theirs,",
-    "not mine. Check them anyway, and check the roles: that title does",
-    "not say Charles Bell is an EAP rep, the captions did."
+    "To update: edit this file, commit, and redeploy. Re-run draft_episode",
+    "on any episode drafted before a correction to pick it up."
   ],
-
+  "source": "uaw1700.com, Appointed Reps and Executive Board Members",
+  "as_of": "2026-12-09",
+  "hall": "313-893-0300",
   "people": [
     {
-      "name": "Mecia Reed",
-      "role": "EAP Representative",
-      "aliases": ["Misha Reed", "Mesha Reed"],
-      "verified": false
+      "name": "Local 1700 Hall",
+      "role": "Union hall switchboard",
+      "phones": [
+        "313-893-0300"
+      ],
+      "aliases": [
+        "the hall",
+        "the local",
+        "the union hall"
+      ]
     },
     {
-      "name": "Charles Bell",
-      "role": "",
-      "aliases": ["Key Bell", "Chuck Bell"],
-      "verified": false
+      "name": "Michael Spencer",
+      "role": "President",
+      "phones": [
+        "313-426-9016"
+      ],
+      "aliases": [
+        "Mike Spencer"
+      ],
+      "ext": "313-893-0300 ext. 14"
+    },
+    {
+      "name": "Eric Watters",
+      "role": "Vice President",
+      "phones": [
+        "313-483-9517"
+      ],
+      "ext": "313-893-0300 ext. 15"
+    },
+    {
+      "name": "Jennifer Miller",
+      "role": "Recording Secretary",
+      "phones": [
+        "313-406-8063"
+      ],
+      "ext": "313-893-0300 ext. 17"
+    },
+    {
+      "name": "Aaron O. Smith",
+      "role": "Financial Secretary, Trustee",
+      "phones": [
+        "313-512-1150"
+      ],
+      "aliases": [
+        "Aaron Smith"
+      ],
+      "ext": "313-893-0300 ext. 16"
+    },
+    {
+      "name": "Ricky Odum",
+      "role": "Committeeman, Division 1 (Depts 9110, 9112, 9130, 9132)",
+      "phones": [
+        "313-510-7561"
+      ],
+      "aliases": [
+        "Ricky ODM",
+        "Ricky Odom",
+        "Ricky O"
+      ]
+    },
+    {
+      "name": "Jebraun Wilson",
+      "role": "Committeeman, Division 2 (Dept 9150 Trim)",
+      "phones": [
+        "313-515-5335"
+      ],
+      "aliases": [
+        "Jabbron",
+        "Jabron",
+        "Jebron",
+        "Jabraun"
+      ]
+    },
+    {
+      "name": "Theron Jackson",
+      "role": "Shop Chairperson, Committeeman Division 3 (Dept 9170 Chassis)",
+      "phones": [
+        "313-433-0608"
+      ],
+      "aliases": [
+        "Theron Jack"
+      ]
+    },
+    {
+      "name": "Jamil Mims",
+      "role": "Committeeman, Division 4 (Depts 9171, 3200, 3310)",
+      "phones": [
+        "313-888-2831"
+      ],
+      "aliases": [
+        "Jamiel Mims",
+        "Jamil Mimms"
+      ]
+    },
+    {
+      "name": "Charles Archard",
+      "role": "Committeeman, Division 5 (Depts 3320, 3330, 3331, 9190)",
+      "phones": [
+        "313-445-5502"
+      ],
+      "aliases": [
+        "Chuck Archer",
+        "Charles Archer",
+        "Big Chuck Archer",
+        "Chuck Archard"
+      ]
+    },
+    {
+      "name": "Mike Hudson",
+      "role": "Committeeman, Division 6 (Depts 3460, 3472)",
+      "phones": [
+        "734-307-8682"
+      ]
+    },
+    {
+      "name": "Monica Traylor",
+      "role": "Trustee"
+    },
+    {
+      "name": "Olivia Brown",
+      "role": "Trustee"
+    },
+    {
+      "name": "Deshaun Rice",
+      "role": "Sergeant-at-Arms"
+    },
+    {
+      "name": "Bill Rampe",
+      "role": "Guide"
+    },
+    {
+      "name": "Venita Glover",
+      "role": "Division 1 Board Member"
+    },
+    {
+      "name": "Kimberly Clark",
+      "role": "Division 2 Board Member"
+    },
+    {
+      "name": "Ramsees Stephens",
+      "role": "Division 3 Board Member"
+    },
+    {
+      "name": "Erika Suell",
+      "role": "Division 4 Board Member"
+    },
+    {
+      "name": "Latonya Washington",
+      "role": "Division 5 Board Member"
+    },
+    {
+      "name": "Mark Sultana",
+      "role": "Division 6 Board Member"
+    },
+    {
+      "name": "Charlie Spann-James",
+      "role": "Retired Chairperson"
+    },
+    {
+      "name": "Princess Mincey",
+      "role": "Caravan Unit Chairperson"
+    },
+    {
+      "name": "Charles Lee",
+      "role": "HPC Unit Chairperson"
+    },
+    {
+      "name": "Jackie Leonard",
+      "role": "HPC Board Member"
+    },
+    {
+      "name": "Mecia Reed",
+      "role": "UAW EAP Representative",
+      "phones": [
+        "586-978-6548",
+        "586-242-7176"
+      ],
+      "aliases": [
+        "Misha Reed",
+        "Mesha Reed",
+        "Macia Reed",
+        "Mercia Reed"
+      ]
+    },
+    {
+      "name": "Keely Bell",
+      "role": "UAW EAP Representative",
+      "phones": [
+        "586-977-3117",
+        "586-298-8276"
+      ],
+      "aliases": [
+        "Key Bell",
+        "Keeley Bell",
+        "Kealy Bell",
+        "Kiley Bell"
+      ]
+    },
+    {
+      "name": "Latiska Hearn",
+      "role": "UAW Attendance Representative",
+      "phones": [
+        "586-978-6106"
+      ],
+      "aliases": [
+        "Latisa Hearns",
+        "Latisha Hearn",
+        "Tish Hearn",
+        "Latiska Hearns"
+      ]
+    },
+    {
+      "name": "Sabrina Bailey",
+      "role": "UAW Supplemental Coordinator"
+    },
+    {
+      "name": "Rani Atwi",
+      "role": "UAW Health & Safety, 1st shift",
+      "phones": [
+        "586-978-6151"
+      ]
+    },
+    {
+      "name": "James Carter II",
+      "role": "UAW Health & Safety, 2nd shift",
+      "phones": [
+        "313-516-8358"
+      ],
+      "aliases": [
+        "James Carter"
+      ]
+    },
+    {
+      "name": "Shanta Seldon",
+      "role": "UAW Health & Safety, 3rd shift",
+      "phones": [
+        "586-978-6151"
+      ]
+    },
+    {
+      "name": "Timothy Davenport",
+      "role": "UAW Benefit Representative",
+      "phones": [
+        "586-978-6615"
+      ],
+      "aliases": [
+        "Tim Davenport"
+      ]
+    },
+    {
+      "name": "Tamika Floyd",
+      "role": "UAW Benefit Representative",
+      "phones": [
+        "586-977-5287"
+      ]
+    },
+    {
+      "name": "Damon Sanders",
+      "role": "UAW Benefit Representative",
+      "phones": [
+        "586-978-6245"
+      ]
+    },
+    {
+      "name": "Robert Berry",
+      "role": "UAW Plant Trainer",
+      "phones": [
+        "586-978-6576"
+      ],
+      "aliases": [
+        "Rob Berry"
+      ]
+    },
+    {
+      "name": "Theresa Brown",
+      "role": "TAP Representative",
+      "phones": [
+        "586-977-5335"
+      ],
+      "aliases": [
+        "Teresa Brown",
+        "Theresa Browne"
+      ]
+    },
+    {
+      "name": "Sara Willis",
+      "role": "UAW Trades Safety Trainer",
+      "phones": [
+        "586-978-6116"
+      ],
+      "aliases": [
+        "Sarah Willis"
+      ]
+    },
+    {
+      "name": "Nikola Juncaj",
+      "role": "UAW Ergonomics Analyst"
+    },
+    {
+      "name": "Twyla Moss",
+      "role": "UAW Plant Facilitator",
+      "phones": [
+        "586-977-5251"
+      ]
+    },
+    {
+      "name": "Theodore Palmer",
+      "role": "AM Pillar Lead / TMS Coordinator",
+      "phones": [
+        "586-272-3219"
+      ],
+      "aliases": [
+        "Ted Palmer"
+      ]
+    },
+    {
+      "name": "Todd Begeman",
+      "role": "Skilled Trades LTTC",
+      "phones": [
+        "734-516-6792"
+      ]
+    },
+    {
+      "name": "Michael Suchota",
+      "role": "TPM Maintenance Domain Lead",
+      "aliases": [
+        "Mike Suchota"
+      ]
+    },
+    {
+      "name": "Shawn Dean",
+      "role": "Joint Team Leader Selection Committee",
+      "phones": [
+        "586-978-6074"
+      ],
+      "aliases": [
+        "Sean Dean"
+      ]
+    },
+    {
+      "name": "Patrick Hannawi",
+      "role": "Joint Team Leader Selection Committee",
+      "phones": [
+        "586-978-6069"
+      ],
+      "aliases": [
+        "Pat Hannawi"
+      ]
     }
   ]
 }

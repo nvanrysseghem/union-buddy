@@ -113,8 +113,8 @@ def check_phones(bullets, people):
     """
     known = {}
     for p in people:
-        if p.get("phone"):
-            known[re.sub(r"\D", "", p["phone"])] = p["phone"]
+        for num in p.get("phones") or ([p["phone"]] if p.get("phone") else []):
+            known[re.sub(r"\D", "", num)] = num
 
     cut = []
     for b in bullets:
