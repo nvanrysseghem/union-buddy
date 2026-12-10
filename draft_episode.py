@@ -62,7 +62,9 @@ acronyms. Treat every proper noun in it as uncertain.
 Rules:
 - Only report what a speaker actually said. Never infer, complete or \
 tidy up a half-finished thought.
-- Write the bullet in plain shop-floor English, short sentences.
+- Write the bullet in plain shop-floor English, short sentences. Each \
+one must read on its own: say who or what it is about rather than \
+opening with "said" or "told members".
 - Give the timestamp where each point starts, as mm:ss.
 - Never write a bullet that is only a list of who is present or who is \
 missing. A member does not need the roll call. Name a person when what \
@@ -245,6 +247,15 @@ def windows(segments, span=WINDOW):
         cur.append(seg)
     if cur:
         out.append(cur)
+    # A stub of a final window is the sign-off: "take it easy", "see you at
+    # the family fun day". Asked for up to three points it produced three,
+    # because a ceiling reads as a target. Fold it into the window before
+    # it, where it is a few lines among many and gets passed over.
+    if len(out) > 1:
+        tail = out[-1]
+        if tail[-1]["start"] - tail[0]["start"] < span / 2:
+            out.pop()
+            out[-1] = out[-1] + tail
     return out
 
 

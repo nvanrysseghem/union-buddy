@@ -606,6 +606,32 @@ def test_windows_cover_the_whole_transcript_with_no_gaps():
     assert all(p for p in parts), "an empty window was emitted"
 
 
+def test_a_stub_of_a_final_window_folds_into_the_one_before_it():
+    """A 43-second last window is the sign-off, and it got three bullets.
+
+    "At most three points" read as a target rather than a ceiling, so a
+    window holding nothing but "take it easy" and "see you at the family
+    fun day" still produced three. Folded into the window before it, the
+    sign-off is a few lines among 150 and gets passed over.
+    """
+    de = _drafter()
+    segs = [{"start": i * 4.0, "text": f"line {i}"} for i in range(765)]
+    parts = de.windows(segs, span=600)
+    assert len(parts) == 5, [len(p) for p in parts]
+    assert [s for p in parts for s in p] == segs, "a window was lost"
+    assert parts[-1][0]["start"] == 2400.0, "folded into the wrong window"
+    assert parts[-1][-1]["start"] == 3056.0
+
+
+def test_a_full_final_window_is_left_alone():
+    """Only a stub folds; a window with real content stays its own."""
+    de = _drafter()
+    segs = [{"start": i * 4.0, "text": "x"} for i in range(900)]  # 59:56
+    parts = de.windows(segs, span=600)
+    assert len(parts) == 6
+    assert [s for p in parts for s in p] == segs
+
+
 def test_a_long_silence_does_not_make_empty_windows():
     """Nothing said for twenty minutes must not produce blank windows."""
     de = _drafter()
