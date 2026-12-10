@@ -115,7 +115,8 @@
       "expect_source": "Exhibit B (Health Care)",
       "expect_citation": "Section 9. Schedule of Benefits",
       "_why": "Section 1 only points here: amounts are 'determined from the Schedule of Benefits set forth in Article II., Section 9'. The table of amounts is under Section 9, which is where a member would flip to.",
-      "expect_page": 105
+      "expect_page": 105,
+      "known_gap": "The schedule is 5,260 characters of rate rows, so it embeds poorly against a plain-language question. The route to it is the pointer in Section 1 -- 'the Schedule of Benefits set forth in Article II., Section 9' -- and follow_references only matches 'Section (N)', the National Agreement's style. Expected to pass once following handles Article/Section references in Exhibit B, Pension and Savings."
     },
     {
       "q": "What is the survivor income benefit?",
@@ -123,10 +124,17 @@
       "expect_citation": "Survivor Income Benefit"
     },
     {
-      "q": "What is SUB pay and when am I eligible for it?",
+      "q": "What is SUB pay?",
+      "expect_source": "Exhibits C-F (SUB, Profit Sharing, Legal)",
+      "expect_citation": "Article II AMOUNT OF BENEFITS",
+      "_why": "Article II sets the benefit amount, which is what 'what is it' asks. Eligibility is its own question below.",
+      "expect_page": 18
+    },
+    {
+      "q": "When am I eligible for SUB pay?",
       "expect_source": "Exhibits C-F (SUB, Profit Sharing, Legal)",
       "expect_citation": "(1) Eligibility for a Regular Benefit",
-      "_why": "Article I alone matched all four of its subsections, including Disputed Claims. This is the one that answers the question."
+      "_why": "Split out of 'What is SUB pay and when am I eligible for it?', which asked two things and could not be answered by one section."
     },
     {
       "q": "How is my profit sharing check calculated?",

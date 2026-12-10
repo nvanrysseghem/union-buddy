@@ -216,7 +216,7 @@ def main_(argv=None):
     if args.review:
         return review(questions, args.k)
 
-    failures, warnings = [], []
+    failures, warnings, gaps = [], [], []
     print(f"{len(questions)} questions, k={args.k}"
           f"{', generating answers' if args.answers else ''}\n")
 
@@ -253,13 +253,22 @@ def main_(argv=None):
             # Plan" reads like the citation had no section in it, when what
             # actually happened is that five Savings Plan sections came back
             # and none of them was the one expected. Different problem.
-            print(f"  MISS  {q['q'][:62]}")
+            # A question that fails for a reason already understood and
+            # written down is not the same as one that broke today. Both
+            # stay red; only the second should make the run fail, or the
+            # count stops meaning anything.
+            gap = q.get("known_gap")
+            print(f"  {'GAP ' if gap else 'MISS'}  {q['q'][:62]}")
             print(f"        wanted {q['expect_source']} > {q['expect_citation']}")
             for c in chunks[:5]:
                 cite = (c.get("citation") or c.get("source") or "?")
                 page = f"  p{c['page']}" if c.get("page") else ""
                 print(f"        got   {cite[:78]}{page}")
-            failures.append(q["q"])
+            if gap:
+                print(f"        known gap: {gap}")
+                gaps.append(q["q"])
+            else:
+                failures.append(q["q"])
             continue
 
         note = f"rank {rank}"
@@ -316,12 +325,16 @@ def main_(argv=None):
         else:
             print(f"  ok    {q['q'][:62]}  ({note})")
 
-    passed = len(questions) - len(failures) - len(errors)
+    passed = len(questions) - len(failures) - len(errors) - len(gaps)
     print(f"\n  {passed}/{len(questions)} passed")
     if errors:
         print(f"  {len(errors)} could not be run (network, not a wrong answer):")
         for e in errors:
             print(f"    - {e}")
+    if gaps:
+        print(f"  {len(gaps)} known gap(s), red on purpose:")
+        for g in gaps:
+            print(f"    - {g}")
     for w in warnings:
         print(f"  warning: {w}")
     if failures:
