@@ -1380,3 +1380,23 @@ summary.source:focus-visible {
   line-height: 1.45;
   color: var(--steel-dim);
 }
+
+/* A message built from stored text, not from the books.
+   Every other answer carries a citation a member can check. This one
+   cannot, so it has to look different -- a contract tool that renders
+   its own stored text identically to a cited answer is asking to be
+   trusted on something it has not earned. */
+.message.assistant.plant-info .message-text {
+  border-left: 3px solid var(--accent, #c8a24a);
+  padding-left: 0.85rem;
+}
+
+.message.assistant.plant-info .message-text::before {
+  content: "Plant information";
+  display: block;
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.6;
+  margin-bottom: 0.4rem;
+}

@@ -350,3 +350,98 @@ def test_a_numbered_subsection_nests_under_its_section():
             "INSURANCE > Section 9. Schedule of Benefits > "
             "(1) Life and Accidental Death and Dismemberment")
     assert any(c == want for c in crumbs), crumbs
+
+
+# -------------------------------------------------------------- food trucks
+
+FOOD_FIXTURE = {
+    "posted_for": "2026-12-07",
+    "source": "Local 1700",
+    "days": [
+        {"day": "Tuesday", "trucks": [
+            {"name": "Motor City Tacos", "where": "North lot",
+             "hours": "11:00 - 1:30"}]},
+        {"day": "Thursday", "trucks": [{"name": "Coney Express"}]},
+    ],
+}
+
+
+def _with_schedule(main, tmp, data):
+    import json as _json
+    path = tmp / "food_trucks.json"
+    path.write_text(_json.dumps(data))
+    main.FOOD_TRUCKS_FILE = str(path)
+    main._trucks_cache.update(mtime=None, data=None)
+    return main
+
+
+def test_a_food_truck_question_never_reaches_the_books(tmp_path):
+    """The failure this guards: stored text arriving with a citation on it.
+
+    A member must be able to tell contract language from a lunch menu. If
+    the question went through retrieval it would come back cited, and a
+    cited answer asks to be believed the way the books are.
+    """
+    main = load_main()
+    _with_schedule(main, tmp_path, FOOD_FIXTURE)
+
+    def explode(*a, **kw):
+        raise AssertionError("retrieval was called for a food truck question")
+    main.retrieve = explode
+    main.condense = explode
+
+    client = main.app.test_client()
+    for q in ("what food trucks are here today?",
+              "is there a lunch truck tomorrow",
+              "WHAT'S FOR LUNCH"):
+        r = client.post("/chat", json={"query": q})
+        assert r.status_code == 200, (q, r.status_code)
+        body = r.get_json()
+        assert body["citations"] == [], q
+        assert body["kind"] == "plant_info", q
+
+
+def test_an_ordinary_question_is_not_caught_by_the_food_truck_rule():
+    import main as _m
+    for q in ("how many bereavement days do I get",
+              "what is the lunch period under the contract",
+              "do I get paid for my lunch break"):
+        assert not _m.FOOD_TRUCK_RE.search(q), q
+
+
+def test_a_stale_schedule_says_so(tmp_path):
+    """Stating last month's trucks as confidently as today's is the harm."""
+    from datetime import datetime
+    main = load_main()
+    _with_schedule(main, tmp_path, FOOD_FIXTURE)
+    later = datetime(2026, 12, 29, tzinfo=main.PLANT_TZ)   # three weeks on
+    out = main.food_truck_answer(now=later)
+    assert "out of date" in out.lower(), out
+    assert "Motor City Tacos" in out, out       # still shown, just flagged
+
+
+def test_a_current_schedule_marks_today(tmp_path):
+    from datetime import datetime
+    main = load_main()
+    _with_schedule(main, tmp_path, FOOD_FIXTURE)
+    tuesday = datetime(2026, 12, 8, tzinfo=main.PLANT_TZ)
+    out = main.food_truck_answer(now=tuesday)
+    assert "Tuesday (today)" in out, out
+    assert "out of date" not in out.lower(), out
+    assert "not part of the contract" in out, out
+
+
+def test_an_empty_schedule_points_at_the_local(tmp_path):
+    main = load_main()
+    _with_schedule(main, tmp_path, {"source": "Local 1700", "days": []})
+    out = main.food_truck_answer()
+    assert "don't have a food truck schedule" in out, out
+    assert "Local 1700" in out, out
+
+
+def test_a_missing_file_does_not_break_the_answer(tmp_path):
+    main = load_main()
+    main.FOOD_TRUCKS_FILE = str(tmp_path / "nope.json")
+    main._trucks_cache.update(mtime=None, data=None)
+    out = main.food_truck_answer()
+    assert "don't have a food truck schedule" in out, out

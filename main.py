@@ -1,3 +1,4 @@
+import json
 import re
 import os
 import sys
@@ -162,6 +163,117 @@ def read_index():
 
 def indexed_sources():
     return read_index()["sources"]
+
+
+
+# ---------------------------------------------------------------- food trucks
+#
+# The one thing in here that is NOT from the books. The Local posts a food
+# truck schedule; this is that posting, retyped. It is deliberately kept out
+# of the Firestore index and off the retrieval road, because a contract tool
+# that quietly mixes stored text into cited answers is the failure this
+# project already had once. An answer built from this carries no citation,
+# says where it came from, and says when it was posted.
+#
+# A schedule nobody updates is worse than no schedule: it states last month's
+# trucks with the same confidence as today's. So the file carries the week it
+# covers, and past that week the answer says so instead of reading it out.
+
+FOOD_TRUCKS_FILE = os.environ.get("FOOD_TRUCKS_FILE", "food_trucks.json")
+_trucks_cache = {"mtime": None, "data": None}
+
+# Narrow on purpose. A member asking about the contract must never be handed
+# a lunch menu, so this only fires on wording that cannot mean anything else.
+FOOD_TRUCK_RE = re.compile(
+    r"\b("
+    r"food\s*trucks?|lunch\s*trucks?|taco\s*trucks?|roach\s*coach"
+    r"|what(?:'s| is)\s+(?:for\s+)?lunch"
+    r"|who(?:'s| is)\s+(?:out\s+there|here)\s+today"
+    r")\b", re.IGNORECASE)
+
+DAY_ORDER = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday",
+             "Saturday", "Sunday"]
+
+
+def load_food_trucks():
+    """The schedule as it stands on disk, re-read when the file changes."""
+    try:
+        mtime = os.path.getmtime(FOOD_TRUCKS_FILE)
+    except OSError:
+        return None
+    if _trucks_cache["mtime"] == mtime:
+        return _trucks_cache["data"]
+    try:
+        with open(FOOD_TRUCKS_FILE) as fh:
+            data = json.load(fh)
+    except (OSError, ValueError) as e:
+        print(f"food_trucks.json unreadable: {e}", file=sys.stderr)
+        return None
+    _trucks_cache.update(mtime=mtime, data=data)
+    return data
+
+
+def food_truck_answer(now=None):
+    """Answer the food truck question, or say why there is nothing to give.
+
+    Returns plain text. No citation: this is not from the books, and
+    dressing it up as though it were is the whole thing to avoid.
+    """
+    data = load_food_trucks()
+    now = now or datetime.now(PLANT_TZ)
+    where = (data or {}).get("source") or "the Local"
+
+    if not data or not data.get("days"):
+        return ("I don't have a food truck schedule posted right now. "
+                f"{where} posts it, so that is the place to check.")
+
+    posted = data.get("posted_for")
+    week = None
+    if posted:
+        try:
+            week = datetime.strptime(posted, "%Y-%m-%d").date()
+        except ValueError:
+            week = None
+
+    lines = []
+    if week and (now.date() - week).days >= 7:
+        lines.append(
+            f"The newest schedule I have is the week of "
+            f"{week.strftime('%B %-d')}, which is out of date. Here it is "
+            f"anyway, but check with {where} before you count on it.")
+    elif week:
+        lines.append(f"Food trucks for the week of {week.strftime('%B %-d')}, "
+                     f"posted by {where}:")
+    else:
+        lines.append(f"Food truck schedule, posted by {where}:")
+
+    by_day = {d.get("day"): d for d in data["days"] if d.get("day")}
+    today_name = now.strftime("%A")
+    for day in DAY_ORDER:
+        entry = by_day.get(day)
+        if not entry:
+            continue
+        trucks = entry.get("trucks") or []
+        if not trucks:
+            continue
+        mark = " (today)" if day == today_name else ""
+        lines.append("")
+        lines.append(f"{day}{mark}")
+        for t in trucks:
+            bits = [t.get("name") or "a truck"]
+            if t.get("where"):
+                bits.append(t["where"])
+            if t.get("hours"):
+                bits.append(t["hours"])
+            lines.append("  - " + ", ".join(bits))
+
+    if len(lines) == 1:
+        return (f"{where} posted a schedule but no trucks are listed on it.")
+
+    lines.append("")
+    lines.append("This is plant information from " + where +
+                 ", not part of the contract.")
+    return "\n".join(lines)
 
 
 def available_books(plant=None):
@@ -611,6 +723,18 @@ def chat():
         if language not in LANGUAGES:
             language = "en"
         history = clean_history(payload.get("history"))
+
+        # Before retrieval, not after. A food truck question must never
+        # reach the books, pick up a citation on the way back, and arrive
+        # looking like contract language. kind marks it so the browser can
+        # render it as what it is.
+        if FOOD_TRUCK_RE.search(user_query):
+            return jsonify({
+                "answer": food_truck_answer(),
+                "citations": [],
+                "kind": "plant_info",
+            })
+
         search_for, reuse = condense(user_query, history)
 
         # Asked to reword the last answer, work from the excerpts that
@@ -716,6 +840,16 @@ def feedback():
 @app.route("/")
 def index():
     return send_from_directory(STATIC_DIR, "index.html")
+
+
+@app.route("/food-trucks", methods=["GET"])
+def food_trucks():
+    """The schedule as text, for the Resources panel.
+
+    Same words the chat answer gives, so a member who reads it in one place
+    and asks about it in the other is told the same thing.
+    """
+    return jsonify({"answer": food_truck_answer(), "kind": "plant_info"})
 
 
 @app.route("/health", methods=["GET"])

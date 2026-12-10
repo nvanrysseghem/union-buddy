@@ -1,0 +1,25 @@
+{
+  "_comment": [
+    "The food truck schedule the Local posts, retyped here.",
+    "",
+    "This is NOT contract text and must never be served as if it were. It",
+    "has no citation, it is not in the Firestore index, and the answer that",
+    "carries it says plainly where it came from. The contract gets",
+    "renegotiated and the books are the authority; this is a convenience,",
+    "and a wrong lunch is a smaller harm than a wrong benefit only if the",
+    "member can tell which one they are reading.",
+    "",
+    "posted_for  the Monday of the week this schedule covers (YYYY-MM-DD).",
+    "            Past that week the answer says the schedule is old rather",
+    "            than reading it out as though it were current.",
+    "source      where it was posted, so a member can go check it.",
+    "days        one entry per day that has trucks. Leave a day out and it",
+    "            is reported as nothing scheduled, not as unknown.",
+    "",
+    "To update: edit this file, commit, and redeploy. Nothing else to do."
+  ],
+
+  "posted_for": null,
+  "source": "Local 1700",
+  "days": []
+}

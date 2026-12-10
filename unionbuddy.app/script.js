@@ -602,6 +602,22 @@ document.addEventListener('DOMContentLoaded', () => {
   // never hold an answer of its own, because the books get renegotiated
   // and a stored answer does not.
   const handleResourceSelection = (topic) => {
+    // Food trucks are not a question for the books. Everything else here
+    // goes through retrieval and comes back cited; this reads a schedule
+    // the Local posted and says so. Routing it through /chat would hand it
+    // a citation and make it look like contract language.
+    if (topic === 'foodtrucks') {
+      appendMessage('user', 'Food truck schedule');
+      fetch(`${BACKEND_URL}/food-trucks`)
+        .then((r) => r.json())
+        .then((d) => appendMessage('assistant', d.answer, false, 'plant-info'))
+        .catch(() => appendMessage('assistant',
+          "I couldn't load the food truck schedule just now.",
+          false, 'plant-info'));
+      if (window.innerWidth <= 768) closeSidebar();
+      return;
+    }
+
     const question = RESOURCE_QUESTIONS[topic];
     if (!question || !input) return;
 
@@ -615,7 +631,8 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   // Append a message to the chat
-  const appendMessage = (sender, text, isStreaming = false) => {
+  const appendMessage = (sender, text, isStreaming = false,
+                         extraClass = '') => {
     if (!chat) return;
     
     // Remove welcome screen if present
@@ -645,7 +662,7 @@ document.addEventListener('DOMContentLoaded', () => {
       msg = document.querySelector('.message.assistant:last-child');
       if (!msg) {
         msg = document.createElement('div');
-        msg.className = `message ${sender}`;
+        msg.className = `message ${sender}${extraClass ? ' ' + extraClass : ''}`;
         msg.dataset.id = messageId;
         msg.innerHTML = `
           <div class="message-content">
@@ -680,7 +697,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     } else {
       msg = document.createElement('div');
-      msg.className = `message ${sender}`;
+      msg.className = `message ${sender}${extraClass ? ' ' + extraClass : ''}`;
       msg.dataset.id = messageId;
       
       if (sender === 'user') {
