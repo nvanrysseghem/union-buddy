@@ -639,3 +639,78 @@ def test_a_long_silence_does_not_make_empty_windows():
     parts = de.windows(segs, span=600)
     assert all(p for p in parts), parts
     assert sum(len(p) for p in parts) == 2
+
+
+REVIEWED_EP = {"episodes": [{
+    "id": "cp4kGfNyujs", "title": "October 2026 Plant Updates",
+    "published": "2026-10-09", "reviewed": True,
+    "url": "https://www.youtube.com/watch?v=cp4kGfNyujs",
+    "bullets": [
+        {"at": "01:13", "point": "EAP reps are confidential."},
+        {"at": "32:36", "point": "Grievances are not automatically won."},
+    ]}]}
+
+
+def test_a_podcast_question_never_reaches_the_books(tmp_path):
+    """Same guard the food trucks have, for the same reason.
+
+    A summary of people talking is not contract language. If it went
+    through retrieval it would come back with a citation on it, and a
+    citation asks to be believed the way the books are.
+    """
+    main = load_main()
+    _with_podcast(main, tmp_path, REVIEWED_EP)
+    called = []
+    main.condense = lambda *a, **k: called.append(a) or ("", None)
+
+    client = main.app.test_client()
+    res = client.post("/chat", json={"query": "what was on the podcast?",
+                                     "plantLocation": SHAP})
+    body = res.get_json()
+    assert not called, "a podcast question reached retrieval"
+    assert body["citations"] == []
+    assert body["kind"] == "plant_info"
+    assert "October 2026 Plant Updates" in body["answer"]
+
+
+def test_an_unreviewed_episode_is_not_an_answer(tmp_path):
+    """The review gate holds at the chat door too, not just at /podcast."""
+    main = load_main()
+    draft = {"episodes": [dict(REVIEWED_EP["episodes"][0], reviewed=False)]}
+    _with_podcast(main, tmp_path, draft)
+    out = main.podcast_answer()
+    assert "don't have a summary" in out, out
+    assert "EAP reps" not in out, "a draft leaked to a member"
+
+
+def test_each_point_links_to_its_moment_in_the_video(tmp_path):
+    """A 50-minute video is not a citation unless you can land on the spot."""
+    main = load_main()
+    _with_podcast(main, tmp_path, REVIEWED_EP)
+    out = main.podcast_answer()
+    assert "[01:13](https://www.youtube.com/watch?v=cp4kGfNyujs&t=73s)" in out
+    assert "[32:36](https://www.youtube.com/watch?v=cp4kGfNyujs&t=1956s)" in out
+    assert "carries no citation" in out
+
+
+def test_an_unreadable_timestamp_links_nowhere_rather_than_wrong():
+    """Dropping the link costs a tap; a wrong one costs the member minutes."""
+    main = load_main()
+    assert main.seconds("01:13") == 73
+    assert main.seconds("1:02:03") == 3723
+    for bad in ["", None, "abc", "5", "12:99", "-1:00", "1:2:3:4"]:
+        assert main.seconds(bad) is None, bad
+    plain = main.at_link("https://x/watch?v=a", "nonsense")
+    assert plain == "nonsense", plain
+
+
+def test_the_matcher_does_not_eat_contract_questions():
+    """"Plant" is a word the books use constantly."""
+    main = load_main()
+    for hit in ["what was on the latest podcast?", "any plant updates?",
+                "summarize the last episode", "podcast summary"]:
+        assert main.PODCAST_RE.search(hit), hit
+    for miss in ["what does the contract say about plant closings?",
+                 "how do i update my address", "what's for lunch",
+                 "can the plant change my shift", "update on my grievance"]:
+        assert not main.PODCAST_RE.search(miss), miss

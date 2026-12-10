@@ -36,7 +36,15 @@ document.addEventListener('DOMContentLoaded', () => {
   // index.html, then add an entry here under that key.
   const PLANT_CHANNELS = {
     'sterling-heights': [
-      { name: 'Local 1700 podcast', url: 'https://youtube.com/@uawlocal-1700', kind: 'youtube' },
+      // The only rail entry that does not leave the site. Tapping it asks
+      // the question for the member, so the answer arrives in the chat
+      // with room to read it and a tappable timestamp per point; the link
+      // to the episode itself rides along inside that answer. A rail is
+      // too narrow for eleven bullets, and a member who learns they can
+      // simply ask has learned something that works for the books too.
+      { name: 'Local 1700 podcast', kind: 'podcast', label: 'Summary',
+        ask: 'What was on the latest podcast?',
+        url: 'https://youtube.com/@uawlocal-1700' },
       // No host label: "uaw1700.com" beside "Local 1700 website" tells a
       // member nothing the name hasn't, and it was squeezing the name into
       // an ellipsis. A host label earns its place only where the
@@ -695,6 +703,17 @@ document.addEventListener('DOMContentLoaded', () => {
   // anchor drifts.
   window.addEventListener('resize', () => sizeTailPad());
 
+  // A timestamp in a podcast summary goes to YouTube. Followed in place it
+  // takes the whole app with it and loses the conversation, so every link
+  // inside an answer leaves in its own tab.
+  const outward = (root) => {
+    if (!root) return;
+    root.querySelectorAll('a[href]').forEach(a => {
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+    });
+  };
+
   const appendMessage = (sender, text, isStreaming = false,
                          extraClass = '') => {
     if (!chat) return;
@@ -724,6 +743,12 @@ document.addEventListener('DOMContentLoaded', () => {
     let msg;
     if (isStreaming && sender === 'assistant') {
       msg = document.querySelector('.message.assistant:last-child');
+      // The loading bubble is already on screen by the time the answer
+      // starts, so the streaming path nearly always lands here rather
+      // than building a message -- and only the build set the class.
+      // That is why kind never reached the screen: it was handed to a
+      // branch that does not run.
+      if (msg && extraClass) msg.classList.add(extraClass);
       if (!msg) {
         msg = document.createElement('div');
         msg.className = `message ${sender}${extraClass ? ' ' + extraClass : ''}`;
@@ -755,6 +780,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // bubble where the contract should be. Plain text beats silence.
         if (typeof marked !== 'undefined') {
           content.innerHTML = marked.parse(noTags(text));
+          outward(content);
         } else {
           content.textContent = text;
         }
@@ -810,6 +836,7 @@ document.addEventListener('DOMContentLoaded', () => {
             </div>
           `;
         }
+        outward(msg);
       }
       chat.appendChild(msg);
     }
@@ -998,13 +1025,27 @@ document.addEventListener('DOMContentLoaded', () => {
     [...mine, ...UNION_LINKS].forEach(ch => {
       const youtube = ch.kind === 'youtube';
       const truck = ch.kind === 'truck';
-      const a = document.createElement('a');
+      const podcast = ch.kind === 'podcast';
+
+      // An entry that stays on the site is a button, not a link: it does
+      // not navigate, so it must not look or behave as though it will.
+      const a = document.createElement(podcast ? 'button' : 'a');
       a.className = 'rail-item channel';
-      a.href = ch.url;
-      a.target = '_blank';
-      a.rel = 'noopener noreferrer';
+      if (podcast) {
+        a.type = 'button';
+        a.addEventListener('click', () => {
+          if (!input) return;
+          input.value = ch.ask;
+          handleFormSubmit();
+          if (window.innerWidth <= 768) closeSidebar();
+        });
+      } else {
+        a.href = ch.url;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+      }
       a.innerHTML =
-        (youtube ? '<i class="fa-brands fa-youtube"></i>'
+        (youtube || podcast ? '<i class="fa-brands fa-youtube"></i>'
          : truck ? '<i class="fa-solid fa-truck"></i>'
                  : '<i class="fa-solid fa-arrow-up-right-from-square"></i>') +
         '<span class="rail-title"></span><span class="rail-when"></span>';
@@ -1129,12 +1170,20 @@ document.addEventListener('DOMContentLoaded', () => {
     content.appendChild(wrap);
   };
 
-  const simulateStreamingResponse = async (response, citations) => {
+  // kind is what the server calls the answer. A food truck schedule and a
+  // podcast summary are plant information: true when posted, uncited, and
+  // not the contract. The gold rule and the label say so, so a member
+  // never mistakes one for a clause. Anything else renders as usual.
+  const classFor = (kind) => (kind === 'plant_info' ? 'plant-info' : '');
+
+  const simulateStreamingResponse = async (response, citations, kind) => {
     isGenerating = true;
     toggleSendButton(isGenerating);
-    
+
+    const extra = classFor(kind);
+
     // Start with empty message
-    appendMessage('assistant', '', true);
+    appendMessage('assistant', '', true, extra);
     const live = document.querySelector('.message.assistant:last-child');
     if (live) live.classList.add('streaming');
     
@@ -1146,7 +1195,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!isGenerating) break; // Allow stopping generation
       
       const paragraph = paragraphs.slice(0, i + 1).join('\n\n');
-      appendMessage('assistant', paragraph, true);
+      appendMessage('assistant', paragraph, true, extra);
       
       // Random delay between paragraphs
       await new Promise(resolve => setTimeout(resolve, 300 + Math.random() * 500));
@@ -1240,7 +1289,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // Kept so the next turn can hand them back if it only asks to
         // reword this answer. Replaced every turn, never accumulated.
         lastCitations = Array.isArray(data.citations) ? data.citations : [];
-        simulateStreamingResponse(data.answer, data.citations);
+        simulateStreamingResponse(data.answer, data.citations, data.kind);
       } else {
         console.warn('No answer in API response, using fallback response');
         const fallbackResponse = "I apologize, but I couldn't retrieve information from the contract database. Please try again later or contact your union representative for immediate assistance.";

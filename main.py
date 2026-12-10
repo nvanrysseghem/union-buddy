@@ -339,6 +339,88 @@ def load_podcast():
     return data
 
 
+# Narrow on purpose, same as the food truck matcher. A member asking what
+# the contract says about plant closings must not be handed a podcast
+# summary because the word "plant" appeared.
+PODCAST_RE = re.compile(
+    r"\b("
+    r"podcast"
+    r"|plant\s+updates?\b"
+    r"|(?:latest|last|recent|newest)\s+(?:episode|video)"
+    r"|episode\s+summary"
+    r")\b", re.IGNORECASE)
+
+
+def seconds(stamp):
+    """"32:36" -> 1956, so a timestamp can be tapped.
+
+    A stamp we cannot read is dropped rather than guessed at: a link to
+    the wrong minute of a 50-minute video wastes more of a member's time
+    than no link at all.
+    """
+    parts = (stamp or "").strip().split(":")
+    if not 2 <= len(parts) <= 3:
+        return None
+    try:
+        nums = [int(x) for x in parts]
+    except ValueError:
+        return None
+    if any(n < 0 for n in nums) or any(n > 59 for n in nums[1:]):
+        return None
+    out = 0
+    for n in nums:
+        out = out * 60 + n
+    return out
+
+
+def at_link(url, stamp):
+    """A timestamp a member can tap to land on the moment itself."""
+    secs = seconds(stamp)
+    if not url or secs is None:
+        return stamp or ""
+    joiner = "&" if "?" in url else "?"
+    return f"[{stamp}]({url}{joiner}t={secs}s)"
+
+
+def podcast_answer(limit=1):
+    """The newest reviewed episode, as bullets a member can scan.
+
+    Unreviewed drafts are not an answer, so when nothing has been checked
+    this says so and points at the channel rather than inventing a
+    summary or staying silent.
+    """
+    eps = reviewed_episodes(limit=limit)
+    if not eps:
+        return ("I don't have a summary of the Local's podcast yet. The "
+                "episodes are on the Local 1700 YouTube channel \u2014 a "
+                "summary shows up here once someone at the Local has "
+                "checked it against the recording.")
+
+    blocks = []
+    for e in eps:
+        when = e.get("published")
+        title = e.get("title") or "Plant update"
+        blocks.append(f"**{title}**" + (f" \u2014 {when}" if when else ""))
+
+        url = e.get("url")
+        lines = []
+        for b in e.get("bullets") or []:
+            point = (b.get("point") or "").strip()
+            if not point:
+                continue
+            stamp = at_link(url, (b.get("at") or "").strip())
+            lines.append(f"- {stamp} \u2014 {point}" if stamp
+                         else f"- {point}")
+        if lines:
+            blocks.append("\n".join(lines))
+        if url:
+            blocks.append(f"[Watch the episode]({url})")
+
+    blocks.append("That's a summary of what was said at the Local, not "
+                  "contract language, so it carries no citation.")
+    return "\n\n".join(blocks)
+
+
 def reviewed_episodes(limit=None):
     """Only what a person has checked. A draft is not an answer."""
     eps = (load_podcast() or {}).get("episodes") or []
@@ -802,6 +884,13 @@ def chat():
         if FOOD_TRUCK_RE.search(user_query):
             return jsonify({
                 "answer": food_truck_answer(plant),
+                "citations": [],
+                "kind": "plant_info",
+            })
+
+        if PODCAST_RE.search(user_query):
+            return jsonify({
+                "answer": podcast_answer(),
                 "citations": [],
                 "kind": "plant_info",
             })
