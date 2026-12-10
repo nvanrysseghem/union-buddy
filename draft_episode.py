@@ -75,6 +75,19 @@ roster afterwards, by digits.
 out rather than guessing.
 - Do not write a conclusion, an opinion, or anything about what members \
 should do.
+- NEVER quote. No quotation marks, no reproducing a speaker's words. \
+Quotation marks claim exact words and this transcript is a machine's \
+guess at them, so a quote attributed to a named person is a sentence \
+they may never have said. Say what was said, in your own plain words.
+- A point earns its place only if a member would know something they \
+need or do something differently. Leave out greetings, sign-offs, \
+banter, a speaker's own health or weekend, and anything that is only \
+somebody talking. Fewer bullets is the right answer for a quiet window; \
+none at all is fine.
+- If the captions stumble over a number -- repeating it, correcting \
+themselves, giving two in a row -- leave the number out and say the \
+point without it. "6,500 6,800 people, 1,400, it was the 1400, 144 \
+voted" is the transcript failing, not a figure.
 
 NAMES AND TERMS. You are given the Local's people and the plant's own \
 vocabulary. For each:
@@ -92,8 +105,9 @@ Return JSON only:
  "topics": ["short topic", ...],
  "resolved": [{"heard": "...", "wrote": "...", "listed": true|false}]}
 
-Give at most 3 bullets for this window, fewer if little was said, and \
-at most 2 topics. "listed" is true only when the garbled form appeared \
+Give at most 3 bullets for this window and at most 2 topics. Most \
+windows of a meeting hold one or two things worth a member's time; \
+give one if that is what is there, or none. "listed" is true only when the garbled form appeared \
 in that entry's known mis-spellings."""
 
 
