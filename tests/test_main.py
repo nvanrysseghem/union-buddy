@@ -6,6 +6,7 @@
 Exits non-zero on failure, so it can run before a deploy.
 """
 import json
+import re
 import sys
 
 from harness import (ROOT, Checks, FakeCollection, citations_from,
@@ -545,3 +546,45 @@ def test_no_podcast_file_is_not_an_error(tmp_path):
     r = main.app.test_client().get("/podcast")
     assert r.status_code == 200
     assert r.get_json()["episodes"] == []
+
+
+# ------------------------------------------------------------------ roster
+
+def _drafter():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "draft_episode", ROOT / "draft_episode.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_a_number_not_in_the_roster_never_reaches_a_member():
+    """A wrong number for the attendance counselor costs a member points.
+
+    There is no version of this worth guessing at, so a number survives
+    only when the roster has those exact digits.
+    """
+    de = _drafter()
+    bullets = [{"at": "2:39", "point": "Call the hall at 586-555-0199."}]
+    cut = de.check_phones(bullets, [{"name": "Someone"}])
+    assert "586-555-0199" not in bullets[0]["point"], bullets
+    assert "CHECK" in bullets[0]["point"], bullets
+    assert cut == ["586-555-0199"], cut
+
+
+def test_a_roster_number_is_printed_the_roster_way():
+    """The captions heard the right digits grouped wrong: 586-9786106."""
+    de = _drafter()
+    bullets = [{"at": "1:13", "point": "her number was 586-9786106."}]
+    de.check_phones(bullets, [{"name": "Latisa Hearns",
+                               "phone": "586-978-6106"}])
+    assert "586-978-6106" in bullets[0]["point"], bullets
+    assert "CHECK" not in bullets[0]["point"], bullets
+
+
+def test_with_no_roster_no_number_survives():
+    de = _drafter()
+    bullets = [{"at": "1:13", "point": "call 586-978-6106 or (313) 555-0100"}]
+    de.check_phones(bullets, [])
+    assert not re.search(r"\d{3}[\s.-]?\d{4}", bullets[0]["point"]), bullets

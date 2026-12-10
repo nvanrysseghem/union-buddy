@@ -1,0 +1,49 @@
+{
+  "_comment": [
+    "Who's who at the Local, so a summary gets their names right.",
+    "",
+    "The plant update videos have no written description, so the bullets",
+    "are drafted from automatic captions, and captions mangle names. The",
+    "October 2026 episode rendered the EAP reps as 'Misha Reed and Key",
+    "Bell'. Those are the two people a member in trouble is told to call.",
+    "",
+    "This list is given to the drafter, which uses it to spell a name",
+    "correctly when the garbled version is plainly one of these people,",
+    "and leaves anyone not on the list marked [CHECK] for you.",
+    "",
+    "PHONE NUMBERS ARE THE HARD RULE. A number never reaches a member",
+    "from the captions. The drafter keeps a number only when its digits",
+    "match one here, and prints it in this file's formatting; any other",
+    "number is cut out and flagged. Captions heard the attendance",
+    "counselor's number as '586-9786106' -- ten right digits grouped",
+    "wrong, and a member who misdials does not call in and takes points.",
+    "",
+    "aliases are optional: spellings the captions actually produced. They",
+    "are a hint, not a requirement -- the drafter also matches on sound",
+    "and on the role mentioned alongside the name.",
+    "",
+    "Fill this in from your own union materials, not from memory of a",
+    "recording. Leave phone out entirely rather than guess it.",
+    "",
+    "The two below are taken from the Local's own podcast episode title,",
+    "'A Presidential Tribute to Brother Charles Bell, EAP Representative",
+    "Mecia Reed and Holiday Conversation' -- so the spelling is theirs,",
+    "not mine. Check them anyway, and check the roles: that title does",
+    "not say Charles Bell is an EAP rep, the captions did."
+  ],
+
+  "people": [
+    {
+      "name": "Mecia Reed",
+      "role": "EAP Representative",
+      "aliases": ["Misha Reed", "Mesha Reed"],
+      "verified": false
+    },
+    {
+      "name": "Charles Bell",
+      "role": "",
+      "aliases": ["Key Bell", "Chuck Bell"],
+      "verified": false
+    }
+  ]
+}

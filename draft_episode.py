@@ -58,11 +58,77 @@ get wrong and what a reviewer must verify against the recording.
 said, leave it out rather than guessing.
 - Do not write a conclusion, an opinion, or anything about what members \
 should do.
+- You are given a roster of people at this Local. When a garbled name in \
+the transcript is plainly one of them -- by sound, or by the role \
+mentioned beside it -- write the roster spelling and do NOT mark it \
+[CHECK]. When you are not sure, write it as heard and mark it [CHECK]. \
+Never put a roster name on a point the roster person was not part of.
+- Write phone numbers exactly as the captions give them. They are \
+checked against the roster afterwards and cut if they do not match, so \
+do not reformat or repair them.
 
 Return JSON only:
 {"bullets": [{"at": "mm:ss", "point": "..."}], "topics": ["short topic", ...]}
 
 Aim for 6 to 12 bullets covering the whole video, and 3 to 6 topics."""
+
+
+
+ROSTER = Path(os.environ.get("ROSTER_FILE", "roster.json"))
+
+# Ten digits in any arrangement. The captions grouped the attendance
+# counselor's number as 586-9786106 -- right digits, wrong shape.
+PHONE = re.compile(r"\(?\d{3}\)?[\s.-]?\d{3,4}[\s.-]?\d{3,4}")
+
+
+def roster():
+    if not ROSTER.exists():
+        return []
+    try:
+        return json.loads(ROSTER.read_text()).get("people", [])
+    except ValueError as e:
+        sys.exit(f"roster.json is not valid JSON: {e}")
+
+
+def roster_block(people):
+    if not people:
+        return "(no roster on file -- mark every name [CHECK])"
+    out = []
+    for p in people:
+        bits = [p["name"]]
+        if p.get("role"):
+            bits.append(f"({p['role']})")
+        if p.get("aliases"):
+            bits.append("captions have written this as: "
+                        + ", ".join(p["aliases"]))
+        out.append("- " + " ".join(bits))
+    return "\n".join(out)
+
+
+def check_phones(bullets, people):
+    """A number reaches a member only if the roster has those digits.
+
+    Everything else is cut. A wrong number for the attendance counselor
+    costs a member points; there is no version of this worth guessing at.
+    """
+    known = {}
+    for p in people:
+        if p.get("phone"):
+            known[re.sub(r"\D", "", p["phone"])] = p["phone"]
+
+    cut = []
+    for b in bullets:
+        text = b.get("point") or ""
+
+        def fix(m):
+            digits = re.sub(r"\D", "", m.group(0))
+            if digits in known:
+                return known[digits]
+            cut.append(m.group(0))
+            return "[number not in roster -- CHECK]"
+
+        b["point"] = PHONE.sub(fix, text)
+    return cut
 
 
 def feed_episodes(limit=15):
@@ -106,6 +172,8 @@ def draft(video_id, title, published):
     import openai
     if not os.environ.get("OPENAI_API_KEY"):
         sys.exit("OPENAI_API_KEY is not set in this shell.")
+    people = roster()
+    print(f"  roster: {len(people)} name(s)", file=sys.stderr)
     segs = transcript(video_id)
     print(f"  {len(segs)} caption lines, {stamp(segs[-1]['start'])} long",
           file=sys.stderr)
@@ -114,17 +182,22 @@ def draft(video_id, title, published):
         model=MODEL,
         messages=[{"role": "system", "content": PROMPT},
                   {"role": "user", "content":
+                   f"People at this Local:\n{roster_block(people)}\n\n"
                    f"Video: {title}\n\n{as_text(segs)}"}],
         response_format={"type": "json_object"},
     )
     body = json.loads(rsp.choices[0].message.content)
+    bullets = body.get("bullets", [])
+    cut = check_phones(bullets, people)
+    for n in cut:
+        print(f"  cut a number not in the roster: {n}", file=sys.stderr)
     return {
         "id": video_id,
         "title": title,
         "published": published,
         "url": f"https://www.youtube.com/watch?v={video_id}",
         "reviewed": False,
-        "bullets": body.get("bullets", []),
+        "bullets": bullets,
         "topics": body.get("topics", []),
     }
 
@@ -187,8 +260,9 @@ def main():
     print(f"topics: {', '.join(entry['topics'])}\n")
     for b in entry["bullets"]:
         print(f"  {b.get('at', '?'):>6}  {b.get('point', '')}")
-    checks = sum(1 for b in entry["bullets"] if "[CHECK]" in b.get("point", ""))
-    print(f"\nDRAFT written to {OUT}. {checks} point(s) marked [CHECK].")
+    checks = sum(1 for b in entry["bullets"] if "CHECK" in b.get("point", ""))
+    print(f"\nDRAFT written to {OUT}. {checks} of {len(entry['bullets'])} "
+          f"point(s) need checking.")
     print("Read it against the recording, fix what is wrong, remove the")
     print('markers, set "reviewed": true, then commit. Until then members')
     print("see nothing.")
