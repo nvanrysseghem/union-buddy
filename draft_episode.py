@@ -51,9 +51,12 @@ Rules:
 tidy up a half-finished thought.
 - Write the bullet in plain shop-floor English, short sentences.
 - Give the timestamp where each point starts, as mm:ss.
-- Where a point depends on a name, a number, a date or a section of the \
-contract, put [CHECK] immediately after it. Those are what the captions \
-get wrong and what a reviewer must verify against the recording.
+- Where a point depends on a name, a date or a section of the contract, \
+put [CHECK] immediately after it. Those are what the captions get wrong \
+and what a reviewer must verify against the recording.
+- Do NOT put [CHECK] on a phone number. Numbers are checked against the \
+roster afterwards, by digits, and flagged there if they do not match. \
+Marking one here only buries the flags that mean something.
 - If the transcript is too garbled at some point to be sure what was \
 said, leave it out rather than guessing.
 - Do not write a conclusion, an opinion, or anything about what members \
@@ -126,11 +129,19 @@ def check_phones(bullets, people):
         def fix(m):
             digits = re.sub(r"\D", "", m.group(0))
             if digits in known:
-                return known[digits]
+                return known[digits] + "\x00"   # mark it verified
             cut.append(m.group(0))
             return "[number not in roster -- CHECK]"
 
-        b["point"] = PHONE.sub(fix, text)
+        text = PHONE.sub(fix, text)
+        # A verified number needs no marker, whatever the model decided. A
+        # review list is only read if everything in it means something.
+        text = re.sub(r"\x00(\s*\[CHECK\])?", "", text)
+        # ...and the cut marker says CHECK already, so a second one after
+        # it is just more to read past.
+        text = re.sub(r"(\[number not in roster -- CHECK\])\s*\[CHECK\]",
+                      r"\1", text)
+        b["point"] = text
     return cut
 
 
