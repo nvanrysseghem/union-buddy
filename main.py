@@ -307,6 +307,46 @@ def food_truck_answer(plant=None, now=None):
     return "\n".join(lines)
 
 
+
+# ------------------------------------------------------------------ podcast
+#
+# Summaries of the Local's plant update videos. Like the food trucks, not
+# from the books and never served as though it were -- but with a sharper
+# edge, because this puts words near the mouths of named people a member
+# works alongside. The captions these are drafted from are machine-made and
+# misname people, so an entry is served only once a human has read it
+# against the recording and set reviewed: true. draft_episode.py writes
+# drafts; nothing publishes itself.
+
+PODCAST_FILE = os.environ.get("PODCAST_FILE", "podcast.json")
+_podcast_cache = {"mtime": None, "data": None}
+
+
+def load_podcast():
+    try:
+        mtime = os.path.getmtime(PODCAST_FILE)
+    except OSError:
+        return None
+    if _podcast_cache["mtime"] == mtime:
+        return _podcast_cache["data"]
+    try:
+        with open(PODCAST_FILE) as fh:
+            data = json.load(fh)
+    except (OSError, ValueError) as e:
+        print(f"podcast.json unreadable: {e}", file=sys.stderr)
+        return None
+    _podcast_cache.update(mtime=mtime, data=data)
+    return data
+
+
+def reviewed_episodes(limit=None):
+    """Only what a person has checked. A draft is not an answer."""
+    eps = (load_podcast() or {}).get("episodes") or []
+    out = [e for e in eps if e.get("reviewed") is True]
+    out.sort(key=lambda e: e.get("published") or "", reverse=True)
+    return out[:limit] if limit else out
+
+
 def available_books(plant=None):
     """The books this member can actually be answered from."""
     mine = LOCAL_AGREEMENTS.get((plant or "").strip().lower())
@@ -882,6 +922,27 @@ def food_trucks():
     """
     plant = (request.args.get("plant") or "").strip().lower()
     return jsonify({"answer": food_truck_answer(plant), "kind": "plant_info"})
+
+
+@app.route("/podcast", methods=["GET"])
+def podcast():
+    """Reviewed episode summaries, newest first.
+
+    Drafts are withheld: an unreviewed summary of real people talking
+    about their own plant is not something to put in front of members.
+    """
+    eps = reviewed_episodes(limit=10)
+    return jsonify({
+        "episodes": [{
+            "title": e.get("title"),
+            "published": e.get("published"),
+            "url": e.get("url"),
+            "topics": e.get("topics") or [],
+            "bullets": [{"at": b.get("at"), "point": b.get("point")}
+                        for b in (e.get("bullets") or [])],
+        } for e in eps],
+        "kind": "plant_info",
+    })
 
 
 @app.route("/health", methods=["GET"])

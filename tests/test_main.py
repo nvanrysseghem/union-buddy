@@ -491,3 +491,57 @@ def test_a_missing_file_does_not_break_the_answer(tmp_path):
     main._trucks_cache.update(mtime=None, data=None)
     out = main.food_truck_answer(SHAP)
     assert "don't have a food truck schedule" in out, out
+
+
+# ----------------------------------------------------------------- podcast
+
+def _with_podcast(main, tmp, data):
+    import json as _json
+    path = tmp / "podcast.json"
+    path.write_text(_json.dumps(data))
+    main.PODCAST_FILE = str(path)
+    main._podcast_cache.update(mtime=None, data=None)
+    return main
+
+
+def test_an_unreviewed_draft_is_never_served(tmp_path):
+    """The whole reason for the review step.
+
+    A draft is machine-written from machine-made captions, about named
+    people a member works with. Until someone has checked it against the
+    recording it is not something to put in front of the plant.
+    """
+    main = load_main()
+    _with_podcast(main, tmp_path, {"episodes": [
+        {"id": "aaa", "title": "October 2026 Plant Updates",
+         "published": "2026-10-09", "reviewed": False,
+         "bullets": [{"at": "1:26", "point": "EAP reps are Misha Reed [CHECK]"}]},
+        {"id": "bbb", "title": "September 2026 Plant Updates",
+         "published": "2026-09-04", "reviewed": True,
+         "bullets": [{"at": "0:40", "point": "Line speed discussed."}]},
+    ]})
+    body = main.app.test_client().get("/podcast").get_json()
+    titles = [e["title"] for e in body["episodes"]]
+    assert titles == ["September 2026 Plant Updates"], titles
+    assert "Misha Reed" not in json.dumps(body)
+
+
+def test_episodes_come_back_newest_first(tmp_path):
+    main = load_main()
+    _with_podcast(main, tmp_path, {"episodes": [
+        {"id": "a", "title": "older", "published": "2026-08-01",
+         "reviewed": True, "bullets": []},
+        {"id": "b", "title": "newer", "published": "2026-10-09",
+         "reviewed": True, "bullets": []},
+    ]})
+    body = main.app.test_client().get("/podcast").get_json()
+    assert [e["title"] for e in body["episodes"]] == ["newer", "older"]
+
+
+def test_no_podcast_file_is_not_an_error(tmp_path):
+    main = load_main()
+    main.PODCAST_FILE = str(tmp_path / "nope.json")
+    main._podcast_cache.update(mtime=None, data=None)
+    r = main.app.test_client().get("/podcast")
+    assert r.status_code == 200
+    assert r.get_json()["episodes"] == []
