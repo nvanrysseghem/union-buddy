@@ -463,7 +463,10 @@ button.rail-head {
   flex: 1;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  padding: 16px var(--gutter) 24px;
+  /* --tail-pad is room reserved under the newest question so it can sit at
+     the top of the view while its answer fills in below. Script sets it;
+     the 24px base stays whatever the padding was before. */
+  padding: 16px var(--gutter) calc(24px + var(--tail-pad, 0px));
   scroll-behavior: smooth;
 }
 

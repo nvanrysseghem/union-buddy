@@ -414,6 +414,8 @@ document.addEventListener('DOMContentLoaded', () => {
     
     welcomeScreen.appendChild(promptsContainer);
     // Centres the block in the leftover height; dropped once a conversation starts.
+    // Tail padding from the previous conversation would push it off centre.
+    chat.style.removeProperty('--tail-pad');
     chat.classList.add('is-welcome');
     chat.appendChild(welcomeScreen);
   };
@@ -623,6 +625,76 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   // Append a message to the chat
+
+  // Reading a long answer should not mean scrolling back up to find its
+  // start. Chasing the bottom as text streams in does exactly that: the
+  // view jumps with every chunk and settles at the end, which is the one
+  // place the member has not read yet.
+  //
+  // So the question is the anchor. On asking, it moves to the top of the
+  // view and stays there while the answer fills the space below it, read
+  // from the first word without the page moving under them. A spacer
+  // makes that possible for the newest turn, which would otherwise have
+  // nothing beneath it to scroll against; it is only as tall as the gap
+  // left over, so a long answer leaves no dead space.
+  const SCROLL_PAD = 12;
+
+  // Padding on the container, not a spacer element: the streaming code
+  // finds the bubble it is filling with '.message.assistant:last-child',
+  // and a trailing div would break that into a new bubble per chunk.
+  const lastQuestion = () => {
+    if (!chat) return null;
+    const all = chat.querySelectorAll('.message.user');
+    return all.length ? all[all.length - 1] : null;
+  };
+
+  // Measuring costs a scroll position. Zeroing our own padding collapses
+  // scrollHeight, the browser clamps scrollTop to what is left that
+  // instant, and putting the padding back does not put the scroll back --
+  // so the question slid down the screen as its answer grew. Save it,
+  // restore it, and keep the restore out of the smooth scrolling so it is
+  // not animated into another visible jump.
+  const withoutAnimation = (fn) => {
+    const prev = chat.style.scrollBehavior;
+    chat.style.scrollBehavior = 'auto';
+    try { fn(); } finally { chat.style.scrollBehavior = prev; }
+  };
+
+  const sizeTailPad = () => {
+    if (!chat) return;
+    const anchor = lastQuestion();
+    if (!anchor) { chat.style.removeProperty('--tail-pad'); return; }
+    withoutAnimation(() => {
+      const keep = chat.scrollTop;
+      chat.style.setProperty('--tail-pad', '0px');
+      const room = chat.clientHeight;
+      // scrollHeight rather than summing offsetHeight: it counts the
+      // margins between bubbles, which offsetHeight leaves out.
+      const below = chat.scrollHeight - anchor.offsetTop;
+      chat.style.setProperty('--tail-pad',
+        Math.max(0, room - below - SCROLL_PAD) + 'px');
+      chat.scrollTop = keep;
+    });
+  };
+
+  const anchorLatestQuestion = () => {
+    const anchor = lastQuestion();
+    if (!chat || !anchor) return;
+    sizeTailPad();
+    chat.scrollTop = Math.max(0, anchor.offsetTop - SCROLL_PAD);
+  };
+
+  const scrollToEnd = () => {
+    if (!chat) return;
+    chat.style.removeProperty('--tail-pad');
+    chat.scrollTop = chat.scrollHeight;
+  };
+
+  // Rotating the phone or opening the keyboard changes how much room is
+  // left under the question, so the padding has to be recomputed or the
+  // anchor drifts.
+  window.addEventListener('resize', () => sizeTailPad());
+
   const appendMessage = (sender, text, isStreaming = false,
                          extraClass = '') => {
     if (!chat) return;
@@ -741,9 +813,16 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       chat.appendChild(msg);
     }
-    
-    // Scroll to bottom
-    chat.scrollTop = chat.scrollHeight;
+
+    if (sender === 'user') {
+      // The question goes to the top and the answer fills in below it.
+      anchorLatestQuestion();
+    } else {
+      // An answer arriving, or growing: keep the spacer honest so the
+      // question stays put, but do not move the view. Chasing the text is
+      // what made it jump.
+      sizeTailPad();
+    }
     
     // Add event listeners for buttons
     const copyButtons = msg.querySelectorAll('.copy-btn');
@@ -847,7 +926,9 @@ document.addEventListener('DOMContentLoaded', () => {
     chatStarted = true;
 
     turns.forEach(t => appendMessage(t.role, t.text));
-    chat.scrollTop = chat.scrollHeight;
+    // A chat being reopened is read from where it was left, not re-read
+    // from the last question.
+    scrollToEnd();
     renderRecentChats();
     if (window.innerWidth <= 860) closeSidebar();
   };
@@ -966,7 +1047,7 @@ document.addEventListener('DOMContentLoaded', () => {
       </div>
     `;
     chat.appendChild(msg);
-    chat.scrollTop = chat.scrollHeight;
+    sizeTailPad();
   };
 
   // Toggle send button state
