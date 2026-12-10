@@ -126,8 +126,8 @@
     {
       "q": "What is SUB pay?",
       "expect_source": "Exhibits C-F (SUB, Profit Sharing, Legal)",
-      "expect_citation": "Article II AMOUNT OF BENEFITS",
-      "_why": "Article II sets the benefit amount, which is what 'what is it' asks. Eligibility is its own question below.",
+      "expect_citation": "(1) Regular Benefits and Transitional Assistance",
+      "_why": "Article II alone matched seven subsections -- withholding tax, union dues, overpayments. This is the one with the benefit formula: 95% of weekly after-tax pay less $30.",
       "expect_page": 18
     },
     {
