@@ -1,25 +1,27 @@
 {
   "_comment": [
-    "The food truck schedule the Local posts, retyped here.",
+    "The food truck schedule, which the Local publishes on their own site.",
     "",
-    "This is NOT contract text and must never be served as if it were. It",
-    "has no citation, it is not in the Firestore index, and the answer that",
-    "carries it says plainly where it came from. The contract gets",
-    "renegotiated and the books are the authority; this is a convenience,",
-    "and a wrong lunch is a smaller harm than a wrong benefit only if the",
-    "member can tell which one they are reading.",
+    "The link is the answer. The Local posts the schedule as a flyer on",
+    "uaw1700.com, it changes monthly, and a scraper pointed at a flyer",
+    "needs OCR and breaks the moment the template changes -- quietly, and",
+    "with a confidently wrong lunch at the other end. Their page is always",
+    "current and one tap away, so Union Buddy sends members there.",
     "",
-    "posted_for  the Monday of the week this schedule covers (YYYY-MM-DD).",
-    "            Past that week the answer says the schedule is old rather",
-    "            than reading it out as though it were current.",
-    "source      where it was posted, so a member can go check it.",
-    "days        one entry per day that has trucks. Leave a day out and it",
-    "            is reported as nothing scheduled, not as unknown.",
+    "This is NOT contract text. It has no citation, it is not in the",
+    "Firestore index, and the answer carrying it says where it came from.",
     "",
-    "To update: edit this file, commit, and redeploy. Nothing else to do."
+    "days is OPTIONAL. Leave it empty and members just get the link, which",
+    "is never wrong. Fill it in when it is worth saving people the trip --",
+    "a shutdown week, a change everyone is asking about -- and set",
+    "posted_for to that week's Monday so the answer can tell when it has",
+    "gone stale. The link shows either way.",
+    "",
+    "To update: edit this file, commit, and redeploy."
   ],
 
-  "posted_for": null,
+  "url": "https://www.uaw1700.com/index.cfm?zone=/unionactive/private_view_page.cfm&page=FOOD20SCHEDULES",
   "source": "Local 1700",
+  "posted_for": null,
   "days": []
 }

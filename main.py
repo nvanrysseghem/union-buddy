@@ -222,8 +222,18 @@ def food_truck_answer(now=None):
     data = load_food_trucks()
     now = now or datetime.now(PLANT_TZ)
     where = (data or {}).get("source") or "the Local"
+    url = (data or {}).get("url")
 
+    # The link is the answer, and the only part of it that cannot go stale.
+    # Typed-in days are a convenience on top; without them this still works.
     if not data or not data.get("days"):
+        if url:
+            return (f"{where} posts the food truck schedule on their site, "
+                    f"and it changes month to month, so the current one is "
+                    f"always there:\n\n"
+                    f"[{where} food truck schedules]({url})\n\n"
+                    "This is plant information from " + where +
+                    ", not part of the contract.")
         return ("I don't have a food truck schedule posted right now. "
                 f"{where} posts it, so that is the place to check.")
 
@@ -238,9 +248,12 @@ def food_truck_answer(now=None):
     lines = []
     if week and (now.date() - week).days >= 7:
         lines.append(
-            f"The newest schedule I have is the week of "
-            f"{week.strftime('%B %-d')}, which is out of date. Here it is "
-            f"anyway, but check with {where} before you count on it.")
+            f"What I have here is the week of {week.strftime('%B %-d')}, "
+            f"which is out of date." +
+            (f" The current one is on the Local's site: "
+             f"[{where} food truck schedules]({url})"
+             if url else f" Check with {where}.") +
+            " For what it is worth, here is the old one:")
     elif week:
         lines.append(f"Food trucks for the week of {week.strftime('%B %-d')}, "
                      f"posted by {where}:")
@@ -271,6 +284,10 @@ def food_truck_answer(now=None):
         return (f"{where} posted a schedule but no trucks are listed on it.")
 
     lines.append("")
+    if url:
+        lines.append(f"The Local's own posting, always the current one: "
+                     f"[{where} food truck schedules]({url})")
+        lines.append("")
     lines.append("This is plant information from " + where +
                  ", not part of the contract.")
     return "\n".join(lines)

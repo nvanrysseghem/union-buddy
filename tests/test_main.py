@@ -354,9 +354,12 @@ def test_a_numbered_subsection_nests_under_its_section():
 
 # -------------------------------------------------------------- food trucks
 
+FOOD_URL = "https://www.uaw1700.com/index.cfm?page=FOOD20SCHEDULES"
+
 FOOD_FIXTURE = {
     "posted_for": "2026-12-07",
     "source": "Local 1700",
+    "url": FOOD_URL,
     "days": [
         {"day": "Tuesday", "trucks": [
             {"name": "Motor City Tacos", "where": "North lot",
@@ -431,7 +434,26 @@ def test_a_current_schedule_marks_today(tmp_path):
     assert "not part of the contract" in out, out
 
 
-def test_an_empty_schedule_points_at_the_local(tmp_path):
+def test_with_no_typed_days_the_link_is_the_answer(tmp_path):
+    """The link cannot go stale, so it is the thing that always ships."""
+    main = load_main()
+    _with_schedule(main, tmp_path,
+                   {"source": "Local 1700", "url": FOOD_URL, "days": []})
+    out = main.food_truck_answer()
+    assert FOOD_URL in out, out
+    assert "not part of the contract" in out, out
+
+
+def test_a_stale_schedule_leads_with_the_link(tmp_path):
+    """Out of date trucks must not be the first thing a member reads."""
+    from datetime import datetime
+    main = load_main()
+    _with_schedule(main, tmp_path, FOOD_FIXTURE)
+    out = main.food_truck_answer(now=datetime(2026, 12, 29, tzinfo=main.PLANT_TZ))
+    assert out.index(FOOD_URL) < out.index("Motor City Tacos"), out
+
+
+def test_an_empty_schedule_with_no_link_points_at_the_local(tmp_path):
     main = load_main()
     _with_schedule(main, tmp_path, {"source": "Local 1700", "days": []})
     out = main.food_truck_answer()
