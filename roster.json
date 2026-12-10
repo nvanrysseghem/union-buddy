@@ -38,7 +38,13 @@
     "so it is the useful thing to print. Add one as an alias on the right",
     "person once you know who it is, and the drafter will resolve it the",
     "way it already resolves 'Big Chuck Archer' to Charles Archard. Until",
-    "then it stays marked [CHECK], which is correct: nobody here knows."
+    "then it stays marked [CHECK], which is correct: nobody here knows.",
+    "",
+    "TERMS are the plant's own vocabulary, which the captions mangle the",
+    "same way they mangle names: 'Seduit' for Sedgwick, and acronyms a",
+    "general-purpose model has no reason to know. Same treatment -- when",
+    "the garbled version is plainly one of these, the drafter writes it",
+    "properly and does not flag it."
   ],
   "source": "uaw1700.com, Appointed Reps and Executive Board Members",
   "as_of": "2026-12-09",
@@ -393,6 +399,87 @@
       ],
       "aliases": [
         "Pat Hannawi"
+      ]
+    }
+  ],
+  "terms": [
+    {
+      "term": "Sedgwick",
+      "what": "the leave and disability administrator",
+      "aliases": [
+        "Seduit",
+        "Sedwick",
+        "Sedgewick",
+        "Sejewick"
+      ]
+    },
+    {
+      "term": "SWI",
+      "what": "standardized work instruction",
+      "aliases": [
+        "S W I",
+        "swee"
+      ]
+    },
+    {
+      "term": "66C",
+      "what": "a transfer request under Section (66)(c)",
+      "aliases": [
+        "66 C",
+        "sixty-six C",
+        "66c"
+      ]
+    },
+    {
+      "term": "IE",
+      "what": "industrial engineering",
+      "aliases": [
+        "I E"
+      ]
+    },
+    {
+      "term": "PAA",
+      "what": "Paid Absence Allowance",
+      "aliases": [
+        "P A A",
+        "pay"
+      ]
+    },
+    {
+      "term": "SUB",
+      "what": "Supplemental Unemployment Benefit",
+      "aliases": [
+        "S U B"
+      ]
+    },
+    {
+      "term": "TAP",
+      "what": "Tuition Assistance Program",
+      "aliases": [
+        "T A P"
+      ]
+    },
+    {
+      "term": "SHAP",
+      "what": "Sterling Heights Assembly Plant",
+      "aliases": [
+        "shap",
+        "S H A P"
+      ]
+    },
+    {
+      "term": "EAP",
+      "what": "Employee Assistance Program",
+      "aliases": [
+        "E A P"
+      ]
+    },
+    {
+      "term": "Ram 1500",
+      "what": "the truck built at SHAP",
+      "aliases": [
+        "RAM 1500",
+        "ram fifteen hundred"
       ]
     }
   ]

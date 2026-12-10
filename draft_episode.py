@@ -64,6 +64,9 @@ should do.
 - Never write a bullet that is only a list of who is present or who is \
 missing. A member does not need the roll call. Name a person when what \
 they said or did is the point, and not otherwise.
+- You are also given the plant's own terms and acronyms. Treat them \
+exactly as the roster of people: write the proper form when the garbled \
+version is plainly one of them, and do not mark it [CHECK].
 - You are given a roster of people at this Local. When a garbled name in \
 the transcript is plainly one of them -- by sound, or by the role \
 mentioned beside it -- write the roster spelling and do NOT mark it \
@@ -87,13 +90,28 @@ ROSTER = Path(os.environ.get("ROSTER_FILE", "roster.json"))
 PHONE = re.compile(r"\(?\d{3}\)?[\s.-]?\d{3,4}[\s.-]?\d{3,4}")
 
 
-def roster():
+def roster(key="people"):
     if not ROSTER.exists():
         return []
     try:
-        return json.loads(ROSTER.read_text()).get("people", [])
+        return json.loads(ROSTER.read_text()).get(key, [])
     except ValueError as e:
         sys.exit(f"roster.json is not valid JSON: {e}")
+
+
+def terms_block(terms):
+    if not terms:
+        return "(none on file)"
+    out = []
+    for t in terms:
+        bits = [f"- {t['term']}"]
+        if t.get("what"):
+            bits.append(f"({t['what']})")
+        if t.get("aliases"):
+            bits.append("captions have written this as: "
+                        + ", ".join(t["aliases"]))
+        out.append(" ".join(bits))
+    return "\n".join(out)
 
 
 def roster_block(people):
@@ -186,8 +204,9 @@ def draft(video_id, title, published):
     import openai
     if not os.environ.get("OPENAI_API_KEY"):
         sys.exit("OPENAI_API_KEY is not set in this shell.")
-    people = roster()
-    print(f"  roster: {len(people)} name(s)", file=sys.stderr)
+    people, terms = roster(), roster("terms")
+    print(f"  roster: {len(people)} name(s), {len(terms)} term(s)",
+          file=sys.stderr)
     segs = transcript(video_id)
     print(f"  {len(segs)} caption lines, {stamp(segs[-1]['start'])} long",
           file=sys.stderr)
@@ -197,6 +216,7 @@ def draft(video_id, title, published):
         messages=[{"role": "system", "content": PROMPT},
                   {"role": "user", "content":
                    f"People at this Local:\n{roster_block(people)}\n\n"
+                   f"Plant terms:\n{terms_block(terms)}\n\n"
                    f"Video: {title}\n\n{as_text(segs)}"}],
         response_format={"type": "json_object"},
     )
@@ -280,6 +300,12 @@ def main():
     print("Read it against the recording, fix what is wrong, remove the")
     print('markers, set "reviewed": true, then commit. Until then members')
     print("see nothing.")
+    print()
+    print("Check what is MISSING as well as what is wrong. Two runs over")
+    print("the same episode do not pick the same points, so something that")
+    print("mattered last time can quietly drop out -- and a summary that")
+    print("keeps a warning but loses the reassurance beside it reads worse")
+    print("than no summary.")
     return 0
 
 
