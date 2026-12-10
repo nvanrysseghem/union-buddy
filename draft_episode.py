@@ -40,8 +40,21 @@ MODEL = os.environ.get("SUMMARY_MODEL", "gpt-5-mini")
 # What the summary may and may not do. The rules are narrow on purpose:
 # the input is machine-made text of real, named people talking about their
 # own plant, and the cost of a confident mistake lands on them.
+# What the summary may and may not do. The rules are narrow on purpose:
+# the input is machine-made text of real, named people talking about their
+# own plant, and the cost of a confident mistake lands on them.
+#
+# One pass over fifty minutes, asked for a dozen points, has to choose
+# hard -- and the choosing was not stable. Two runs over the October 2026
+# episode disagreed about whether to keep "the company is not talking
+# about laying off anybody", which is the sentence members care most
+# about. So the transcript is cut into windows and each is asked for what
+# it holds. Nothing has to beat the rest of the episode to survive.
 PROMPT = """You are drafting bullet points for members of UAW Local 1700 \
 about a plant update video, from an automatic transcript.
+
+You are given ONE WINDOW of the video, not the whole thing. Report what \
+is in this window. Do not summarise the episode.
 
 The transcript is machine-made. It misspells names, plant terms and \
 acronyms. Treat every proper noun in it as uncertain.
@@ -51,36 +64,37 @@ Rules:
 tidy up a half-finished thought.
 - Write the bullet in plain shop-floor English, short sentences.
 - Give the timestamp where each point starts, as mm:ss.
-- Where a point depends on a name, a date or a section of the contract, \
-put [CHECK] immediately after it. Those are what the captions get wrong \
-and what a reviewer must verify against the recording.
-- Do NOT put [CHECK] on a phone number. Numbers are checked against the \
-roster afterwards, by digits, and flagged there if they do not match. \
-Marking one here only buries the flags that mean something.
-- If the transcript is too garbled at some point to be sure what was \
-said, leave it out rather than guessing.
-- Do not write a conclusion, an opinion, or anything about what members \
-should do.
 - Never write a bullet that is only a list of who is present or who is \
 missing. A member does not need the roll call. Name a person when what \
 they said or did is the point, and not otherwise.
-- You are also given the plant's own terms and acronyms. Treat them \
-exactly as the roster of people: write the proper form when the garbled \
-version is plainly one of them, and do not mark it [CHECK].
-- You are given a roster of people at this Local. When a garbled name in \
-the transcript is plainly one of them -- by sound, or by the role \
-mentioned beside it -- write the roster spelling and do NOT mark it \
-[CHECK]. When you are not sure, write it as heard and mark it [CHECK]. \
-Never put a roster name on a point the roster person was not part of.
-- Write phone numbers exactly as the captions give them. They are \
-checked against the roster afterwards and cut if they do not match, so \
-do not reformat or repair them.
+- Where a point depends on a name, a date or a section of the contract, \
+put [CHECK] immediately after it.
+- Do NOT put [CHECK] on a phone number. Numbers are checked against the \
+roster afterwards, by digits.
+- If the transcript is too garbled to be sure what was said, leave it \
+out rather than guessing.
+- Do not write a conclusion, an opinion, or anything about what members \
+should do.
+
+NAMES AND TERMS. You are given the Local's people and the plant's own \
+vocabulary. For each:
+- If the garbled form is listed among that entry's known mis-spellings, \
+write the proper form and do NOT mark it [CHECK].
+- If it is not listed but you judge it to be that person or term anyway, \
+write the proper form AND mark it [CHECK]. That is a guess, however \
+good, and the reviewer must be the one to accept it.
+- If you cannot place it, write it as heard and mark it [CHECK].
+Report every substitution you made in "resolved", including the ones \
+you were confident about.
 
 Return JSON only:
-{"bullets": [{"at": "mm:ss", "point": "..."}], "topics": ["short topic", ...]}
+{"bullets": [{"at": "mm:ss", "point": "..."}],
+ "topics": ["short topic", ...],
+ "resolved": [{"heard": "...", "wrote": "...", "listed": true|false}]}
 
-Aim for 6 to 12 bullets covering the whole video, and 3 to 6 topics."""
-
+Give at most 3 bullets for this window, fewer if little was said, and \
+at most 2 topics. "listed" is true only when the garbled form appeared \
+in that entry's known mis-spellings."""
 
 
 ROSTER = Path(os.environ.get("ROSTER_FILE", "roster.json"))
@@ -200,6 +214,26 @@ def as_text(segments):
     return "\n".join(f"[{stamp(s['start'])}] {s['text']}" for s in segments)
 
 
+WINDOW = int(os.environ.get("WINDOW_SECONDS", "600"))   # ten minutes
+
+
+def windows(segments, span=WINDOW):
+    """Cut the transcript into spans, so no part has to win to survive."""
+    if not segments:
+        return []
+    out, cur, edge = [], [], span
+    for seg in segments:
+        while seg["start"] >= edge:
+            if cur:
+                out.append(cur)
+                cur = []
+            edge += span
+        cur.append(seg)
+    if cur:
+        out.append(cur)
+    return out
+
+
 def draft(video_id, title, published):
     import openai
     if not os.environ.get("OPENAI_API_KEY"):
@@ -208,23 +242,50 @@ def draft(video_id, title, published):
     print(f"  roster: {len(people)} name(s), {len(terms)} term(s)",
           file=sys.stderr)
     segs = transcript(video_id)
-    print(f"  {len(segs)} caption lines, {stamp(segs[-1]['start'])} long",
-          file=sys.stderr)
+    parts = windows(segs)
+    print(f"  {len(segs)} caption lines, {stamp(segs[-1]['start'])} long, "
+          f"{len(parts)} window(s)", file=sys.stderr)
 
-    rsp = openai.chat.completions.create(
-        model=MODEL,
-        messages=[{"role": "system", "content": PROMPT},
-                  {"role": "user", "content":
-                   f"People at this Local:\n{roster_block(people)}\n\n"
-                   f"Plant terms:\n{terms_block(terms)}\n\n"
-                   f"Video: {title}\n\n{as_text(segs)}"}],
-        response_format={"type": "json_object"},
-    )
-    body = json.loads(rsp.choices[0].message.content)
-    bullets = body.get("bullets", [])
+    bullets, topics, resolved = [], [], []
+    for n, part in enumerate(parts, 1):
+        lo, hi = stamp(part[0]["start"]), stamp(part[-1]["start"])
+        print(f"  window {n}/{len(parts)}  {lo}-{hi}", end="\r",
+              file=sys.stderr)
+        rsp = openai.chat.completions.create(
+            model=MODEL,
+            messages=[{"role": "system", "content": PROMPT},
+                      {"role": "user", "content":
+                       f"People at this Local:\n{roster_block(people)}\n\n"
+                       f"Plant terms:\n{terms_block(terms)}\n\n"
+                       f"Video: {title}\n"
+                       f"This window covers {lo} to {hi}.\n\n"
+                       f"{as_text(part)}"}],
+            response_format={"type": "json_object"},
+        )
+        body = json.loads(rsp.choices[0].message.content)
+        bullets += body.get("bullets", [])
+        topics += body.get("topics", [])
+        resolved += body.get("resolved", [])
+    print(file=sys.stderr)
+
+    def seconds(b):
+        try:
+            m, sec = (b.get("at") or "0:00").split(":")
+            return int(m) * 60 + int(sec)
+        except ValueError:
+            return 0
+
+    bullets.sort(key=seconds)
     cut = check_phones(bullets, people)
-    for n in cut:
-        print(f"  cut a number not in the roster: {n}", file=sys.stderr)
+    for num in cut:
+        print(f"  cut a number not in the roster: {num}", file=sys.stderr)
+
+    seen, uniq = set(), []
+    for t in topics:
+        if t.lower() not in seen:
+            seen.add(t.lower())
+            uniq.append(t)
+
     return {
         "id": video_id,
         "title": title,
@@ -232,7 +293,8 @@ def draft(video_id, title, published):
         "url": f"https://www.youtube.com/watch?v={video_id}",
         "reviewed": False,
         "bullets": bullets,
-        "topics": body.get("topics", []),
+        "topics": uniq,
+        "resolved": resolved,
     }
 
 
@@ -294,6 +356,21 @@ def main():
     print(f"topics: {', '.join(entry['topics'])}\n")
     for b in entry["bullets"]:
         print(f"  {b.get('at', '?'):>6}  {b.get('point', '')}")
+    guesses = [r for r in entry.get("resolved", []) if not r.get("listed")]
+    listed = [r for r in entry.get("resolved", []) if r.get("listed")]
+    if listed:
+        print("  names the roster knew:")
+        for r in listed:
+            print(f"    {r.get('heard','?')}  ->  {r.get('wrote','?')}")
+    if guesses:
+        print("\n  NAMES IT GUESSED AT -- not in the roster's known "
+              "mis-spellings:")
+        for r in guesses:
+            print(f"    {r.get('heard','?')}  ->  {r.get('wrote','?')}")
+        print("  Each is a judgement call, not a lookup. Accept it by")
+        print("  adding the heard form to that person's aliases, or fix it.")
+    print()
+
     checks = sum(1 for b in entry["bullets"] if "CHECK" in b.get("point", ""))
     print(f"\nDRAFT written to {OUT}. {checks} of {len(entry['bullets'])} "
           f"point(s) need checking.")

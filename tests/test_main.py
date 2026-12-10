@@ -588,3 +588,28 @@ def test_with_no_roster_no_number_survives():
     bullets = [{"at": "1:13", "point": "call 586-978-6106 or (313) 555-0100"}]
     de.check_phones(bullets, [])
     assert not re.search(r"\d{3}[\s.-]?\d{4}", bullets[0]["point"]), bullets
+
+
+def test_windows_cover_the_whole_transcript_with_no_gaps():
+    """Every caption line lands in exactly one window.
+
+    The point of windowing is that nothing has to beat the rest of the
+    episode to be reported, so a line falling through the cracks would
+    defeat it.
+    """
+    de = _drafter()
+    segs = [{"start": i * 4.0, "text": f"line {i}"} for i in range(765)]
+    parts = de.windows(segs, span=600)
+    assert sum(len(p) for p in parts) == len(segs)
+    flat = [s for p in parts for s in p]
+    assert flat == segs, "lines were reordered or duplicated"
+    assert all(p for p in parts), "an empty window was emitted"
+
+
+def test_a_long_silence_does_not_make_empty_windows():
+    """Nothing said for twenty minutes must not produce blank windows."""
+    de = _drafter()
+    segs = [{"start": 0.0, "text": "hello"}, {"start": 1800.0, "text": "bye"}]
+    parts = de.windows(segs, span=600)
+    assert all(p for p in parts), parts
+    assert sum(len(p) for p in parts) == 2
