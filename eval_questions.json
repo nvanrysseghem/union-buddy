@@ -134,7 +134,8 @@
       "q": "When am I eligible for SUB pay?",
       "expect_source": "Exhibits C-F (SUB, Profit Sharing, Legal)",
       "expect_citation": "(1) Eligibility for a Regular Benefit",
-      "_why": "Split out of 'What is SUB pay and when am I eligible for it?', which asked two things and could not be answered by one section."
+      "_why": "Split out of 'What is SUB pay and when am I eligible for it?', which asked two things and could not be answered by one section.",
+      "known_gap": "The section is 4,203 characters of ONE sentence -- 'shall be eligible ... if with respect to such week he: (a) ... (i) ... (ii) ...' -- so the breadcrumb prepended for embedding is about 2% of the text and the heading word ELIGIBILITY washes out against State System and disqualification vocabulary. It cannot be split either: the chunker splits on paragraph boundaries and this is one paragraph, while split_oversize only fires at 14,000 characters. Expected to pass once oversized single-paragraph chunks stop diluting their own heading."
     },
     {
       "q": "How is my profit sharing check calculated?",
