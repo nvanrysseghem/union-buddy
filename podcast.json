@@ -1,0 +1,141 @@
+{
+  "_comment": [
+    "Summaries of the Local's plant update videos, for members.",
+    "",
+    "DRAFTS ARE NOT SHOWN TO MEMBERS. draft_episode.py writes an entry",
+    "with reviewed: false; it is served only once you have read it",
+    "against the recording, corrected it, and set reviewed: true.",
+    "",
+    "The captions are machine-made and misname people. Anything marked",
+    " is a name, number, date or contract section the summary",
+    "depends on -- verify each one and take the marker out.",
+    "",
+    "This is NOT contract text and carries no citation. It is a summary",
+    "of what was said, not the Local speaking."
+  ],
+  "episodes": [
+    {
+      "id": "cp4kGfNyujs",
+      "title": "October 2026 Plant Updates",
+      "published": "2026-10-09",
+      "url": "https://www.youtube.com/watch?v=cp4kGfNyujs",
+      "reviewed": true,
+      "bullets": [
+        {
+          "at": "01:13",
+          "point": "EAP representatives Mecia Reed and Keely Bell are available and confidential for help with drugs, alcohol, gambling, housing, child care, and other issues."
+        },
+        {
+          "at": "02:00",
+          "point": "Attendance counselor Latiska Hearn. Phone 586-978-6106. Leave a message and she will call you back."
+        },
+        {
+          "at": "05:34",
+          "point": "Plant notified leadership they are counseling first shift (already posted). Second shift counseling is a strong possibility but not confirmed. Plant is not talking about long-term or short-term layoffs or eliminating a shift."
+        },
+        {
+          "at": "10:15",
+          "point": "Michael Spencer said membership will be informed by the podcast and the newsletter, and a special meeting would be called here at the local if needed."
+        },
+        {
+          "at": "11:43",
+          "point": "Second-shift members were told to stay by their phones and check email for updates because things in the industry can change in an instant."
+        },
+        {
+          "at": "13:15",
+          "point": "Speaker said emergency status ended in July, and water tumblers will be passed out next week that memorialize the period June 25 to July 2026."
+        },
+        {
+          "at": "20:35",
+          "point": "Members urged to get actively involved and prepare for 2028; save money now."
+        },
+        {
+          "at": "21:57",
+          "point": "Members warned that corporate security is finding people smoking weed in cars, finding guns, and people having sex in cars on company property."
+        },
+        {
+          "at": "25:17",
+          "point": "Union dues do not guarantee reinstatement after discharge; most of a $100 dues payment goes to healthcare and international strike funds and the local gets about $10."
+        },
+        {
+          "at": "30:00",
+          "point": "Michael Spencer warned the full weight of accountability is coming, said turbulent times are coming and 2028 is approaching, and urged members to start preparing now."
+        },
+        {
+          "at": "32:36",
+          "point": "Jebraun Wilson said grievances are not automatically won, that more grievances slow resolution, and that terminated members may be out a while and are not guaranteed to be brought back even when the union pushes to the next step."
+        },
+        {
+          "at": "33:49",
+          "point": "Jebraun Wilson gave medical and attendance instructions: contact your doctor promptly, complete Sedgwick paperwork, call the company first when calling in on illness, call initially for at least a week and give correct dates (especially third shift) or you will get points; he also said the union has no control over 66C transfers and warned IE is looking to cut jobs so stay on your job and follow the SWI."
+        },
+        {
+          "at": "40:34",
+          "point": "Local 1700 membership: internal and international elections are ongoing and only a small number of plant employees voted; fill out and submit contract proposals online electronically."
+        },
+        {
+          "at": "48:24",
+          "point": "Materials and uncertified employees: if you don't have a cart license or certification, stay off tuggers, hyos and material carts and remove keys to prevent unauthorized use."
+        },
+        {
+          "at": "49:24",
+          "point": "Local 1700 communications: official information will be posted on the local website; leadership may issue a newsletter, a letter, or call a special meeting if necessary—follow official plant posts for work directions."
+        }
+      ],
+      "topics": [
+        "EAP",
+        "Attendance and plant staffing",
+        "Member communications",
+        "Emergency status / giveaway",
+        "2028 preparation",
+        "parking-lot conduct and union representation",
+        "2028 and accountability",
+        "medical/attendance, transfers, and job cuts",
+        "member participation / elections",
+        "safety and official communications"
+      ],
+      "resolved": [
+        {
+          "heard": "Misha Reed",
+          "wrote": "Mecia Reed",
+          "listed": true
+        },
+        {
+          "heard": "Key Bell",
+          "wrote": "Keely Bell",
+          "listed": true
+        },
+        {
+          "heard": "Latisa Hearns",
+          "wrote": "Latiska Hearn",
+          "listed": true
+        },
+        {
+          "heard": "President Spencer",
+          "wrote": "Michael Spencer",
+          "listed": false
+        },
+        {
+          "heard": "Mike",
+          "wrote": "Michael Spencer",
+          "listed": true
+        },
+        {
+          "heard": "Jabbron",
+          "wrote": "Jebraun Wilson",
+          "listed": true
+        },
+        {
+          "heard": "Seduit",
+          "wrote": "Sedgwick",
+          "listed": true
+        },
+        {
+          "heard": "66 C's",
+          "wrote": "66C",
+          "listed": true
+        }
+      ]
+    }
+  ]
+}
