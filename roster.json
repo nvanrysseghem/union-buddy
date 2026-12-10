@@ -31,7 +31,14 @@
     "the role named alongside.",
     "",
     "To update: edit this file, commit, and redeploy. Re-run draft_episode",
-    "on any episode drafted before a correction to pick it up."
+    "on any episode drafted before a correction to pick it up.",
+    "",
+    "NICKNAMES. People are introduced on the podcast by handles -- 'Big",
+    "Sauce', 'Jay Mack' -- and a handle is often how members know them,",
+    "so it is the useful thing to print. Add one as an alias on the right",
+    "person once you know who it is, and the drafter will resolve it the",
+    "way it already resolves 'Big Chuck Archer' to Charles Archard. Until",
+    "then it stays marked [CHECK], which is correct: nobody here knows."
   ],
   "source": "uaw1700.com, Appointed Reps and Executive Board Members",
   "as_of": "2026-12-09",

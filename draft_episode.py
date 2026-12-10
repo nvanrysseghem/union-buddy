@@ -58,6 +58,9 @@ get wrong and what a reviewer must verify against the recording.
 said, leave it out rather than guessing.
 - Do not write a conclusion, an opinion, or anything about what members \
 should do.
+- Never write a bullet that is only a list of who is present or who is \
+missing. A member does not need the roll call. Name a person when what \
+they said or did is the point, and not otherwise.
 - You are given a roster of people at this Local. When a garbled name in \
 the transcript is plainly one of them -- by sound, or by the role \
 mentioned beside it -- write the roster spelling and do NOT mark it \
