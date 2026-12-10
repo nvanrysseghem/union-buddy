@@ -357,16 +357,22 @@ def test_a_numbered_subsection_nests_under_its_section():
 FOOD_URL = "https://www.uaw1700.com/index.cfm?page=FOOD20SCHEDULES"
 
 FOOD_FIXTURE = {
-    "posted_for": "2026-12-07",
-    "source": "Local 1700",
-    "url": FOOD_URL,
-    "days": [
-        {"day": "Tuesday", "trucks": [
-            {"name": "Motor City Tacos", "where": "North lot",
-             "hours": "11:00 - 1:30"}]},
-        {"day": "Thursday", "trucks": [{"name": "Coney Express"}]},
-    ],
+    "plants": {
+        "sterling-heights": {
+            "posted_for": "2026-12-07",
+            "source": "Local 1700",
+            "url": FOOD_URL,
+            "days": [
+                {"day": "Tuesday", "trucks": [
+                    {"name": "Motor City Tacos", "where": "North lot",
+                     "hours": "11:00 - 1:30"}]},
+                {"day": "Thursday", "trucks": [{"name": "Coney Express"}]},
+            ],
+        }
+    }
 }
+
+SHAP = "sterling-heights"
 
 
 def _with_schedule(main, tmp, data):
@@ -397,7 +403,7 @@ def test_a_food_truck_question_never_reaches_the_books(tmp_path):
     for q in ("what food trucks are here today?",
               "is there a lunch truck tomorrow",
               "WHAT'S FOR LUNCH"):
-        r = client.post("/chat", json={"query": q})
+        r = client.post("/chat", json={"query": q, "plantLocation": SHAP})
         assert r.status_code == 200, (q, r.status_code)
         body = r.get_json()
         assert body["citations"] == [], q
@@ -418,7 +424,7 @@ def test_a_stale_schedule_says_so(tmp_path):
     main = load_main()
     _with_schedule(main, tmp_path, FOOD_FIXTURE)
     later = datetime(2026, 12, 29, tzinfo=main.PLANT_TZ)   # three weeks on
-    out = main.food_truck_answer(now=later)
+    out = main.food_truck_answer(SHAP, now=later)
     assert "out of date" in out.lower(), out
     assert "Motor City Tacos" in out, out       # still shown, just flagged
 
@@ -428,7 +434,7 @@ def test_a_current_schedule_marks_today(tmp_path):
     main = load_main()
     _with_schedule(main, tmp_path, FOOD_FIXTURE)
     tuesday = datetime(2026, 12, 8, tzinfo=main.PLANT_TZ)
-    out = main.food_truck_answer(now=tuesday)
+    out = main.food_truck_answer(SHAP, now=tuesday)
     assert "Tuesday (today)" in out, out
     assert "out of date" not in out.lower(), out
     assert "not part of the contract" in out, out
@@ -437,9 +443,9 @@ def test_a_current_schedule_marks_today(tmp_path):
 def test_with_no_typed_days_the_link_is_the_answer(tmp_path):
     """The link cannot go stale, so it is the thing that always ships."""
     main = load_main()
-    _with_schedule(main, tmp_path,
-                   {"source": "Local 1700", "url": FOOD_URL, "days": []})
-    out = main.food_truck_answer()
+    _with_schedule(main, tmp_path, {"plants": {SHAP: {
+        "source": "Local 1700", "url": FOOD_URL, "days": []}}})
+    out = main.food_truck_answer(SHAP)
     assert FOOD_URL in out, out
     assert "not part of the contract" in out, out
 
@@ -449,21 +455,39 @@ def test_a_stale_schedule_leads_with_the_link(tmp_path):
     from datetime import datetime
     main = load_main()
     _with_schedule(main, tmp_path, FOOD_FIXTURE)
-    out = main.food_truck_answer(now=datetime(2026, 12, 29, tzinfo=main.PLANT_TZ))
+    out = main.food_truck_answer(SHAP, now=datetime(2026, 12, 29, tzinfo=main.PLANT_TZ))
     assert out.index(FOOD_URL) < out.index("Motor City Tacos"), out
 
 
 def test_an_empty_schedule_with_no_link_points_at_the_local(tmp_path):
     main = load_main()
-    _with_schedule(main, tmp_path, {"source": "Local 1700", "days": []})
-    out = main.food_truck_answer()
+    _with_schedule(main, tmp_path, {"plants": {SHAP: {
+        "source": "Local 1700", "days": []}}})
+    out = main.food_truck_answer(SHAP)
     assert "don't have a food truck schedule" in out, out
-    assert "Local 1700" in out, out
+
+
+def test_another_plant_is_not_given_sterling_heights_trucks(tmp_path):
+    """Telling Warren Truck about SHAP's lunch is worse than saying nothing."""
+    main = load_main()
+    _with_schedule(main, tmp_path, FOOD_FIXTURE)
+    out = main.food_truck_answer("warren-truck")
+    assert "Motor City Tacos" not in out, out
+    assert FOOD_URL not in out, out
+    assert "for your plant" in out, out
+
+
+def test_no_plant_chosen_asks_which_plant(tmp_path):
+    main = load_main()
+    _with_schedule(main, tmp_path, FOOD_FIXTURE)
+    out = main.food_truck_answer("")
+    assert "which plant" in out.lower(), out
+    assert FOOD_URL not in out, out
 
 
 def test_a_missing_file_does_not_break_the_answer(tmp_path):
     main = load_main()
     main.FOOD_TRUCKS_FILE = str(tmp_path / "nope.json")
     main._trucks_cache.update(mtime=None, data=None)
-    out = main.food_truck_answer()
+    out = main.food_truck_answer(SHAP)
     assert "don't have a food truck schedule" in out, out

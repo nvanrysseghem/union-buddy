@@ -213,20 +213,34 @@ def load_food_trucks():
     return data
 
 
-def food_truck_answer(now=None):
-    """Answer the food truck question, or say why there is nothing to give.
+def food_truck_answer(plant=None, now=None):
+    """Answer the food truck question for this member's plant.
 
     Returns plain text. No citation: this is not from the books, and
     dressing it up as though it were is the whole thing to avoid.
+
+    Keyed by plant, because the trucks at Sterling Heights tell a member
+    at Warren Truck nothing and telling them confidently is worse than
+    saying nothing.
     """
-    data = load_food_trucks()
     now = now or datetime.now(PLANT_TZ)
-    where = (data or {}).get("source") or "the Local"
-    url = (data or {}).get("url")
+    plants = (load_food_trucks() or {}).get("plants") or {}
+    data = plants.get((plant or "").strip().lower())
+
+    if not data:
+        if plant:
+            return ("I don't have a food truck schedule for your plant. "
+                    "Your Local is the place to check.")
+        return ("I don't know which plant you are at, so I can't tell you "
+                "whose food truck schedule to look at. Pick your plant and "
+                "ask again.")
+
+    where = data.get("source") or "the Local"
+    url = data.get("url")
 
     # The link is the answer, and the only part of it that cannot go stale.
     # Typed-in days are a convenience on top; without them this still works.
-    if not data or not data.get("days"):
+    if not data.get("days"):
         if url:
             return (f"{where} posts the food truck schedule on their site, "
                     f"and it changes month to month, so the current one is "
@@ -747,7 +761,7 @@ def chat():
         # render it as what it is.
         if FOOD_TRUCK_RE.search(user_query):
             return jsonify({
-                "answer": food_truck_answer(),
+                "answer": food_truck_answer(plant),
                 "citations": [],
                 "kind": "plant_info",
             })
@@ -861,12 +875,13 @@ def index():
 
 @app.route("/food-trucks", methods=["GET"])
 def food_trucks():
-    """The schedule as text, for the Resources panel.
+    """The schedule as text for one plant.
 
     Same words the chat answer gives, so a member who reads it in one place
     and asks about it in the other is told the same thing.
     """
-    return jsonify({"answer": food_truck_answer(), "kind": "plant_info"})
+    plant = (request.args.get("plant") or "").strip().lower()
+    return jsonify({"answer": food_truck_answer(plant), "kind": "plant_info"})
 
 
 @app.route("/health", methods=["GET"])

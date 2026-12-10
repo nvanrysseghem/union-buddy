@@ -41,7 +41,15 @@ document.addEventListener('DOMContentLoaded', () => {
       // member nothing the name hasn't, and it was squeezing the name into
       // an ellipsis. A host label earns its place only where the
       // destination isn't obvious, as fcagroup.com does behind "The Hub".
-      { name: 'Local 1700 website', url: 'https://www.uaw1700.com/', kind: 'link' }
+      { name: 'Local 1700 website', url: 'https://www.uaw1700.com/', kind: 'link' },
+      // Food trucks belong here rather than under Resources. Resources
+      // puts questions to the books; this is a place to go, so it needs no
+      // explaining of why it arrives without a citation. It is also per
+      // plant, as the schedule is: Sterling Heights' trucks tell a member
+      // at Warren Truck nothing.
+      { name: 'Food truck schedule', kind: 'truck',
+        url: 'https://www.uaw1700.com/index.cfm?zone=/unionactive/private_view_page.cfm&page=FOOD20SCHEDULES',
+        label: 'uaw1700.com' }
     ]
   };
 
@@ -602,22 +610,6 @@ document.addEventListener('DOMContentLoaded', () => {
   // never hold an answer of its own, because the books get renegotiated
   // and a stored answer does not.
   const handleResourceSelection = (topic) => {
-    // Food trucks are not a question for the books. Everything else here
-    // goes through retrieval and comes back cited; this reads a schedule
-    // the Local posted and says so. Routing it through /chat would hand it
-    // a citation and make it look like contract language.
-    if (topic === 'foodtrucks') {
-      appendMessage('user', 'Food truck schedule');
-      fetch(`${BACKEND_URL}/food-trucks`)
-        .then((r) => r.json())
-        .then((d) => appendMessage('assistant', d.answer, false, 'plant-info'))
-        .catch(() => appendMessage('assistant',
-          "I couldn't load the food truck schedule just now.",
-          false, 'plant-info'));
-      if (window.innerWidth <= 768) closeSidebar();
-      return;
-    }
-
     const question = RESOURCE_QUESTIONS[topic];
     if (!question || !input) return;
 
@@ -924,6 +916,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     [...mine, ...UNION_LINKS].forEach(ch => {
       const youtube = ch.kind === 'youtube';
+      const truck = ch.kind === 'truck';
       const a = document.createElement('a');
       a.className = 'rail-item channel';
       a.href = ch.url;
@@ -931,6 +924,7 @@ document.addEventListener('DOMContentLoaded', () => {
       a.rel = 'noopener noreferrer';
       a.innerHTML =
         (youtube ? '<i class="fa-brands fa-youtube"></i>'
+         : truck ? '<i class="fa-solid fa-truck"></i>'
                  : '<i class="fa-solid fa-arrow-up-right-from-square"></i>') +
         '<span class="rail-title"></span><span class="rail-when"></span>';
       a.querySelector('.rail-title').textContent = ch.name;

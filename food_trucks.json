@@ -1,27 +1,37 @@
 {
   "_comment": [
-    "The food truck schedule, which the Local publishes on their own site.",
+    "Food truck schedules, by plant.",
     "",
-    "The link is the answer. The Local posts the schedule as a flyer on",
-    "uaw1700.com, it changes monthly, and a scraper pointed at a flyer",
-    "needs OCR and breaks the moment the template changes -- quietly, and",
-    "with a confidently wrong lunch at the other end. Their page is always",
-    "current and one tap away, so Union Buddy sends members there.",
+    "Keyed by plant because the schedule is: the trucks at Sterling",
+    "Heights tell a member at Warren Truck nothing, and telling them",
+    "confidently is worse than saying nothing. The key is the plant's",
+    "value in the plant-selector options in index.html, the same key",
+    "PLANT_CHANNELS uses in script.js.",
+    "",
+    "The link is the answer. The Local publishes the schedule themselves,",
+    "monthly, as a posting on their own site. Reproducing it here buys",
+    "nothing: the postings look like flyers, so reading them",
+    "automatically means OCR and breaks silently the first time the",
+    "template changes -- and a quietly broken scraper serves a",
+    "confidently wrong lunch. Their page is always current.",
     "",
     "This is NOT contract text. It has no citation, it is not in the",
     "Firestore index, and the answer carrying it says where it came from.",
     "",
-    "days is OPTIONAL. Leave it empty and members just get the link, which",
-    "is never wrong. Fill it in when it is worth saving people the trip --",
-    "a shutdown week, a change everyone is asking about -- and set",
-    "posted_for to that week's Monday so the answer can tell when it has",
-    "gone stale. The link shows either way.",
+    "days is OPTIONAL. Leave it empty and members get the link, which is",
+    "never wrong. Fill it in when it is worth saving people the trip, and",
+    "set posted_for to that week's Monday so the answer can tell when it",
+    "has gone stale. The link shows either way.",
     "",
     "To update: edit this file, commit, and redeploy."
   ],
 
-  "url": "https://www.uaw1700.com/index.cfm?zone=/unionactive/private_view_page.cfm&page=FOOD20SCHEDULES",
-  "source": "Local 1700",
-  "posted_for": null,
-  "days": []
+  "plants": {
+    "sterling-heights": {
+      "source": "Local 1700",
+      "url": "https://www.uaw1700.com/index.cfm?zone=/unionactive/private_view_page.cfm&page=FOOD20SCHEDULES",
+      "posted_for": null,
+      "days": []
+    }
+  }
 }
