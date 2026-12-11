@@ -470,6 +470,57 @@ REF_NUMBER = re.compile(r"\((\d{1,3})\)")
 
 MAX_FOLLOWED = int(os.environ.get("MAX_FOLLOWED_REFS", "3"))
 
+# The agreement's own cross-reference table, from pages 184-187 of the
+# national agreement. It records connections the text does not state:
+# nothing in Section 61 mentions Section 47, but the UAW published that
+# the two are read together. See connected_language.py.
+#
+# Capped lower than text references on purpose. A reference written into
+# a clause is part of what that clause says; this table is related
+# reading, and Section 61 alone lists nine. The excerpts that answered
+# the question have to stay in the context window.
+CONNECTED_FILE = os.environ.get("CONNECTED_FILE", "connected_language.json")
+MAX_CONNECTED = int(os.environ.get("MAX_CONNECTED_REFS", "2"))
+_connected_cache = {"mtime": None, "data": None}
+
+# Which book each side of the table lives in.
+CONNECTED_SOURCE = {
+    "section": "National Agreement",
+    "letter": "LMA Book",
+}
+
+
+def load_connected():
+    """{(source, num): [(source, num), ...]}, or {} if there is no table."""
+    try:
+        mtime = os.path.getmtime(CONNECTED_FILE)
+    except OSError:
+        return {}
+    if _connected_cache["mtime"] == mtime:
+        return _connected_cache["data"]
+
+    out = {}
+    try:
+        with open(CONNECTED_FILE) as fh:
+            entries = json.load(fh).get("entries") or []
+    except (OSError, ValueError) as e:
+        print(f"connected_language.json unreadable: {e}", file=sys.stderr)
+        return {}
+
+    for e in entries:
+        src = CONNECTED_SOURCE.get(e.get("kind"))
+        if not src:
+            continue                      # MOUs are not numbered in the index
+        refs = [(CONNECTED_SOURCE[r["kind"]], r["num"])
+                for r in e.get("refs") or []
+                if r.get("kind") in CONNECTED_SOURCE and r.get("num")]
+        if refs:
+            out.setdefault((src, e["num"]), []).extend(refs)
+
+    _connected_cache.update(mtime=mtime, data=out)
+    log(f"Connected language: {len(out)} entries")
+    return out
+
 
 def follow_references(chunks):
     """Pull in the sections the retrieved text points at.
@@ -504,7 +555,20 @@ def follow_references(chunks):
                 if key in index and index[key] not in seen_ids:
                     wanted.append(key)
 
-    for key in wanted[:MAX_FOLLOWED]:
+    # Published connections, after the ones the text states. A section can
+    # appear in both lists; it is only fetched once either way.
+    linked = []
+    connected = load_connected()
+    if connected:
+        for src, num in sorted(have):
+            for key in connected.get((src, num), []):
+                if key in have or key in wanted or key in linked:
+                    continue
+                if key in index and index[key] not in seen_ids:
+                    linked.append(key)
+
+    for key, why in ([(k, "text") for k in wanted[:MAX_FOLLOWED]]
+                     + [(k, "table") for k in linked[:MAX_CONNECTED]]):
         try:
             doc = db.collection(COLLECTION).document(index[key]).get()
         except Exception as e:
@@ -514,7 +578,7 @@ def follow_references(chunks):
             extra = doc.to_dict()
             extra.pop("embedding", None)
             chunks.append(extra)
-            log(f"Followed reference to Section ({key[1]}) in {key[0]}")
+            log(f"Followed {why} reference to ({key[1]}) in {key[0]}")
     return chunks
 
 

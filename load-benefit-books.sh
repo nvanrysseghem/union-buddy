@@ -61,7 +61,11 @@ books=(
   "exhibits-cf:7:152::Exhibits C-F (SUB, Profit Sharing, Legal)"
   "savings:6:109::Savings Plan"
   "pension:4:230::Pension Agreement"
-  "national:9:196::National Agreement"
+  # Stops at 191. 192-195 are the "Connected Language from 2023 CBA"
+  # cross-reference table and 196 is the 2024 calendar -- all five are
+  # scanned, upside down, and unreadable without OCR. The table is worth
+  # more as retrieval metadata than as chunks: see connected_language.py.
+  "national:9:191::National Agreement"
   "local1700:7:65:--strip-watermark:Local 1700 Agreement"
 )
 

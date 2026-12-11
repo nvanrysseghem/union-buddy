@@ -714,3 +714,174 @@ def test_the_matcher_does_not_eat_contract_questions():
                  "how do i update my address", "what's for lunch",
                  "can the plant change my shift", "update on my grievance"]:
         assert not main.PODCAST_RE.search(miss), miss
+
+
+# ------------------------------------------------- connected language
+
+def _with_connected(main, tmp, entries):
+    import json as _json
+    path = tmp / "connected_language.json"
+    path.write_text(_json.dumps({"entries": entries}))
+    main.CONNECTED_FILE = str(path)
+    main._connected_cache.update(mtime=None, data=None)
+    return main
+
+
+LAYOFF_DOCS = {
+    "a": {"source": "National Agreement", "page": 70,
+          "citation": "National Agreement > (61) Layoff Procedures",
+          "text": "An indefinite layoff shall be made in line with seniority."},
+    "b": {"source": "National Agreement", "page": 60,
+          "citation": "National Agreement > (47) Seniority Lists",
+          "text": "Seniority lists shall be posted."},
+    "c": {"source": "National Agreement", "page": 64,
+          "citation": "National Agreement > (50) Application of Seniority",
+          "text": "Seniority shall apply plant-wide."},
+}
+
+LAYOFF_TABLE = [{
+    "kind": "section", "num": "61", "title": "Layoff Procedures",
+    "refs": [{"kind": "section", "num": "47"},
+             {"kind": "section", "num": "50"}],
+}]
+
+
+def test_a_published_connection_is_followed_though_the_text_is_silent(tmp_path):
+    """The whole point: Section 61 never mentions Section 47.
+
+    Text-reference following cannot find this one -- there is no
+    reference in the text to find. The connection exists because the UAW
+    published a table saying the two are read together, and without it a
+    member asking about indefinite layoffs gets a correctly cited half
+    of the answer.
+    """
+    main = load_main()
+    _with_connected(main, tmp_path, LAYOFF_TABLE)
+    main.db = fake_db(FakeCollection(docs=LAYOFF_DOCS))
+    main._index_cache.update(at=0, sources=[], sections={})
+
+    out = main.follow_references([dict(LAYOFF_DOCS["a"], id="a")])
+    cites = " ".join(c.get("citation") or "" for c in out)
+    assert "(47)" in cites, cites
+    assert "(50)" in cites, cites
+
+
+def test_without_the_table_nothing_changes(tmp_path):
+    """A missing file is normal, not an error: retrieval carries on."""
+    main = load_main()
+    main.CONNECTED_FILE = str(tmp_path / "nope.json")
+    main._connected_cache.update(mtime=None, data=None)
+    main.db = fake_db(FakeCollection(docs=LAYOFF_DOCS))
+    main._index_cache.update(at=0, sources=[], sections={})
+
+    out = main.follow_references([dict(LAYOFF_DOCS["a"], id="a")])
+    assert len(out) == 1, "something was pulled in with no table loaded"
+
+
+def test_the_table_cannot_crowd_out_the_answer(tmp_path):
+    """Section 61 lists nine connections; the context window is finite.
+
+    Related reading must never push out the excerpt that actually
+    answered the member's question.
+    """
+    main = load_main()
+    big = [{"kind": "section", "num": "61", "title": "Layoff Procedures",
+            "refs": [{"kind": "section", "num": n} for n in ("47", "50")]}]
+    _with_connected(main, tmp_path, big)
+    main.MAX_CONNECTED = 1
+    main.db = fake_db(FakeCollection(docs=LAYOFF_DOCS))
+    main._index_cache.update(at=0, sources=[], sections={})
+
+    out = main.follow_references([dict(LAYOFF_DOCS["a"], id="a")])
+    assert len(out) == 2, [c.get("citation") for c in out]
+
+
+def test_a_number_that_does_not_exist_does_not_eat_a_slot(tmp_path):
+    """OCR invents numbers, and the cap is small.
+
+    Catching the miss at fetch time is not enough: a bogus 999 listed
+    ahead of a real 47 would spend the one slot there is, and the member
+    silently loses the section that mattered. Unknown numbers have to
+    drop out before the cap is applied, not after.
+    """
+    main = load_main()
+    _with_connected(main, tmp_path, [{
+        "kind": "section", "num": "61", "title": "Layoff Procedures",
+        "refs": [{"kind": "section", "num": "999"},    # OCR invented this
+                 {"kind": "mou", "num": "11"},          # not in the index
+                 {"kind": "section", "num": "47"}],     # the real one
+    }])
+    main.MAX_CONNECTED = 1
+    main.db = fake_db(FakeCollection(docs=LAYOFF_DOCS))
+    main._index_cache.update(at=0, sources=[], sections={})
+
+    out = main.follow_references([dict(LAYOFF_DOCS["a"], id="a")])
+    cites = " ".join(c.get("citation") or "" for c in out)
+    assert "(47)" in cites, cites
+
+
+def _parser():
+    import importlib.util
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    spec = importlib.util.spec_from_file_location(
+        "connected_language", root / "connected_language.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_a_reference_list_carries_its_kind_across_the_commas():
+    """"Section 30, 34, Letter 6" is three sections and a letter.
+
+    Read naively the bare numbers belong to nothing, and 34 becomes a
+    letter or disappears.
+    """
+    cl = _parser()
+    refs = cl.refs_from("Section 30, 34, 35, 36 and 37, Letter 6")
+    assert [(r["kind"], r["num"]) for r in refs] == [
+        ("section", "30"), ("section", "34"), ("section", "35"),
+        ("section", "36"), ("section", "37"), ("letter", "6")]
+
+
+def test_a_clean_row_splits_into_title_and_references():
+    cl = _parser()
+    entry, why = cl.parse_line(
+        "Section 61 Layoff Procedures- Indefinite Layoffs "
+        "Section 47, 50, 51, 57, 58, Letter 25, 31", "section")
+    assert why is None, why
+    assert entry["num"] == "61"
+    assert entry["title"] == "Layoff Procedures- Indefinite Layoffs"
+    assert [r["num"] for r in entry["refs"]] == [
+        "47", "50", "51", "57", "58", "25", "31"]
+
+
+def test_ocr_damage_is_flagged_rather_than_believed():
+    """Every number here was guessed by a machine reading upside down.
+
+    The parser's job is not to be right, it is to be honest about which
+    rows a person still has to check.
+    """
+    cl = _parser()
+    _, why = cl.parse_line(
+        "Section 66 ©Transfer of Employees Within the Plant "
+        "Letter 31, 32, 245", "section")
+    assert why and "invented" in why, why
+
+    _, why = cl.parse_line(
+        "Section 95 thru Section 102 Section 103, Letter 323", "section")
+    assert why and "lowercase" in why, why
+
+    entry, why = cl.parse_line("Section 83 Sho", "section")
+    assert entry is None and "no reference list" in why, why
+
+
+def test_a_speck_in_the_margin_does_not_lose_the_row():
+    """"L Section 79 ..." is a real row with a smudge in front of it."""
+    cl = _parser()
+    entry, why = cl.parse_line(
+        "L Section 79 Vacation Time Off Section 104, 105, Letter 71", "section")
+    assert entry is not None, "the row was thrown away"
+    assert entry["num"] == "79"
+    assert entry["title"] == "Vacation Time Off"
+    assert why and "ignored 'L'" in why, why
