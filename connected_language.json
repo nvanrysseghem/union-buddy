@@ -1,0 +1,1612 @@
+{
+  "_comment": [
+    "Cross-references the UAW published with the 2023 CBA, from",
+    "pages 192-195 of the national agreement.",
+    "",
+    "NOT contract text and NOT shown to members. Retrieval uses it",
+    "to pull in the sections an answer depends on.",
+    "",
+    "Those pages are scanned and upside down, so every number here",
+    "came out of OCR. Run `connected_language.py verify` against",
+    "the loaded books before trusting any of it."
+  ],
+  "source": "National Agreement, pp. 184-187 (PDF 192-195)",
+  "entries": [
+    {
+      "kind": "section",
+      "num": "5",
+      "part": null,
+      "title": "Strike Prohibited",
+      "refs": [
+        {
+          "kind": "section",
+          "num": "6",
+          "part": null
+        },
+        {
+          "kind": "section",
+          "num": "7",
+          "part": null
+        },
+        {
+          "kind": "section",
+          "num": "8",
+          "part": null
+        },
+        {
+          "kind": "section",
+          "num": "29",
+          "part": "(b)"
+        },
+        {
+          "kind": "section",
+          "num": "30",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "raw": "Section 5 Strike Prohibited Sections 6, 7, 8, 29(b), 30"
+    },
+    {
+      "kind": "section",
+      "num": "21",
+      "part": null,
+      "title": "Special Conferences",
+      "refs": [
+        {
+          "kind": "letter",
+          "num": "5",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "raw": "Section 21 Special Conferences Letter 5"
+    },
+    {
+      "kind": "section",
+      "num": "24",
+      "part": null,
+      "title": "Step 1",
+      "refs": [
+        {
+          "kind": "section",
+          "num": "30",
+          "part": null
+        },
+        {
+          "kind": "section",
+          "num": "38",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "raw": "Section 24 Step 1 Section 30, 38"
+    },
+    {
+      "kind": "section",
+      "num": "25",
+      "part": null,
+      "title": "Step 2",
+      "refs": [
+        {
+          "kind": "section",
+          "num": "30",
+          "part": null
+        },
+        {
+          "kind": "section",
+          "num": "42",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "5",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "8",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "raw": "Section 25 Step 2 Section 30, 42, Letter 5, 8"
+    },
+    {
+      "kind": "section",
+      "num": "26",
+      "part": null,
+      "title": "Step 3",
+      "refs": [
+        {
+          "kind": "section",
+          "num": "30",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "5",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "8",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "raw": "Section 26 Step 3 Section 30, Letter 5, 8"
+    },
+    {
+      "kind": "section",
+      "num": "27",
+      "part": "(b)",
+      "title": "Step 4 Regional Review",
+      "refs": [
+        {
+          "kind": "section",
+          "num": "30",
+          "part": null
+        },
+        {
+          "kind": "section",
+          "num": "34",
+          "part": null
+        },
+        {
+          "kind": "section",
+          "num": "35",
+          "part": null
+        },
+        {
+          "kind": "section",
+          "num": "36",
+          "part": null
+        },
+        {
+          "kind": "section",
+          "num": "37",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "6",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "raw": "Section 27 (b) Step 4 Regional Review Section 30, 34, 35, 36 and 37, Letter 6"
+    },
+    {
+      "kind": "section",
+      "num": "28",
+      "part": null,
+      "title": "Membership in the Appeal Board",
+      "refs": [
+        {
+          "kind": "letter",
+          "num": "146",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "raw": "Section 28 Membership in the Appeal Board Letter 146"
+    },
+    {
+      "kind": "section",
+      "num": "33",
+      "part": null,
+      "title": "Computation of Back Wages",
+      "refs": [
+        {
+          "kind": "letter",
+          "num": "7",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "raw": "Section 33 Computation of Back Wages Letter 7"
+    },
+    {
+      "kind": "section",
+      "num": "39",
+      "part": null,
+      "title": "Maintenance of Discipline",
+      "refs": [
+        {
+          "kind": "section",
+          "num": "43",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "260",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "261",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "raw": "Section 39 Maintenance of Discipline Section 43, Letter 260, 261"
+    },
+    {
+      "kind": "section",
+      "num": "40",
+      "part": null,
+      "title": "Notice of Suspension, DLO or Discharge",
+      "refs": [
+        {
+          "kind": "section",
+          "num": "41",
+          "part": null
+        },
+        {
+          "kind": "section",
+          "num": "42",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "5",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "8",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "13",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "260",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "raw": "Section 40 Notice of Suspension, DLO or Discharge Section 41, Section 42, Letter 5, 8, 13, 260"
+    },
+    {
+      "kind": "section",
+      "num": "43",
+      "part": null,
+      "title": "Use of Past Record",
+      "refs": [
+        {
+          "kind": "letter",
+          "num": "219",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "raw": "Section 43 Use of Past Record Letter 219"
+    },
+    {
+      "kind": "section",
+      "num": "44",
+      "part": "(a)",
+      "title": "Work Standards",
+      "refs": [
+        {
+          "kind": "section",
+          "num": "29",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "16",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "raw": "Section 44 (a) Work Standards Section 29, Letter 16"
+    },
+    {
+      "kind": "section",
+      "num": "44",
+      "part": "(b)",
+      "title": "Work Standards",
+      "refs": [
+        {
+          "kind": "section",
+          "num": "29",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "15",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "raw": "Section 44 (b) Work Standards Section 29, Letter 15"
+    },
+    {
+      "kind": "section",
+      "num": "45",
+      "part": "(a)",
+      "title": "Probationary Employees",
+      "refs": [
+        {
+          "kind": "section",
+          "num": "73",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "208",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "119",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "raw": "Section 45 (a) Probationary Employees Section 73, Letter 208, 119"
+    },
+    {
+      "kind": "section",
+      "num": "45",
+      "part": "(b)",
+      "title": "Probationary Employees M-16",
+      "refs": [
+        {
+          "kind": "letter",
+          "num": "119",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "208",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "raw": "Section 45 (b) Probationary Employees M-16, Letter 119, 208"
+    },
+    {
+      "kind": "section",
+      "num": "47",
+      "part": null,
+      "title": "Seniority Defined",
+      "refs": [
+        {
+          "kind": "letter",
+          "num": "31",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "raw": "Section 47 Seniority Defined Letter 31"
+    },
+    {
+      "kind": "section",
+      "num": "49",
+      "part": null,
+      "title": "Loss of Seniority",
+      "refs": [
+        {
+          "kind": "letter",
+          "num": "183",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "raw": "Section 49 Loss of Seniority Letter 183"
+    },
+    {
+      "kind": "section",
+      "num": "53",
+      "part": null,
+      "title": "Reinstatement After Disability",
+      "refs": [
+        {
+          "kind": "section",
+          "num": "33",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "243",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "raw": "Section 53 Reinstatement After Disability Section 33, Letter 243"
+    },
+    {
+      "kind": "section",
+      "num": "55",
+      "part": null,
+      "title": "Shift Preference",
+      "refs": [
+        {
+          "kind": "letter",
+          "num": "32",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "raw": "Section 55 Shift Preference Letter 32"
+    },
+    {
+      "kind": "section",
+      "num": "60",
+      "part": null,
+      "title": "Layoff Procedures- Temporary Layoffs",
+      "refs": [
+        {
+          "kind": "section",
+          "num": "50",
+          "part": null
+        },
+        {
+          "kind": "section",
+          "num": "51",
+          "part": null
+        },
+        {
+          "kind": "section",
+          "num": "57",
+          "part": null
+        },
+        {
+          "kind": "section",
+          "num": "58",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "26",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "raw": "Section 60 Layoff Procedures- Temporary Layoffs Section 50, 51, 57, 58, Letter 26"
+    },
+    {
+      "kind": "section",
+      "num": "61",
+      "part": null,
+      "title": "Layoff Procedures- Indefinite Layoffs",
+      "refs": [
+        {
+          "kind": "section",
+          "num": "47",
+          "part": null
+        },
+        {
+          "kind": "section",
+          "num": "50",
+          "part": null
+        },
+        {
+          "kind": "section",
+          "num": "51",
+          "part": null
+        },
+        {
+          "kind": "section",
+          "num": "57",
+          "part": null
+        },
+        {
+          "kind": "section",
+          "num": "58",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "25",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "31",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "247",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "327",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "raw": "Section 61 Layoff Procedures- Indefinite Layoffs Section 47, 50, 51, 57, 58, Letter 25, 31, 247, 327"
+    },
+    {
+      "kind": "section",
+      "num": "64",
+      "part": null,
+      "title": "Work Opportunities for Laid-off Employees",
+      "refs": [
+        {
+          "kind": "section",
+          "num": "65",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "31",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "247",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "320",
+          "part": null
+        },
+        {
+          "kind": "m",
+          "num": "11",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "raw": "Section 64 Work Opportunities for Laid-off Employees Section 65, Letter 31, 247, 320, M-11"
+    },
+    {
+      "kind": "section",
+      "num": "66",
+      "part": "(c)",
+      "title": "Transfer of Employees Within the Plant",
+      "refs": [
+        {
+          "kind": "letter",
+          "num": "31",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "32",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "245",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "raw": "Section 66 (c)Transfer of Employees Within the Plant Letter 31, 32, 245"
+    },
+    {
+      "kind": "section",
+      "num": "67",
+      "part": "(a)",
+      "title": "Transfer of Employees Between Plants",
+      "refs": [
+        {
+          "kind": "letter",
+          "num": "328",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "raw": "Section 67 (a) Transfer of Employees Between Plants Letter 328"
+    },
+    {
+      "kind": "section",
+      "num": "78",
+      "part": "(a) (f)",
+      "title": "Leave for Good Cause",
+      "refs": [
+        {
+          "kind": "letter",
+          "num": "70",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "raw": "Section 78 (a) (f) Leave for Good Cause Letter 70"
+    },
+    {
+      "kind": "section",
+      "num": "79",
+      "part": null,
+      "title": "Vacation Time Off",
+      "refs": [
+        {
+          "kind": "section",
+          "num": "45",
+          "part": null
+        },
+        {
+          "kind": "section",
+          "num": "104",
+          "part": null
+        },
+        {
+          "kind": "section",
+          "num": "105",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "71",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "273",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "raw": "L Section 79 Vacation Time Off Section 45b, 104, 105, Letter 71, 273",
+      "check": "ignored 'L' in front of the entry"
+    },
+    {
+      "kind": "section",
+      "num": "80",
+      "part": null,
+      "title": "Union Leave of Absence",
+      "refs": [
+        {
+          "kind": "letter",
+          "num": "68",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "raw": "S Section 80 Union Leave of Absence Letter 68",
+      "check": "ignored 'S' in front of the entry"
+    },
+    {
+      "kind": "section",
+      "num": "81",
+      "part": null,
+      "title": "Bereavement Pay",
+      "refs": [
+        {
+          "kind": "section",
+          "num": "104",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "raw": "Section 81 Bereavement Pay Section 104"
+    },
+    {
+      "kind": "section",
+      "num": "82",
+      "part": null,
+      "title": "Jury Duty",
+      "refs": [
+        {
+          "kind": "section",
+          "num": "104",
+          "part": "(i)"
+        }
+      ],
+      "block": "section",
+      "raw": "Section 82 Jury Duty Section 104 (i)"
+    },
+    {
+      "kind": "section",
+      "num": "83",
+      "part": null,
+      "title": "Short-Term Military Duty",
+      "refs": [
+        {
+          "kind": "section",
+          "num": "104",
+          "part": "(i)"
+        }
+      ],
+      "block": "section",
+      "raw": "Section 83 Short-Term Military Duty Section 104 (i)"
+    },
+    {
+      "kind": "section",
+      "num": "85",
+      "part": null,
+      "title": "Shift Premium and Hours",
+      "refs": [
+        {
+          "kind": "letter",
+          "num": "73",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "3",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "205",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "271",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "raw": "Section 85 Shift Premium and Hours Letter 73 paragraph 3, Letter 205, 271"
+    },
+    {
+      "kind": "section",
+      "num": "86",
+      "part": null,
+      "title": "Time and One-Half",
+      "refs": [
+        {
+          "kind": "section",
+          "num": "90",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "73",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "1",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "186",
+          "part": null
+        },
+        {
+          "kind": "m",
+          "num": "8",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "raw": "Section 86 Time and One-Half Section 90, Letter 73 paragraph 1, Letter 186, M-8 paragraph viii"
+    },
+    {
+      "kind": "section",
+      "num": "87",
+      "part": null,
+      "title": "Double Time",
+      "refs": [
+        {
+          "kind": "section",
+          "num": "90",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "73",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "1",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "186",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "267",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "raw": "Section 87 Double Time Section 90, Letter 73 paragraph 1, Letter 186, 267"
+    },
+    {
+      "kind": "section",
+      "num": "88",
+      "part": null,
+      "title": "Seven-Day Operators",
+      "refs": [
+        {
+          "kind": "letter",
+          "num": "73",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "2",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "76",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "raw": "Section 88 Seven-Day Operators Letter 73, paragraph 2, Letter 76"
+    },
+    {
+      "kind": "section",
+      "num": "91",
+      "part": null,
+      "title": "Lunch Period",
+      "refs": [
+        {
+          "kind": "letter",
+          "num": "75",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "raw": "Section 91 Lunch Period Letter 75"
+    },
+    {
+      "kind": "section",
+      "num": "94",
+      "part": null,
+      "title": "Reporting Absences",
+      "refs": [
+        {
+          "kind": "section",
+          "num": "49",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "raw": "Section 94 Reporting Absences Section 49"
+    },
+    {
+      "kind": "section",
+      "num": "95",
+      "part": null,
+      "title": null,
+      "refs": [
+        {
+          "kind": "section",
+          "num": "103",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "323",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "range": "95-102",
+      "raw": "Section 95 thru Section 102 Section 103, Letter 323"
+    },
+    {
+      "kind": "section",
+      "num": "96",
+      "part": null,
+      "title": null,
+      "refs": [
+        {
+          "kind": "section",
+          "num": "103",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "323",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "range": "95-102",
+      "raw": "Section 95 thru Section 102 Section 103, Letter 323"
+    },
+    {
+      "kind": "section",
+      "num": "97",
+      "part": null,
+      "title": null,
+      "refs": [
+        {
+          "kind": "section",
+          "num": "103",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "323",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "range": "95-102",
+      "raw": "Section 95 thru Section 102 Section 103, Letter 323"
+    },
+    {
+      "kind": "section",
+      "num": "98",
+      "part": null,
+      "title": null,
+      "refs": [
+        {
+          "kind": "section",
+          "num": "103",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "323",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "range": "95-102",
+      "raw": "Section 95 thru Section 102 Section 103, Letter 323"
+    },
+    {
+      "kind": "section",
+      "num": "99",
+      "part": null,
+      "title": null,
+      "refs": [
+        {
+          "kind": "section",
+          "num": "103",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "323",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "range": "95-102",
+      "raw": "Section 95 thru Section 102 Section 103, Letter 323"
+    },
+    {
+      "kind": "section",
+      "num": "100",
+      "part": null,
+      "title": null,
+      "refs": [
+        {
+          "kind": "section",
+          "num": "103",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "323",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "range": "95-102",
+      "raw": "Section 95 thru Section 102 Section 103, Letter 323"
+    },
+    {
+      "kind": "section",
+      "num": "101",
+      "part": null,
+      "title": null,
+      "refs": [
+        {
+          "kind": "section",
+          "num": "103",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "323",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "range": "95-102",
+      "raw": "Section 95 thru Section 102 Section 103, Letter 323"
+    },
+    {
+      "kind": "section",
+      "num": "102",
+      "part": null,
+      "title": null,
+      "refs": [
+        {
+          "kind": "section",
+          "num": "103",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "323",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "range": "95-102",
+      "raw": "Section 95 thru Section 102 Section 103, Letter 323"
+    },
+    {
+      "kind": "section",
+      "num": "95",
+      "part": null,
+      "title": "Holidays Designated",
+      "refs": [
+        {
+          "kind": "letter",
+          "num": "203",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "243",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "263",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "raw": "Section 95 Holidays Designated Letter 203, 243, 263"
+    },
+    {
+      "kind": "section",
+      "num": "96",
+      "part": null,
+      "title": "Eligibility",
+      "refs": [
+        {
+          "kind": "section",
+          "num": "97",
+          "part": null
+        },
+        {
+          "kind": "section",
+          "num": "98",
+          "part": null
+        },
+        {
+          "kind": "section",
+          "num": "99",
+          "part": null
+        },
+        {
+          "kind": "section",
+          "num": "100",
+          "part": null
+        },
+        {
+          "kind": "section",
+          "num": "101",
+          "part": null
+        },
+        {
+          "kind": "section",
+          "num": "102",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "79",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "80",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "272",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "raw": "Section 96 Eligibility Section 97, 98, 99, 100, 101, 102, Letter 79, 80, 272"
+    },
+    {
+      "kind": "section",
+      "num": "97",
+      "part": null,
+      "title": "Employees Laid Off or Going on Sick Leave",
+      "refs": [
+        {
+          "kind": "letter",
+          "num": "79",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "80",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "raw": "Section 97 Employees Laid Off or Going on Sick Leave Letter 79, 80"
+    },
+    {
+      "kind": "section",
+      "num": "98",
+      "part": null,
+      "title": "Employees Returning From Layoff or Leave of Absence __|",
+      "refs": [
+        {
+          "kind": "letter",
+          "num": "79",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "raw": "Section 98 Employees Returning From Layoff or Leave of Absence __|Letter 79"
+    },
+    {
+      "kind": "section",
+      "num": "100",
+      "part": null,
+      "title": "Employees on Leave of Absence for Jury Duty or Vacation",
+      "refs": [
+        {
+          "kind": "letter",
+          "num": "87",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "raw": "Section 100 Employees on Leave of Absence for Jury Duty or Vacation Letter 87"
+    },
+    {
+      "kind": "section",
+      "num": "104",
+      "part": null,
+      "title": "Payment Schedules",
+      "refs": [
+        {
+          "kind": "section",
+          "num": "69",
+          "part": null
+        },
+        {
+          "kind": "section",
+          "num": "79",
+          "part": "(d) (e)"
+        },
+        {
+          "kind": "section",
+          "num": "81",
+          "part": "(h)"
+        },
+        {
+          "kind": "letter",
+          "num": "179",
+          "part": null
+        }
+      ],
+      "block": "section",
+      "raw": "Section 104 Payment Schedules Section 69, Section 79 (d) (e), Section 81 (h), Letter 179"
+    },
+    {
+      "kind": "letter",
+      "num": "69",
+      "part": null,
+      "title": "Plant Vacation Shutdown U.S. Plants",
+      "refs": [
+        {
+          "kind": "letter",
+          "num": "268",
+          "part": null
+        },
+        {
+          "kind": "m",
+          "num": "8",
+          "part": "(ii)"
+        }
+      ],
+      "block": "letter",
+      "raw": "Letter 69 Plant Vacation Shutdown U.S. Plants Letter 268, M-8 (ii)"
+    },
+    {
+      "kind": "letter",
+      "num": "86",
+      "part": null,
+      "title": "PAA Requests",
+      "refs": [
+        {
+          "kind": "letter",
+          "num": "216",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "257",
+          "part": null
+        }
+      ],
+      "block": "letter",
+      "raw": "Letter 86 PAA Requests Letter 216, 257"
+    },
+    {
+      "kind": "letter",
+      "num": "136",
+      "part": null,
+      "title": "Plant Closing and Sale Moratorium",
+      "refs": [
+        {
+          "kind": "section",
+          "num": "29",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "281",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "283",
+          "part": null
+        }
+      ],
+      "block": "letter",
+      "raw": "Letter 136 Plant Closing and Sale Moratorium Section 29, Letter 281, 283"
+    },
+    {
+      "kind": "letter",
+      "num": "179",
+      "part": null,
+      "title": "Family Medical Leave Act of 1993",
+      "refs": [
+        {
+          "kind": "letter",
+          "num": "329",
+          "part": null
+        }
+      ],
+      "block": "letter",
+      "raw": "Letter 179 Family Medical Leave Act of 1993 Letter 329"
+    },
+    {
+      "kind": "letter",
+      "num": "246",
+      "part": null,
+      "title": "Alternative Work Schedules",
+      "refs": [
+        {
+          "kind": "section",
+          "num": "79",
+          "part": "(g)"
+        },
+        {
+          "kind": "letter",
+          "num": "277",
+          "part": null
+        }
+      ],
+      "block": "letter",
+      "raw": "Letter 246 Alternative Work Schedules Section 79 (g), Letter 277"
+    },
+    {
+      "kind": "letter",
+      "num": "247",
+      "part": null,
+      "title": "In Labor Market Area M-11",
+      "refs": [
+        {
+          "kind": "section",
+          "num": "64",
+          "part": null
+        },
+        {
+          "kind": "section",
+          "num": "65",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "320",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "328",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "330",
+          "part": null
+        }
+      ],
+      "block": "letter",
+      "raw": "Letter 247 In Labor Market Area M-11, Section 64, 65, Letter 320, 328, 330"
+    },
+    {
+      "kind": "letter",
+      "num": "247",
+      "part": null,
+      "title": "Out of Labor Market Area Exhibit E",
+      "refs": [
+        {
+          "kind": "letter",
+          "num": "64",
+          "part": null
+        }
+      ],
+      "block": "letter",
+      "raw": "Letter 247 Out of Labor Market Area Exhibit E, Letter 64"
+    },
+    {
+      "kind": "letter",
+      "num": "247",
+      "part": null,
+      "title": "Redeployment of Skilled Trades Supplemental Agreement, Special Provisions Pertaining To Skilled Trades Employees, Paragraph 11 (b)",
+      "refs": [],
+      "block": "letter",
+      "raw": "Letter 247 Redeployment of Skilled Trades Supplemental Agreement, Special Provisions Pertaining To Skilled Trades Employees, Paragraph 11 (b)",
+      "check": "lists no connections"
+    },
+    {
+      "kind": "letter",
+      "num": "255",
+      "part": null,
+      "title": "Team Leader/Team Member",
+      "refs": [
+        {
+          "kind": "section",
+          "num": "114",
+          "part": null
+        }
+      ],
+      "block": "letter",
+      "raw": "Letter 255 Team Leader/Team Member Section 114"
+    },
+    {
+      "kind": "letter",
+      "num": "283",
+      "part": null,
+      "title": "Plant Idling",
+      "refs": [
+        {
+          "kind": "letter",
+          "num": "281",
+          "part": null
+        }
+      ],
+      "block": "letter",
+      "raw": "Letter 283 Plant Idling Letter 281"
+    },
+    {
+      "kind": "letter",
+      "num": "300",
+      "part": null,
+      "title": "Outsourcing Moratorium",
+      "refs": [
+        {
+          "kind": "section",
+          "num": "3",
+          "part": null
+        },
+        {
+          "kind": "section",
+          "num": "29",
+          "part": null
+        }
+      ],
+      "block": "letter",
+      "raw": "Letter 300 Outsourcing Moratorium Section (3) Section 29"
+    },
+    {
+      "kind": "letter",
+      "num": "311",
+      "part": null,
+      "title": "US Investment",
+      "refs": [
+        {
+          "kind": "section",
+          "num": "29",
+          "part": null
+        }
+      ],
+      "block": "letter",
+      "raw": "Letter 311 US Investment Section 29"
+    },
+    {
+      "kind": "mou",
+      "num": "1",
+      "part": null,
+      "title": "Sourcing and Job Security",
+      "refs": [
+        {
+          "kind": "letter",
+          "num": "140",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "164",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "166",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "230",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "293",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "294",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "295",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "302",
+          "part": null
+        }
+      ],
+      "block": "mou",
+      "raw": "M-1 Sourcing and Job Security Letter 140, 164, 166, 230, 293, 294, 295, 302"
+    },
+    {
+      "kind": "mou",
+      "num": "2",
+      "part": "(2)",
+      "title": "Overtime-US Plants",
+      "refs": [
+        {
+          "kind": "letter",
+          "num": "17",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "216",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "273",
+          "part": null
+        }
+      ],
+      "block": "mou",
+      "raw": "M-2 (2) Overtime-US Plants Letter 17, 216, 273"
+    },
+    {
+      "kind": "mou",
+      "num": "2",
+      "part": "(3)",
+      "title": "Overtime- US Plants",
+      "refs": [
+        {
+          "kind": "letter",
+          "num": "17",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "216",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "273",
+          "part": null
+        }
+      ],
+      "block": "mou",
+      "raw": "M-2 (3) Overtime- US Plants Letter 17, 216, 273"
+    },
+    {
+      "kind": "mou",
+      "num": "8",
+      "part": null,
+      "title": "Absenteeism",
+      "refs": [
+        {
+          "kind": "letter",
+          "num": "94",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "254",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "256",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "257",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "291",
+          "part": null
+        }
+      ],
+      "block": "mou",
+      "raw": "8 1 M-8 Absenteeism Letter 94, 254, 256, 257, 291",
+      "check": "ignored '8 1' in front of the entry"
+    },
+    {
+      "kind": "mou",
+      "num": "11",
+      "part": null,
+      "title": "Return To \"Home\" Plant",
+      "refs": [
+        {
+          "kind": "letter",
+          "num": "320",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "328",
+          "part": null
+        },
+        {
+          "kind": "letter",
+          "num": "330",
+          "part": null
+        }
+      ],
+      "block": "mou",
+      "raw": "M-11 Return To \"Home\" Plant Letter 320, 328, 330"
+    },
+    {
+      "kind": "mou",
+      "num": "16",
+      "part": null,
+      "title": "Supplemental Employees",
+      "refs": [
+        {
+          "kind": "section",
+          "num": "79",
+          "part": null
+        },
+        {
+          "kind": "section",
+          "num": "80",
+          "part": null
+        },
+        {
+          "kind": "section",
+          "num": "119",
+          "part": null
+        }
+      ],
+      "block": "mou",
+      "raw": "M-16 Supplemental Employees Section 79, 80, 119"
+    }
+  ]
+}
