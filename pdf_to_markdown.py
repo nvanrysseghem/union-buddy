@@ -123,7 +123,20 @@ STRUCTURAL = re.compile(r"^\s*(ARTICLE|APPENDIX|EXHIBIT|SECTION|SCHEDULE)\b", re
 # words stay lowercase in a title, so only words of four letters or more
 # have to carry a capital.
 SMALL_WORDS = {"of", "or", "and", "the", "to", "in", "a", "an", "as", "for",
-               "by", "with", "from", "that", "is", "on", "at", "per", "up"}
+               "by", "with", "from", "that", "is", "on", "at", "per", "up",
+               # Longer prepositions and conjunctions stay lowercase in a
+               # title too. Leaving them out cost a whole section: the
+               # book prints "(66) Transfer of Employees within the
+               # Plant", "within" failed the capital test, and the
+               # heading became body text -- so Section 66 was absent
+               # from the index entirely while 65 and 67 were fine. A
+               # member asking about moving departments inside their own
+               # plant was answered from (67) Transfer of Employees
+               # Between Plants: the wrong rule, correctly cited.
+               "within", "under", "between", "through", "throughout",
+               "into", "onto", "upon", "over", "about", "after",
+               "before", "during", "against", "without", "than",
+               "until", "while", "when", "where", "nor", "but", "yet"}
 
 
 def title_case(text):

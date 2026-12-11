@@ -936,3 +936,42 @@ def test_the_copyright_sign_is_read_back_as_a_sub_clause():
         cl.clean("Section 66 ©Transfer of Employees Letter 31"), "section")
     assert entries["part"] == "(c)"
     assert entries["title"] == "Transfer of Employees"
+
+
+def test_a_lowercase_preposition_does_not_cost_a_whole_section():
+    """The book prints "(66) Transfer of Employees within the Plant".
+
+    "within" is six letters and was not on the small-words list, so the
+    capital test failed and a real heading became body text. Section 66
+    was missing from the index while 65 and 67 were both fine, and a
+    member asking about moving departments inside their own plant got
+    answered out of (67) Transfer of Employees Between Plants -- the
+    wrong rule, correctly cited. Found by checking the agreement's own
+    cross-reference table against the index.
+    """
+    import pdf_to_markdown as pm
+    assert pm.title_case("Transfer of Employees within the Plant")
+    assert pm.title_case("Transfer of Employees Between Plants")
+    assert pm.title_case("Offer to Work Under S.U.B.P.")
+    assert pm.title_case("Work Opportunity for Laid-Off Employees")
+
+    # And the guard still has to reject numbered prose, which is the
+    # only reason it exists.
+    assert not pm.title_case(
+        "Employees who are transferred from one department to another")
+    assert not pm.title_case(
+        "Such applications shall be valid for a period of one year")
+
+
+def test_the_heading_itself_is_recognised():
+    """title_case() passing is not the same as the line being a heading."""
+    import pdf_to_markdown as pm
+    got = pm.classify("(66) Transfer of Employees within the Plant")
+    assert got is not None, "the line is still not read as a heading"
+    level, text = got
+    assert level == pm.NUMBERED_LEVEL
+    # The number stays in the text: the citation is built from it, and
+    # "(66)" is how the books refer to each other.
+    assert text == "(66) Transfer of Employees within the Plant"
+    assert pm.classify("(67) Transfer of Employees Between Plants")[0] == level, \
+        "it must nest at the same depth as its neighbours"
