@@ -872,8 +872,11 @@ def test_ocr_damage_is_flagged_rather_than_believed():
         "Section 95 thru Section 102 Section 103, Letter 323", "section")
     assert why and "lowercase" in why, why
 
+    # A row cut off mid-word is kept, because the rest of its title may
+    # be on the next line -- but it says so.
     entry, why = cl.parse_line("Section 83 Sho", "section")
-    assert entry is None and "no reference list" in why, why
+    assert entry is not None
+    assert "title is only 'Sho'" in why and "lists no connections" in why, why
 
 
 def test_a_speck_in_the_margin_does_not_lose_the_row():
@@ -885,3 +888,51 @@ def test_a_speck_in_the_margin_does_not_lose_the_row():
     assert entry["num"] == "79"
     assert entry["title"] == "Vacation Time Off"
     assert why and "ignored 'L'" in why, why
+
+
+def test_a_range_on_the_left_becomes_one_row_each():
+    """"Section 95 thru Section 102" is eight sections, not a title.
+
+    Read as an ordinary row it made Section 95's title "thru" and lost
+    the other seven entirely -- which is exactly what verify caught by
+    comparing that title against the book's "Holidays Designated".
+    """
+    cl = _parser()
+    rows = cl.expand_range(
+        "Section 95 thru Section 102 Section 103, Letter 323", "section")
+    assert [r["num"] for r in rows] == [str(n) for n in range(95, 103)]
+    assert all(r["title"] is None for r in rows), "a range has no title"
+    assert [(x["kind"], x["num"]) for x in rows[0]["refs"]] == [
+        ("section", "103"), ("letter", "323")]
+    # Not every "to" is a range; a runaway one would invent sections.
+    assert cl.expand_range("Section 5 thru Section 400 Section 6", "s") is None
+
+
+def test_a_title_that_ran_onto_a_second_line_is_rejoined(tmp_path):
+    """Rejoining only onto a row still waiting for its references.
+
+    Glue a stray line onto a row that already has its connections and
+    you corrupt a good entry to rescue a bad one.
+    """
+    cl = _parser()
+    raw = tmp_path / "raw.txt"
+    raw.write_text(
+        "Letters\n"
+        "Letter 247 Redeployment of Skilled Trades Supplemental Agreement,\n"
+        "Special Provisions Pertaining To Skilled Trades Employees\n"
+        "Letter 136 Plant Closing and Sale Moratorium Section 29, Letter 281\n"
+        "a stray line that belongs to nothing\n")
+    entries, _ = cl.parse(raw)
+    assert len(entries) == 2, [e["title"] for e in entries]
+    assert "Special Provisions Pertaining" in entries[0]["title"]
+    assert entries[1]["title"] == "Plant Closing and Sale Moratorium", \
+        "a stray line was glued onto a row that was already complete"
+
+
+def test_the_copyright_sign_is_read_back_as_a_sub_clause():
+    """OCR returns (c) as the copyright sign often enough to name it."""
+    cl = _parser()
+    entries, _ = cl.parse_line(
+        cl.clean("Section 66 ©Transfer of Employees Letter 31"), "section")
+    assert entries["part"] == "(c)"
+    assert entries["title"] == "Transfer of Employees"

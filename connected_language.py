@@ -38,7 +38,7 @@ ENTRY = re.compile(r"""^(?P<kind>Section|Letter|M)
                         (?P<num>\d{1,3})
                         \s*
                         (?P<part>\([a-z0-9]{1,3}\)(?:\s*\([a-z0-9]{1,3}\))*)?
-                        \s+
+                        \s*
                         (?P<rest>.+)$""", re.VERBOSE)
 
 # Where the reference list starts: a kind-word followed by a number.
@@ -53,6 +53,17 @@ REF_NUM = re.compile(r"(\d{1,3})\s*((?:\([a-z0-9]{1,3}\)\s*)*)")
 SKIP = re.compile(r"""^(=====\s*page|\s*$|Connected\s+Language|
                         Sections?$|Letters?$|MOU$|\d{1,4}$|[A-Za-z]$)""",
                   re.VERBOSE | re.IGNORECASE)
+
+# "(c)" comes back as the copyright sign often enough to be worth
+# naming. Normalised, not silently accepted: the row stays flagged.
+OCR_FIXES = [("\u00a9", "(c)"), ("\u00ae", "(r)")]
+
+# "Section 95 thru Section 102" is a range on the left-hand side, not a
+# title and a reference. Eight sections share one row of connections.
+RANGE = re.compile(r"""^Section\s+(?P<first>\d{1,3})\s+
+                        (?:thru|through|to)\s+
+                        (?:Section\s+)?(?P<last>\d{1,3})\s+
+                        (?P<rest>.+)$""", re.VERBOSE | re.IGNORECASE)
 
 # A title is Title Case and says something. These are the shapes OCR
 # produces when it has mangled the line, and each one is a reason for a
@@ -97,11 +108,12 @@ def parse_line(line, block):
 
     rest = found.group("rest")
     at = REFS_START.search(rest)
-    if not at:
-        return None, "no reference list found after the title"
-
-    title = rest[:at.start()].strip(" .,-")
-    refs = refs_from(rest[at.start():])
+    # Some rows list nothing -- "Letter 179 Family Medical Leave Act of
+    # 1993" stands alone. That is a row with no connections, not a row
+    # that failed to parse, and it must not be thrown away: a later line
+    # may be the rest of its title.
+    title = (rest[:at.start()] if at else rest).strip(" .,-")
+    refs = refs_from(rest[at.start():]) if at else []
 
     entry = {
         "kind": {"Section": "section", "Letter": "letter",
@@ -128,22 +140,76 @@ def parse_line(line, block):
     if JUNK.search(line):
         why.append("line contains characters OCR invented")
     if not refs:
-        why.append("reference list parsed to nothing")
+        why.append("lists no connections")
     return entry, "; ".join(why) or None
+
+
+def clean(line):
+    for bad, good in OCR_FIXES:
+        line = line.replace(bad, good)
+    return line
+
+
+def expand_range(line, block):
+    """"Section 95 thru Section 102  Section 103" -> eight rows.
+
+    The left-hand side is a range, so the row carries no title of its
+    own and the title check has nothing to compare. Each number still
+    has to exist, which is what verify is left to say.
+    """
+    found = RANGE.match(line)
+    if not found:
+        return None
+    first, last = int(found.group("first")), int(found.group("last"))
+    if not 0 < last - first < 40:
+        return None
+    at = REFS_START.search(found.group("rest"))
+    if not at:
+        return None
+    refs = refs_from(found.group("rest")[at.start():])
+    return [{"kind": "section", "num": str(n), "part": None,
+             "title": None, "refs": refs, "block": block,
+             "range": f"{first}-{last}", "raw": line}
+            for n in range(first, last + 1)]
 
 
 def parse(path):
     block, entries, flagged = None, [], []
     for raw in Path(path).read_text(encoding="utf-8").splitlines():
-        line = raw.strip()
+        line = clean(raw.strip())
         header = line.rstrip(":")
         if header in BLOCKS:
             block = BLOCKS[header]
             continue
         if SKIP.match(line):
             continue
+
+        spread = expand_range(line, block)
+        if spread:
+            entries.extend(spread)
+            flagged.append({"line": line,
+                            "why": f"read as a range: sections "
+                                   f"{spread[0]['num']}-{spread[-1]['num']} "
+                                   f"share these connections"})
+            continue
+
         entry, why = parse_line(line, block)
         if entry is None:
+            # A title that ran onto a second line. Rejoin it rather than
+            # lose the row -- but only onto a row still waiting for its
+            # references, or an unrelated stray would be glued on.
+            if entries and not entries[-1]["refs"] and not entries[-1].get("range"):
+                prev = entries[-1]
+                joined = f"{prev['raw']} {line}"
+                retry, retry_why = parse_line(joined, prev["block"])
+                if retry and retry["refs"]:
+                    entries[-1] = retry
+                    flagged.append({"line": joined,
+                                    "why": "rejoined from two lines"})
+                    continue
+                prev["title"] = f"{prev['title']} {line}".strip()
+                prev["raw"] = joined
+                continue
             flagged.append({"line": line, "why": why})
             continue
         if why:
@@ -235,6 +301,12 @@ def verify():
         real = titles.get(e["num"])
         if real is None:
             missing.append(e)
+            continue
+        # A row written as a range carries no title of its own, so there
+        # is nothing to cross-check; that the number exists is all this
+        # can confirm, and it just did.
+        if e.get("range") or not e["title"]:
+            ok.append(e)
             continue
         mine, theirs = words(e["title"]), words(real)
         if mine and theirs and mine & theirs:
