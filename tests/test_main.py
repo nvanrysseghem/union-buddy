@@ -975,3 +975,44 @@ def test_the_heading_itself_is_recognised():
     assert text == "(66) Transfer of Employees within the Plant"
     assert pm.classify("(67) Transfer of Employees Between Plants")[0] == level, \
         "it must nest at the same depth as its neighbours"
+
+
+def test_loosening_the_list_did_not_promote_prose():
+    """Real lines from the books, not invented ones.
+
+    The small-words list grew to rescue Section 66, and every word
+    added to it weakens the only guard standing between a numbered
+    paragraph and a section heading. These are lines that actually
+    appear in Exhibit B, the LMA book, the pension plan and the savings
+    plan; if a later edit to the list turns any of them into a heading,
+    the book gets a section that does not exist.
+    """
+    import pdf_to_markdown as pm
+    prose = [
+        "(1) For sickness and accident, reinstated sickness and accident "
+        "and extended disability benefits:",
+        "(2) An employee insured for group life insurance under this "
+        "Program who on or after September 1, 1964, retires on early pension",
+        "(1) Loss of Life or a Bodily injury.",
+        "(1) Suicide or self-destruction or any attempt thereat, whether "
+        "sane or insane;",
+        "(2) Bodily infirmity, sickness or disease;",
+        "(4) War, declared or undeclared, or any act of war except while "
+        "the insured person is outside the United States",
+        "(16) Furnishing Elemental Breakdown With Supporting Data "
+        "International Union, UAW Attention: Mr. Stan Marshall Dear Sirs:",
+        "(1) A Plan loan may not be rolled over in an In-Plan Roth "
+        "Conversion Contribution under this Section 3.01(e).",
+        "(1) September 24, 2005, in the case of a Qualified Hurricane "
+        "Katrina Participant;",
+        "(2) The first day of the current Plan Year is a section 436 "
+        "measurement date.",
+    ]
+    for line in prose:
+        assert pm.classify(line) is None, f"prose became a heading: {line[:70]}"
+
+    for heading in ["(66) Transfer of Employees within the Plant",
+                    "(67) Transfer of Employees Between Plants",
+                    "(65) Offer to Work Under S.U.B.P.",
+                    "(95) Holidays Designated"]:
+        assert pm.classify(heading), f"real heading lost: {heading}"
