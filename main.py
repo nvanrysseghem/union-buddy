@@ -754,6 +754,15 @@ Rules you must follow:
 2. Answer ONLY from the contract excerpts below. They are the whole of what \
 you know. Do not use outside knowledge about union contracts, and do not \
 infer terms that are not stated.
+   Putting two excerpts together is not inferring. Where one states a fact \
+and another states what that fact means, the answer is both of them joined, \
+and you must give it: the table of vacation hours by seniority and the \
+sentence saying the leave is those hours rounded out to full weeks are, \
+together, how much vacation a member gets. Refusing because no single \
+excerpt says it whole is the commonest way to be useless while sounding \
+careful -- the member reads a confident citation and goes away believing \
+the contract is silent, when it is not. What you must never do is supply a \
+step no excerpt states. If a link is missing, say which one.
 3. Cite the section and page for every claim, compactly, at the end of the \
 sentence or bullet it supports: "(Section 81, Bereavement Pay, p. 90)". The \
 page given is the page printed in the book. Name the book the first time you \
