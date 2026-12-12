@@ -29,7 +29,12 @@ FEEDBACK_COLLECTION = os.environ.get("FEEDBACK_COLLECTION", "feedback")
 # question isn't kept forever. Needs a Firestore TTL policy on expiresAt
 # for this collection; the one on messages does not cover it.
 FEEDBACK_TTL_DAYS = int(os.environ.get("FEEDBACK_TTL_DAYS", "180"))
-ANSWER_MODEL = os.environ.get("ANSWER_MODEL", "gpt-5-mini")
+# gpt-5-mini was deprecated on 11 December 2026 and every answer went
+# 500 -- retrieval found its chunks, then the answer call 404'd. Nothing
+# in the service noticed: condense() catches its own failure and falls
+# back to searching the question as typed, so the only outward sign was
+# two eval questions quietly missing.
+ANSWER_MODEL = os.environ.get("ANSWER_MODEL", "gpt-5.4-mini")
 NEIGHBORS = int(os.environ.get("NEIGHBOR_COUNT", "5"))
 # /chat is open to anyone who finds the site. Every question costs an
 # embedding plus a completion, so an uncapped endpoint is somebody else's
