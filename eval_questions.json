@@ -216,7 +216,8 @@
         }
       ],
       "expect_source": "Exhibits C-F (SUB, Profit Sharing, Legal)",
-      "expect_citation": "PROFIT SHARING AMOUNTS"
+      "expect_citation": "PROFIT SHARING AMOUNTS",
+      "condensed": "Can you simplify the profit sharing formula for me?"
     },
     {
       "q": "What about for a parent?",
@@ -231,7 +232,8 @@
         }
       ],
       "expect_source": "National Agreement",
-      "expect_citation": "(81) Bereavement Pay"
+      "expect_citation": "(81) Bereavement Pay",
+      "condensed": "How many bereavement days do I get when a parent dies?"
     },
     {
       "q": "Which holidays do I get double time for?",

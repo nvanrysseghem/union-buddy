@@ -216,6 +216,8 @@ def main_(argv=None):
     if args.review:
         return review(questions, args.k)
 
+    preflight()
+
     failures, warnings, gaps = [], [], []
     print(f"{len(questions)} questions, k={args.k}"
           f"{', generating answers' if args.answers else ''}\n")
@@ -232,6 +234,29 @@ def main_(argv=None):
             # actually asks it.
             search_for, _reuse = main.condense(
                 q["q"], main.clean_history(q.get("history")))
+
+            # A question carrying "condensed" is scored on the rewrite
+            # written down here, not the one the model produced today.
+            # "What about for a parent?" came back as "...when my parent
+            # dies?" one night and "...when a parent dies?" the next, and
+            # that one word decides whether retrieval lands on (81)
+            # Bereavement Pay or (329) Paid Parental Leave. Scoring
+            # retrieval through a sentence the model rewrites each run
+            # means the number moves on its own, which is how two real
+            # regressions got blamed on noise and one night of noise got
+            # blamed on a real change.
+            #
+            # condense() still runs, and drift still gets reported -- as a
+            # warning, because it is a different thing from retrieval
+            # going wrong and should not be counted as one.
+            pinned = q.get("condensed")
+            if pinned:
+                if search_for.strip().rstrip(".?").lower() != \
+                        pinned.strip().rstrip(".?").lower():
+                    warnings.append(
+                        f"{q['q'][:40]}: condense now says "
+                        f"{search_for[:52]!r}")
+                search_for = pinned
             # Same path /chat takes, cross-references included. Calling
             # retrieve() alone meant the harness was not testing what a
             # member hits, and a question meant to prove references are
@@ -342,6 +367,32 @@ def main_(argv=None):
         for f in failures:
             print(f"    - {f}")
     return 1 if (failures or errors) else 0
+
+
+def preflight():
+    """One call to the answer model, before any question is asked.
+
+    On 11 December this suite reported 31/35 while every answer on the
+    live site was a 500: gpt-5-mini had been deprecated, retrieval was
+    untouched, and a retrieval score cannot see that. Worse, condense()
+    catches its own failure and searches the question as typed, so the
+    only symptom was two follow-ups quietly missing -- which read as a
+    retrieval regression and cost about three hours of chasing.
+
+    A run that cannot generate an answer is not a run with a couple of
+    failures. It is not a run, and it must not print a score that looks
+    like one.
+    """
+    try:
+        main.openai.chat.completions.create(
+            model=main.ANSWER_MODEL,
+            messages=[{"role": "user", "content": "Reply with: ok"}])
+    except Exception as e:
+        sys.exit(
+            f"\n  STOP -- the answer model is not usable.\n"
+            f"    {main.ANSWER_MODEL}: {type(e).__name__}: {str(e)[:160]}\n\n"
+            f"  Retrieval may be perfectly fine. The site cannot answer\n"
+            f"  anything, so no score from this run would mean anything.\n")
 
 
 if __name__ == "__main__":
