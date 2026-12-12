@@ -251,10 +251,14 @@ def main_(argv=None):
             # going wrong and should not be counted as one.
             pinned = q.get("condensed")
             if pinned:
-                if search_for.strip().rstrip(".?").lower() != \
-                        pinned.strip().rstrip(".?").lower():
+                # Only shout when the rewrite has really moved. "when my
+                # parent dies" against "when a parent dies" is a word in
+                # ten and would fire on almost every run, and a warning
+                # that always fires is one nobody reads -- which is the
+                # failure we just spent the night on, in miniature.
+                if overlap(search_for, pinned) < 0.7:
                     warnings.append(
-                        f"{q['q'][:40]}: condense now says "
+                        f"{q['q'][:40]}: condense has drifted to "
                         f"{search_for[:52]!r}")
                 search_for = pinned
             # Same path /chat takes, cross-references included. Calling
@@ -367,6 +371,15 @@ def main_(argv=None):
         for f in failures:
             print(f"    - {f}")
     return 1 if (failures or errors) else 0
+
+
+def overlap(a, b):
+    """Share of the shorter rewrite's words that the other one also has."""
+    wa = set(re.findall(r"[a-z]{3,}", (a or "").lower()))
+    wb = set(re.findall(r"[a-z]{3,}", (b or "").lower()))
+    if not wa or not wb:
+        return 0.0
+    return len(wa & wb) / min(len(wa), len(wb))
 
 
 def preflight():
