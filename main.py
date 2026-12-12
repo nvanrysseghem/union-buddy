@@ -131,6 +131,15 @@ INDEX_TTL = int(os.environ.get("INDEX_TTL", "21600"))
 # way in the citation, which is also how they refer to each other.
 SECTION_KEY = re.compile(r"\((\d{1,3})\)")
 
+# Exhibit B, the Pension Agreement and the Savings Plan do not. They are
+# built as "Article II. GROUP LIFE AND DISABILITY INSURANCE > Section 9.
+# Schedule of Benefits", and they point at each other the same way: "the
+# Schedule of Benefits set forth in Article II., Section 9". Keyed on the
+# number alone those collide -- Article I and Article II both have a
+# Section 3 -- so an article/section key carries both.
+ARTICLE_IN_CRUMB = re.compile(r"^Article\s+([IVXLCDM]+|\d{1,2})\b", re.I)
+SECTION_IN_CRUMB = re.compile(r"^Section\s+(\d{1,3})\b", re.I)
+
 
 def read_index():
     now = time.monotonic()
@@ -154,6 +163,21 @@ def read_index():
             found = SECTION_KEY.match(crumbs[-1])
             if found:
                 sections.setdefault((src, found.group(1)), doc.id)
+
+            # Article/section books, keyed on both. A three-part key cannot
+            # collide with the two-part ones above, so one dict serves both
+            # styles and the fetch path does not have to know which it got.
+            art = sec = None
+            for crumb in crumbs:
+                hit = ARTICLE_IN_CRUMB.match(crumb)
+                if hit:
+                    art, sec = hit.group(1).upper(), None
+                    continue
+                hit = SECTION_IN_CRUMB.match(crumb)
+                if hit:
+                    sec = hit.group(1)
+            if art and sec:
+                sections.setdefault((src, art, sec), doc.id)
         _index_cache.update(at=now, sources=sorted(sources), sections=sections)
         log(f"Index: {len(sources)} books, {len(sections)} numbered sections")
     except Exception as e:                      # never block an answer on this
@@ -163,6 +187,29 @@ def read_index():
 
 def indexed_sources():
     return read_index()["sources"]
+
+
+def article_section_of(chunk):
+    """(source, article, section) for a chunk of an article/section book.
+
+    None for the National Agreement and the LMA book, which number their
+    sections "(95)" and have no articles -- so nothing here changes how
+    those two behave.
+    """
+    src = chunk.get("source")
+    if not src:
+        return None
+    art = sec = None
+    for crumb in (chunk.get("citation") or "").split(">"):
+        crumb = crumb.strip()
+        hit = ARTICLE_IN_CRUMB.match(crumb)
+        if hit:
+            art, sec = hit.group(1).upper(), None
+            continue
+        hit = SECTION_IN_CRUMB.match(crumb)
+        if hit:
+            sec = hit.group(1)
+    return (src, art, sec) if art and sec else None
 
 
 
@@ -468,6 +515,20 @@ def nearest(vector, limit, attempts=3):
 INTERNAL_REF = re.compile(r"\b[Ss]ections?\s*((?:\(\d{1,3}\)[\s,]*(?:and|through|to)?\s*)+)")
 REF_NUMBER = re.compile(r"\((\d{1,3})\)")
 
+# The other three books' way of pointing: "set forth in Article II.,
+# Section 9", or "Section 3 of Article V". Both orders, with or without
+# the comma and the full stop.
+ARTICLE_SECTION_REF = re.compile(
+    r"\bArticle\s+([IVXLCDM]+|\d{1,2})\.?\s*,?\s*Section\s+(\d{1,3})\b"
+    r"|\bSection\s+(\d{1,3})\s*,?\s*of\s+(?:this\s+)?Article\s+([IVXLCDM]+|\d{1,2})\b",
+    re.I)
+
+# A bare "Section 9" inside one of those books means this article's
+# Section 9. Only ever resolved against the article the chunk is already
+# in, which is what keeps it from firing across a whole book -- and it
+# cannot collide with INTERNAL_REF, which needs the parentheses.
+BARE_SECTION_REF = re.compile(r"\bSection\s+(\d{1,3})\b")
+
 MAX_FOLLOWED = int(os.environ.get("MAX_FOLLOWED_REFS", "3"))
 
 # The agreement's own cross-reference table, from pages 184-187 of the
@@ -543,25 +604,41 @@ def follow_references(chunks):
             for m in [SECTION_KEY.match(
                 ((c.get("citation") or "").split(">")[-1]).strip())]
             if m}
+    have |= {k for c in chunks for k in [article_section_of(c)] if k}
     wanted, seen_ids = [], {c.get("id") for c in chunks}
+
+    def want(key):
+        if key in have or key in wanted:
+            return
+        if key in index and index[key] not in seen_ids:
+            wanted.append(key)
 
     for c in chunks:
         src = c.get("source")
-        for group in INTERNAL_REF.findall(c.get("text") or ""):
+        text = c.get("text") or ""
+        for group in INTERNAL_REF.findall(text):
             for num in REF_NUMBER.findall(group):
-                key = (src, num)
-                if key in have or key in wanted:
-                    continue
-                if key in index and index[key] not in seen_ids:
-                    wanted.append(key)
+                want((src, num))
+
+        # The article/section books. A named article wins; a bare
+        # "Section 9" is read as this chunk's own article, and only when
+        # the chunk sits in one.
+        here = article_section_of(c)
+        for a1, s1, s2, a2 in ARTICLE_SECTION_REF.findall(text):
+            want((src, (a1 or a2).upper(), s1 or s2))
+        if here:
+            for num in BARE_SECTION_REF.findall(text):
+                want((src, here[1], num))
 
     # Published connections, after the ones the text states. A section can
     # appear in both lists; it is only fetched once either way.
     linked = []
     connected = load_connected()
     if connected:
-        for src, num in sorted(have):
-            for key in connected.get((src, num), []):
+        # Only the two-part keys: the published table is the National
+        # Agreement's, and an article/section key is a different shape.
+        for here in sorted(k for k in have if len(k) == 2):
+            for key in connected.get(here, []):
                 if key in have or key in wanted or key in linked:
                     continue
                 if key in index and index[key] not in seen_ids:
@@ -578,7 +655,9 @@ def follow_references(chunks):
             extra = doc.to_dict()
             extra.pop("embedding", None)
             chunks.append(extra)
-            log(f"Followed {why} reference to ({key[1]}) in {key[0]}")
+            where = (f"({key[1]})" if len(key) == 2
+                     else f"Article {key[1]}, Section {key[2]}")
+            log(f"Followed {why} reference to {where} in {key[0]}")
     return chunks
 
 

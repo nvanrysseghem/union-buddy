@@ -1016,3 +1016,125 @@ def test_loosening_the_list_did_not_promote_prose():
                     "(65) Offer to Work Under S.U.B.P.",
                     "(95) Holidays Designated"]:
         assert pm.classify(heading), f"real heading lost: {heading}"
+
+
+# ------------------------------------- Article/Section cross-references
+#
+# Exhibit B, the Pension Agreement and the Savings Plan are not built like
+# the National Agreement. They have articles, their sections are "Section
+# 9." rather than "(9)", and they point at each other that way too -- so
+# every internal reference in all three books was unfollowable.
+
+EXB = "Exhibit B (Health Care)"
+ART2 = f"{EXB} > Article II. GROUP LIFE AND DISABILITY INSURANCE"
+ART1 = f"{EXB} > Article I. HEALTH CARE COVERAGE"
+
+EXB_DOCS = {
+    "s1": {"source": EXB, "page": 52,
+           "citation": f"{ART2} > Section 1. Group Life Insurance",
+           "text": "Group life insurance is provided in the amounts "
+                   "determined from the Schedule of Benefits set forth in "
+                   "Article II., Section 9."},
+    "s9": {"source": EXB, "page": 105,
+           "citation": f"{ART2} > Section 9. Schedule of Benefits",
+           "text": "| Years | Amount |\n| 1 | $15,000 |\n| 10 | $31,500 |"},
+    "a1s3": {"source": EXB, "page": 12,
+             "citation": f"{ART1} > Section 3. Eligibility",
+             "text": "Coverage begins on the first of the month."},
+    "a2s3": {"source": EXB, "page": 70,
+             "citation": f"{ART2} > Section 3. Continuation",
+             "text": "Insurance continues while on sick leave."},
+}
+
+
+def _exb(main):
+    main.db = fake_db(FakeCollection(docs=EXB_DOCS))
+    main._index_cache.update(at=0, sources=[], sections={})
+    return main
+
+
+def test_the_pointer_q17_has_always_needed(tmp_path):
+    """Section 1 says the amounts are in Article II., Section 9.
+
+    This is the whole of Q17. The schedule is 5,260 characters of rate
+    rows and embeds badly against "how much group life insurance do I
+    have" -- the route to it was never the vector, it was the pointer,
+    and follow_references only understood "Section (N)".
+    """
+    main = _exb(load_main())
+    out = main.follow_references([dict(EXB_DOCS["s1"], id="s1")])
+    cites = " ".join(c.get("citation") or "" for c in out)
+    assert "Section 9. Schedule of Benefits" in cites, cites
+
+
+def test_the_same_section_number_in_two_articles_does_not_collide(tmp_path):
+    """Article I and Article II both have a Section 3.
+
+    Keyed on the number alone the index would hold one of them and
+    answer for both, which is worse than not following at all: the
+    citation would look right.
+    """
+    main = _exb(load_main())
+    idx = main.read_index()["sections"]
+    assert idx[(EXB, "I", "3")] != idx[(EXB, "II", "3")]
+
+    out = main.follow_references([
+        dict(EXB_DOCS["a2s3"], id="a2s3",
+             text="Continued as provided in Article I., Section 3.")])
+    cites = " ".join(c.get("citation") or "" for c in out)
+    assert "Article I." in cites and "Section 3. Eligibility" in cites, cites
+
+
+def test_a_bare_section_number_means_this_article(tmp_path):
+    """Inside an article, "Section 9" needs no article named."""
+    main = _exb(load_main())
+    out = main.follow_references([
+        dict(EXB_DOCS["s1"], id="s1",
+             text="The amounts are those shown in Section 9.")])
+    assert any("Schedule of Benefits" in (c.get("citation") or "")
+               for c in out), [c.get("citation") for c in out]
+
+
+def test_section_3_of_article_v_reads_the_other_way_round(tmp_path):
+    main = _exb(load_main())
+    out = main.follow_references([
+        dict(EXB_DOCS["s1"], id="s1",
+             text="as described in Section 3 of Article I")])
+    assert any("Section 3. Eligibility" in (c.get("citation") or "")
+               for c in out), [c.get("citation") for c in out]
+
+
+def test_nothing_changes_for_the_national_agreement():
+    """It has no articles, so none of this may fire there.
+
+    Its text says "Section (64)" with parentheses and its prose says
+    "Section 9" about things that are not sections of anything. A bare
+    number must stay inert in a book with no article to scope it to.
+    """
+    main = load_main()
+    main.CONNECTED_FILE = "/nonexistent"      # the table is tested elsewhere
+    main._connected_cache.update(mtime=None, data=None)
+    main.db = fake_db(FakeCollection(docs=LAYOFF_DOCS))
+    main._index_cache.update(at=0, sources=[], sections={})
+
+    assert main.article_section_of(LAYOFF_DOCS["a"]) is None
+    out = main.follow_references([
+        dict(LAYOFF_DOCS["a"], id="a",
+             text="Laid off under Section 47 of the plan, see Section 50.")])
+    assert len(out) == 1, [c.get("citation") for c in out]
+
+
+def test_a_bare_number_outside_any_article_resolves_to_nothing():
+    """Exhibit B has front matter before Article I begins.
+
+    A bare "Section 9" there has no article to scope it to. Guessing one
+    would cite Article II's rate schedule for a sentence that never
+    meant it -- and the citation would look perfectly correct.
+    """
+    main = _exb(load_main())
+    preamble = {"source": EXB, "page": 1, "id": "pre",
+                "citation": f"{EXB} > Introduction",
+                "text": "Benefits are described in Section 9 below."}
+    assert main.article_section_of(preamble) is None
+    out = main.follow_references([preamble])
+    assert len(out) == 1, [c.get("citation") for c in out]
