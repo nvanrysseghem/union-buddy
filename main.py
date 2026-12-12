@@ -914,9 +914,16 @@ CONDENSE = """A member is talking to a contract assistant. Work out two \
 things about their latest message.
 
 QUESTION: rewrite it so it stands on its own, resolving "this", "that", \
-"it", "what about..." from the conversation. Keep their words and their \
-subject -- you are resolving references, not improving the question. If it \
-already stands alone, repeat it unchanged.
+"it", and every fragment that only means something after the previous \
+turn. Keep their words and their subject -- you are resolving references, \
+not improving the question.
+
+A message that is not a whole question by itself is ALWAYS a reference, \
+however it begins: "and for a parent?", "what about for a parent?", "how \
+about afternoons?", "for a grandchild?", "on nights?", "and my spouse?". \
+Carry the subject of the previous question into it. Only repeat a message \
+unchanged if it would make sense to someone who had not seen the \
+conversation.
 
 REUSE: answer yes if they are asking about the ANSWER THEY JUST GOT rather \
 than about something new -- simplify it, shorten it, put it in plain \

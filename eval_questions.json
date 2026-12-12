@@ -236,6 +236,22 @@
       "condensed": "How many bereavement days do I get when a parent dies?"
     },
     {
+      "q": "And for a parent?",
+      "history": [
+        {
+          "role": "user",
+          "text": "How many bereavement days do I get when my grandparent dies?"
+        },
+        {
+          "role": "assistant",
+          "text": "Up to three scheduled work days. (Section 81, Bereavement Pay, p. 82)"
+        }
+      ],
+      "condensed": "How many bereavement days for a parent?",
+      "expect_source": "National Agreement",
+      "expect_citation": "(81) Bereavement Pay"
+    },
+    {
       "q": "Which holidays do I get double time for?",
       "expect_source": "National Agreement",
       "expect_citation": "(95) Holidays Designated",

@@ -250,6 +250,7 @@ def main_(argv=None):
             # warning, because it is a different thing from retrieval
             # going wrong and should not be counted as one.
             pinned = q.get("condensed")
+            live = search_for
             if pinned:
                 # Only shout when the rewrite has really moved. "when my
                 # parent dies" against "when a parent dies" is a word in
@@ -276,6 +277,27 @@ def main_(argv=None):
             errors.append(q["q"])
             continue
         rank, hit = check_retrieval(q, chunks)
+
+        # The pin keeps the score still; the member gets the live rewrite.
+        # On 12 December those came apart: "And for a parent?" was left
+        # unchanged by condense, "for a parent" retrieved Paid Parental
+        # Leave, and someone asking about a death in the family was given
+        # the rules for having a baby. Scored on the pin alone, the suite
+        # would have called that a pass.
+        if pinned and rank is not None and live != pinned:
+            try:
+                as_asked = main.follow_references(
+                    main.retrieve(live, k=args.k, plant=PLANT))
+            except Exception:
+                as_asked = []
+            if as_asked and check_retrieval(q, as_asked)[0] is None:
+                print(f"  LIVE  {q['q'][:62]}")
+                print(f"        condense gave {live[:58]!r}")
+                print(f"        which retrieves "
+                      f"{(as_asked[0].get('citation') or '?')[:54]}")
+                print(f"        wanted {q['expect_citation'][:54]}")
+                failures.append(f"{q['q'][:38]}: wrong as actually asked")
+                continue
 
         if rank is None:
             # Show the citations, not the book names: "got back: Savings
