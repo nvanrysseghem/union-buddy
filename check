@@ -15,6 +15,7 @@
 #   ./check --answers    ... and generate every answer (slower, costs more)
 #   ./check probe        the refuse-with-the-answer-in-hand probe
 #   ./check --targets    check every question aims at exactly one section
+#   ./check context "Q"  everything the model is handed for one question
 #
 # The whole run, unfiltered, stays in /tmp/check.log.
 
@@ -34,14 +35,29 @@ if [ -z "${OPENAI_API_KEY:-}" ]; then
 fi
 
 script=eval.py
+filter=yes
 if [ "${1:-}" = "probe" ]; then
   script=probe_answers.py
+  shift
+elif [ "${1:-}" = "context" ]; then
+  # The whole point of this one is the full text. Filtering it would
+  # throw away everything it exists to show.
+  script=show_context.py
+  filter=no
   shift
 fi
 
 LOG=/tmp/check.log
 echo "running $script $* — full output in $LOG"
 echo
+
+if [ "$filter" = no ]; then
+  python3 -u "$script" "$@" 2>&1 | tee "$LOG"
+  status=${PIPESTATUS[0]}
+  echo
+  echo "full run: $LOG      less -R $LOG"
+  exit "$status"
+fi
 
 # -u so Python does not buffer, --line-buffered so grep does not hold
 # lines back, tee so nothing is lost to the filter.
