@@ -160,14 +160,16 @@ def read_index():
                 continue
             sources.add(src)
             # The deepest crumb is the section this chunk opens; a chunk
-            # that merely continues a section keeps the same key, so first
-            # one wins and the reference lands on the section's start.
+            # that merely continues a section keeps the same key, so a
+            # key holds every chunk of its section, the opening first.
+            # Chunk ids are "<prefix>-00042", so streaming returns them
+            # in document order and the list is in reading order.
             crumbs = [c.strip() for c in (d.get("citation") or "").split(">")]
             if len(crumbs) < 2:
                 continue
             found = SECTION_KEY.match(crumbs[-1])
             if found:
-                sections.setdefault((src, found.group(1)), doc.id)
+                sections.setdefault((src, found.group(1)), []).append(doc.id)
 
             # Article/section books, keyed on both. A three-part key cannot
             # collide with the two-part ones above, so one dict serves both
@@ -182,9 +184,11 @@ def read_index():
                 if hit:
                     sec = hit.group(1)
             if art and sec:
-                sections.setdefault((src, art, sec), doc.id)
+                sections.setdefault((src, art, sec), []).append(doc.id)
         _index_cache.update(at=now, sources=sorted(sources), sections=sections)
-        log(f"Index: {len(sources)} books, {len(sections)} numbered sections")
+        parts = sum(len(v) for v in sections.values())
+        log(f"Index: {len(sources)} books, {len(sections)} numbered "
+            f"sections, {parts} chunks under them")
     except Exception as e:                      # never block an answer on this
         log(f"Could not read the index: {e}")
     return _index_cache
@@ -536,6 +540,21 @@ BARE_SECTION_REF = re.compile(r"\bSection\s+(\d{1,3})\b")
 
 MAX_FOLLOWED = int(os.environ.get("MAX_FOLLOWED_REFS", "3"))
 
+# A section is often more than one chunk, and the chunk that opens it is
+# often the one that says least. (79) Vacation Time Off is three: the
+# first is about summer vacation replacements and scheduling, and the
+# rule a member actually needs -- vacation leave "rounded out to periods
+# of full weeks", which is what turns the 100 hours in the (104) table
+# into time off -- is in the second. Following used to fetch the opening
+# and stop, so that rule was unreachable however many sections pointed
+# at it, and the bot answered with the pay figure alone.
+#
+# So the continuations are fetched too, until this many characters of
+# followed text have been taken. A budget rather than a count: three
+# short continuations are worth more than one long one, and the excerpts
+# that answered the question still have to fit.
+FOLLOW_CHARS = int(os.environ.get("FOLLOW_CHARS", "6000"))
+
 # The agreement's own cross-reference table, from pages 184-187 of the
 # national agreement. It records connections the text does not state:
 # nothing in Section 61 mentions Section 47, but the UAW published that
@@ -615,7 +634,7 @@ def follow_references(chunks):
     def want(key):
         if key in have or key in wanted:
             return
-        if key in index and index[key] not in seen_ids:
+        if key in index and index[key][0] not in seen_ids:
             wanted.append(key)
 
     for c in chunks:
@@ -646,23 +665,58 @@ def follow_references(chunks):
             for key in connected.get(here, []):
                 if key in have or key in wanted or key in linked:
                     continue
-                if key in index and index[key] not in seen_ids:
+                if key in index and index[key][0] not in seen_ids:
                     linked.append(key)
 
-    for key, why in ([(k, "text") for k in wanted[:MAX_FOLLOWED]]
-                     + [(k, "table") for k in linked[:MAX_CONNECTED]]):
+    following = ([(k, "text") for k in wanted[:MAX_FOLLOWED]]
+                 + [(k, "table") for k in linked[:MAX_CONNECTED]])
+
+    def fetch(doc_id):
+        if doc_id in seen_ids:
+            return None
         try:
-            doc = db.collection(COLLECTION).document(index[key]).get()
+            doc = db.collection(COLLECTION).document(doc_id).get()
         except Exception as e:
-            log(f"Could not follow {key}: {e}")
+            log(f"Could not follow {doc_id}: {e}")
+            return None
+        if not doc.exists:
+            return None
+        extra = doc.to_dict()
+        extra.pop("embedding", None)
+        extra.setdefault("id", doc.id)
+        seen_ids.add(doc_id)
+        chunks.append(extra)
+        return len(extra.get("text") or "")
+
+    def name(key):
+        return (f"({key[1]})" if len(key) == 2
+                else f"Article {key[1]}, Section {key[2]}")
+
+    spent = 0
+    for key, why in following:
+        took = fetch(index[key][0])
+        if took is None:
             continue
-        if doc.exists:
-            extra = doc.to_dict()
-            extra.pop("embedding", None)
-            chunks.append(extra)
-            where = (f"({key[1]})" if len(key) == 2
-                     else f"Article {key[1]}, Section {key[2]}")
-            log(f"Followed {why} reference to {where} in {key[0]}")
+        spent += took
+        parts = len(index[key])
+        log(f"Followed {why} reference to {name(key)} in {key[0]}"
+            + (f" (chunk 1 of {parts})" if parts > 1 else ""))
+
+    # Then the continuations, a round at a time so the budget is shared
+    # between the followed sections instead of being spent entirely on
+    # whichever one happens to be longest.
+    depth = 1
+    while spent < FOLLOW_CHARS:
+        before = spent
+        for key, why in following:
+            if depth < len(index[key]) and spent < FOLLOW_CHARS:
+                took = fetch(index[key][depth])
+                if took is not None:
+                    spent += took
+                    log(f"  ... chunk {depth + 1} of {name(key)}")
+        if spent == before:
+            break
+        depth += 1
     return chunks
 
 

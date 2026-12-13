@@ -1138,3 +1138,84 @@ def test_a_bare_number_outside_any_article_resolves_to_nothing():
     assert main.article_section_of(preamble) is None
     out = main.follow_references([preamble])
     assert len(out) == 1, [c.get("citation") for c in out]
+
+
+# --- a section is more than its opening -----------------------------------
+#
+# The live case, 12 December. A member asked how much vacation they get.
+# (104) Payment Schedules came back with the hours-by-seniority table and
+# pointed at (79). Following fetched (79)'s opening -- summer vacation
+# replacements and scheduling preferences -- and stopped, so the rule that
+# turns those hours into weeks off, which sits in (79)'s second chunk,
+# never reached the model. The answer quoted the pay figure and never
+# mentioned time off, which is what the member had asked about.
+
+VACATION_DOCS = {
+    "na-00100": {
+        "source": "National Agreement", "page": 100,
+        "citation": "National Agreement > (104) Payment Schedules",
+        "text": "Basic payment in lieu of vacation is set out here and in "
+                "Section (79). 10 but less than 15 years: 100 hours."},
+    "na-00200": {
+        "source": "National Agreement", "page": 79,
+        "citation": "National Agreement > (79) Vacation Time Off",
+        "text": "(a)--The Company recognizes the desirability of vacation "
+                "replacements during the summer months."},
+    "na-00201": {
+        "source": "National Agreement", "page": 80,
+        "citation": "National Agreement > (79) Vacation Time Off",
+        "text": "(c)--Vacation leave will not exceed the number of hours "
+                "represented by the employee's vacation payment rounded "
+                "out to periods of full weeks."},
+    "na-00202": {
+        "source": "National Agreement", "page": 81,
+        "citation": "National Agreement > (79) Vacation Time Off",
+        "text": "(e)--Balances are rounded up to the nearest full shift."},
+}
+
+
+def _vacation(main):
+    main.db = fake_db(FakeCollection(docs=VACATION_DOCS))
+    main._index_cache.update(at=0, sources=[], sections={})
+    return main
+
+
+def test_the_index_holds_every_chunk_of_a_section_in_reading_order():
+    """Keyed on the first chunk alone, the rest of a section is lost."""
+    main = _vacation(load_main())
+    idx = main.read_index()["sections"]
+    assert idx[("National Agreement", "79")] == [
+        "na-00200", "na-00201", "na-00202"], idx[("National Agreement", "79")]
+
+
+def test_following_reaches_a_rule_in_a_section_s_second_chunk():
+    """The bug itself. (79)'s opening is not where the rule lives."""
+    main = _vacation(load_main())
+    out = main.follow_references([dict(VACATION_DOCS["na-00100"],
+                                       id="na-00100")])
+    text = " ".join(c.get("text") or "" for c in out)
+    assert "full weeks" in text, [c.get("text")[:40] for c in out]
+
+
+def test_a_section_s_later_chunks_cannot_crowd_out_the_answer():
+    """The budget is what keeps a long section from eating the window.
+
+    Spent down to nothing, following still fetches each section's
+    opening -- that is the old behaviour and the floor -- and stops.
+    """
+    main = _vacation(load_main())
+    main.FOLLOW_CHARS = 1
+    out = main.follow_references([dict(VACATION_DOCS["na-00100"],
+                                       id="na-00100")])
+    assert len(out) == 2, [c.get("page") for c in out]
+    assert "full weeks" not in " ".join(c.get("text") or "" for c in out)
+
+
+def test_a_chunk_already_in_hand_is_not_followed_twice():
+    """Retrieval and following can want the same chunk."""
+    main = _vacation(load_main())
+    out = main.follow_references([
+        dict(VACATION_DOCS["na-00100"], id="na-00100"),
+        dict(VACATION_DOCS["na-00201"], id="na-00201")])
+    ids = [c.get("id") for c in out]
+    assert len(ids) == len(set(ids)), ids
