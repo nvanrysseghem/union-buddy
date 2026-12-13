@@ -440,7 +440,25 @@ def preflight():
     A run that cannot generate an answer is not a run with a couple of
     failures. It is not a run, and it must not print a score that looks
     like one.
+
+    The same goes for the database. On 13 December Cloud Shell's
+    metadata server stopped handing out credentials -- "service account
+    info is missing 'email' field" -- and every Firestore call retried
+    for its full 300-second timeout before failing. Thirty-six
+    questions of that is three hours of a run that was never going to
+    produce a number. One read, with a short deadline, says so in a
+    second.
     """
+    try:
+        main.db.document("_meta/embedding").get(timeout=20)
+    except Exception as e:
+        sys.exit(
+            f"\n  STOP -- Firestore is not reachable.\n"
+            f"    {type(e).__name__}: {str(e)[:200]}\n\n"
+            f"  If this says the metadata server is missing an 'email'\n"
+            f"  field, it is the shell's credentials, not the code:\n"
+            f"  restart the Cloud Shell VM and open a new terminal.\n")
+
     try:
         main.openai.chat.completions.create(
             model=main.ANSWER_MODEL,
