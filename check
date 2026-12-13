@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Run the evals so you can actually watch them.
+#
+# Every run in this project gets typed as a pipeline, and the buffering
+# has hidden what was happening more than once: grep holds its output
+# until the process ends, so a three-minute run looks like a hang, and
+# an error that does not match the pattern vanishes entirely. That is
+# how a deprecated model went unnoticed for a day -- the failure was in
+# the pipe, being swallowed.
+#
+# This does the unbuffered-tee-filter dance once, and fetches the API
+# key if the shell is a fresh one.
+#
+#   ./check              the retrieval suite (fast)
+#   ./check --answers    ... and generate every answer (slower, costs more)
+#   ./check probe        the refuse-with-the-answer-in-hand probe
+#   ./check --targets    check every question aims at exactly one section
+#
+# The whole run, unfiltered, stays in /tmp/check.log.
+
+set -uo pipefail
+cd "$(dirname "$0")"
+
+if [ -z "${OPENAI_API_KEY:-}" ]; then
+  printf 'fetching the API key... '
+  if ! OPENAI_API_KEY=$(gcloud secrets versions access latest \
+                        --secret=OPENAI_API_KEY 2>/dev/null); then
+    echo "could not read it from Secret Manager."
+    echo "Try: gcloud auth login"
+    exit 1
+  fi
+  export OPENAI_API_KEY
+  echo "got it."
+fi
+
+script=eval.py
+if [ "${1:-}" = "probe" ]; then
+  script=probe_answers.py
+  shift
+fi
+
+LOG=/tmp/check.log
+echo "running $script $* — full output in $LOG"
+echo
+
+# -u so Python does not buffer, --line-buffered so grep does not hold
+# lines back, tee so nothing is lost to the filter.
+python3 -u "$script" "$@" 2>&1 | tee "$LOG" | grep --line-buffered -E \
+  -e "^ +(ok|MISS|GAP|LIVE|FAIL|ERR|STALE) " \
+  -e "^ *(JOIN|SINGLE) " \
+  -e "passed|refused|warning:|numbers not in|^  STOP|known gap"
+status=${PIPESTATUS[0]}
+
+echo
+echo "full run: $LOG      less -R $LOG"
+exit "$status"
