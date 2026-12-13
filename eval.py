@@ -27,6 +27,7 @@ import argparse
 import json
 import re
 import sys
+from datetime import datetime
 from pathlib import Path
 
 import main   # the real retrieval and prompt, not a copy of them
@@ -42,6 +43,27 @@ NUMBER = re.compile(r"\$?\d[\d,]*(?:\.\d+)?%?")
 def numbers_in(text):
     return {m.group(0).lstrip("$").rstrip("%").replace(",", "")
             for m in NUMBER.finditer(text)}
+
+
+def supplied_dates(now=None):
+    """Numbers rule 1 of the prompt hands the model, and tells it to use.
+
+    "Today is Sunday, 13 December 2026 ... when the question says 'this
+    year', 'next', 'upcoming', work out what that means from today's
+    date and answer about those dates."
+
+    So the year is input, exactly like the excerpts and the question,
+    and subtracting the other two while keeping this one made the check
+    flag the prompt for obeying itself: on 13 December three of four
+    failures were the string 2026. The adjacent years go too -- "the
+    2027 contract year" is what rule 1 asks for when a member says
+    "next".
+
+    The month is NOT exempt. The prompt spells it ("December"), so a
+    bare 12 in an answer came from somewhere else and is worth seeing.
+    """
+    now = now or datetime.now()
+    return ({str(now.year + n) for n in (-1, 0, 1)} | {str(now.day)})
 
 
 def trail(citation, source):
@@ -360,7 +382,8 @@ def main_(argv=None):
             errors.append(q["q"])
             continue
         context = main.build_context(chunks)
-        invented = numbers_in(answer) - numbers_in(context) - numbers_in(q["q"])
+        invented = (numbers_in(answer) - numbers_in(context)
+                    - numbers_in(q["q"]) - supplied_dates())
 
         problems = []
         if invented:
