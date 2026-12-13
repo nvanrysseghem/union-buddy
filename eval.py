@@ -427,6 +427,20 @@ def overlap(a, b):
     return len(wa & wb) / min(len(wa), len(wb))
 
 
+def stop(*lines):
+    """Exit with a message every line of which survives a grep filter.
+
+    ./check pipes this through grep so a three-minute run is watchable.
+    The first version of the Firestore stop printed its reason on
+    continuation lines, none of which matched a pattern -- so the
+    terminal showed "STOP -- Firestore is not reachable." and nothing
+    about why, which is the exact failure the check script's own header
+    warns about. Every line carries the marker now.
+    """
+    sys.exit("\n" + "\n".join(f"  STOP  {line}".rstrip() for line in lines)
+             + "\n")
+
+
 def preflight():
     """One call to the answer model, before any question is asked.
 
@@ -452,23 +466,23 @@ def preflight():
     try:
         main.db.document("_meta/embedding").get(timeout=20)
     except Exception as e:
-        sys.exit(
-            f"\n  STOP -- Firestore is not reachable.\n"
-            f"    {type(e).__name__}: {str(e)[:200]}\n\n"
-            f"  If this says the metadata server is missing an 'email'\n"
-            f"  field, it is the shell's credentials, not the code:\n"
-            f"  restart the Cloud Shell VM and open a new terminal.\n")
+        stop("Firestore is not reachable.",
+             f"{type(e).__name__}: {str(e)[:200]}",
+             "",
+             "If this says the metadata server is missing an 'email'",
+             "field, it is the shell's credentials, not the code:",
+             "restart the Cloud Shell VM and open a new terminal.")
 
     try:
         main.openai.chat.completions.create(
             model=main.ANSWER_MODEL,
             messages=[{"role": "user", "content": "Reply with: ok"}])
     except Exception as e:
-        sys.exit(
-            f"\n  STOP -- the answer model is not usable.\n"
-            f"    {main.ANSWER_MODEL}: {type(e).__name__}: {str(e)[:160]}\n\n"
-            f"  Retrieval may be perfectly fine. The site cannot answer\n"
-            f"  anything, so no score from this run would mean anything.\n")
+        stop("The answer model is not usable.",
+             f"{main.ANSWER_MODEL}: {type(e).__name__}: {str(e)[:160]}",
+             "",
+             "Retrieval may be perfectly fine. The site cannot answer",
+             "anything, so no score from this run would mean anything.")
 
 
 if __name__ == "__main__":
