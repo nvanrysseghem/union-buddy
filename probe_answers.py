@@ -105,10 +105,13 @@ QUESTIONS = [
      "marker": r"\b(?:90|ninety)\s*(?:calendar\s*)?days?\b"},
     {"kind": "SINGLE", "q": "Can I transfer to a different department in my plant?",
      "needs": "(66) Transfer of Employees within the Plant",
-     "marker": None,
-     "unknown": "What (66) requires to transfer. The old marker was "
-                "\\bdepartment\\b, which is in the question. "
-                "./check section 66"},
+     # (66) runs on a written application: on file at least five
+     # calendar days to be considered, valid a year, renewable within
+     # ten days of the end of each period, seniority preference over
+     # new hires, no reapplying for six months after a transfer. An
+     # answer that does not mention the application has not told the
+     # member the one thing they have to do.
+     "marker": r"\bapplications?\b"},
     {"kind": "SINGLE", "q": "What is the shift premium for afternoons?",
      "needs": "the shift premium section",
      # A figure, not the word "premium" out of the question.
