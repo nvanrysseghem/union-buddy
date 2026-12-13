@@ -75,10 +75,13 @@ QUESTIONS = [
      "marker": r"\$\s?\d{1,3},\d{3}"},
     {"kind": "JOIN", "q": "If I take a bereavement day, what am I paid?",
      "needs": "(81) days + how a day is paid",
-     "marker": None,
-     "unknown": "What (81) says a bereavement day pays. The old marker "
-                "was \\bpay\\b, which is in the question. "
-                "./check section 81"},
+     # (81) reckons a bereavement day as eight (8) hours -- it is the
+     # unit the section uses when it lets an employee take Paid Absence
+     # Allowance "for each (eight (8) hours)" in lieu of bereavement
+     # pay. Up to three days, five for a current spouse, parent, child
+     # or stepchild. The old marker was \bpay\b, which is in the
+     # question.
+     "marker": r"\b(?:8|eight)\s*(?:\(8\)\s*)?hours?\b"},
     {"kind": "JOIN", "q": "I have 6 years in. How many hours of PAA do I get?",
      "needs": "(104) table, second column",
      # 6 years is the "5 but less than 10" row: 40 hours of PAA.
@@ -88,9 +91,17 @@ QUESTIONS = [
           "and does my seniority carry?",
      "needs": "(61) layoff + the seniority sections it is read with",
      "marker": None,
-     "unknown": "The notice period in (61). The old marker was "
-                "\\bseniority\\b, which is in the question. "
-                "./check section 61"},
+     "unknown": "THE QUESTION IS WRONG, not the marker. (61) has no "
+                "advance notice period in it at all -- it is about "
+                "displacement after the layoff: two (2) weeks to "
+                "displace someone with less seniority in another "
+                "department, one (1) week to apply in writing at the "
+                "plant Employment Office, thirty (30) days to be "
+                "recalled to displace. A bot that declines to state a "
+                "notice period is right, and scoring that as a join "
+                "failure is this file's error. Replace the slot with a "
+                "join that spans sections for real: (61) is published "
+                "as connected to (47) and (50). ./check section 47"},
 
     # --- answers that sit whole in one section (the control) --------
     #
