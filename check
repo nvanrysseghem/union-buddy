@@ -16,13 +16,34 @@
 #   ./check probe        the refuse-with-the-answer-in-hand probe
 #   ./check --targets    check every question aims at exactly one section
 #   ./check context "Q"  everything the model is handed for one question
+#   ./check section 79   every chunk of a section, and which one is reachable
 #
 # The whole run, unfiltered, stays in /tmp/check.log.
 
 set -uo pipefail
 cd "$(dirname "$0")"
 
-if [ -z "${OPENAI_API_KEY:-}" ]; then
+script=eval.py
+filter=yes
+needs_key=yes
+if [ "${1:-}" = "probe" ]; then
+  script=probe_answers.py
+  shift
+elif [ "${1:-}" = "section" ]; then
+  # Reads chunks.json off disk: no key, no Firestore, no spend.
+  script=show_section.py
+  filter=no
+  needs_key=no
+  shift
+elif [ "${1:-}" = "context" ]; then
+  # The whole point of this one is the full text. Filtering it would
+  # throw away everything it exists to show.
+  script=show_context.py
+  filter=no
+  shift
+fi
+
+if [ "$needs_key" = yes ] && [ -z "${OPENAI_API_KEY:-}" ]; then
   printf 'fetching the API key... '
   if ! OPENAI_API_KEY=$(gcloud secrets versions access latest \
                         --secret=OPENAI_API_KEY 2>/dev/null); then
@@ -32,19 +53,6 @@ if [ -z "${OPENAI_API_KEY:-}" ]; then
   fi
   export OPENAI_API_KEY
   echo "got it."
-fi
-
-script=eval.py
-filter=yes
-if [ "${1:-}" = "probe" ]; then
-  script=probe_answers.py
-  shift
-elif [ "${1:-}" = "context" ]; then
-  # The whole point of this one is the full text. Filtering it would
-  # throw away everything it exists to show.
-  script=show_context.py
-  filter=no
-  shift
 fi
 
 LOG=/tmp/check.log

@@ -38,22 +38,27 @@ def main_(argv=None):
     args = ap.parse_args(argv)
 
     found = main.retrieve(args.question, k=args.k, plant=args.plant)
-    whole = main.follow_references(found)
 
-    # follow_references appends; anything past the retrieved ones got
-    # here by a cross-reference, and that distinction has mattered.
-    direct = {id(c) for c in found}
+    # follow_references appends to the list it is given and hands the
+    # same list back, so this has to be counted BEFORE the call. Taken
+    # after, every chunk looks like a search hit -- which is exactly how
+    # the first run of this file labelled three followed sections as
+    # search results and nearly cost another wrong diagnosis.
+    searched = len(found)
+    whole = main.follow_references(found)
 
     rule(f"RETRIEVED  k={args.k}  {args.question}")
     for i, c in enumerate(whole, 1):
         text = c.get("text", "")
-        how = "search" if id(c) in direct else "followed"
+        how = "search" if i <= searched else "FOLLOWED"
         print(f"\n--- {i}. [{how}] {main.short_citation(c)}"
               f"   ({len(text)} chars)")
         print(text)
 
     context = main.build_context(whole)
-    print(f"\n{len(whole)} chunks, {len(context)} characters of context.")
+    print(f"\n{len(whole)} chunks ({searched} searched, "
+          f"{len(whole) - searched} followed), "
+          f"{len(context)} characters of context.")
 
     if args.grep:
         pattern = re.compile(args.grep, re.I)
