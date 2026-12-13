@@ -59,6 +59,19 @@ PLANT = "plants.sterling-heights"
 #      reports a verdict either way and both are meaningless. Those
 #      carry marker=None and are reported unscored until someone reads
 #      the section and fills them in.
+def amount(words, unit):
+    """"five days", "5 days", and the contract's own "five (5) days".
+
+    The agreement spells a number out and then repeats it in
+    parentheses -- "within two (2) weeks", "at least five (5) calendar
+    days", "ninety (90) days" -- and the bot quotes it that way. Every
+    numeric marker here was written without the parenthetical and so
+    would have scored a verbatim quotation of the contract as an
+    answer that failed to contain the fact.
+    """
+    return rf"\b(?:{words})\s*(?:\(\s*\d+\s*\)\s*)?{unit}"
+
+
 QUESTIONS = [
     # --- answers that have to be assembled from two places ----------
     {"kind": "JOIN", "q": "How much vacation do I get with 12 years in?",
@@ -81,27 +94,31 @@ QUESTIONS = [
      # pay. Up to three days, five for a current spouse, parent, child
      # or stepchild. The old marker was \bpay\b, which is in the
      # question.
-     "marker": r"\b(?:8|eight)\s*(?:\(8\)\s*)?hours?\b"},
+     "marker": amount("8|eight", r"hours?\b")},
     {"kind": "JOIN", "q": "I have 6 years in. How many hours of PAA do I get?",
      "needs": "(104) table, second column",
      # 6 years is the "5 but less than 10" row: 40 hours of PAA.
-     "marker": r"\b40\s*hours\b"},
+     "marker": amount("40|forty", r"hours?\b")},
+    # This slot used to ask how much notice you get before an
+    # indefinite layoff. (61) has no advance notice period in it at
+    # all, so the bot was right to decline and the probe scored the
+    # refusal as a join failure. The question was wrong, not the bot.
+    #
+    # What (61) does say is how a laid-off employee displaces someone
+    # else, and (47) is the other half: "Seniority is by department,
+    # and may be exercised as provided in Section (61) by department,
+    # by division and by plant." Neither section answers alone -- (47)
+    # says the right exists and points at (61), (61) says how to use
+    # it -- which is the shape this probe is for. (47) names (61) in
+    # its own text, so it tests the following path as well.
     {"kind": "JOIN",
-     "q": "How much notice do I get before an indefinite layoff, "
-          "and does my seniority carry?",
-     "needs": "(61) layoff + the seniority sections it is read with",
-     "marker": None,
-     "unknown": "THE QUESTION IS WRONG, not the marker. (61) has no "
-                "advance notice period in it at all -- it is about "
-                "displacement after the layoff: two (2) weeks to "
-                "displace someone with less seniority in another "
-                "department, one (1) week to apply in writing at the "
-                "plant Employment Office, thirty (30) days to be "
-                "recalled to displace. A bot that declines to state a "
-                "notice period is right, and scoring that as a join "
-                "failure is this file's error. Replace the slot with a "
-                "join that spans sections for real: (61) is published "
-                "as connected to (47) and (50). ./check section 47"},
+     "q": "I'm laid off from my department. Can I use my seniority to "
+          "take a job in another department?",
+     "needs": "(47) seniority exercised as provided in (61) "
+              "+ (61) displacement procedure and its deadlines",
+     "marker": (amount("two|2", r"weeks?\b") + "|"
+                + amount("thirty|30", r"days?\b") + "|"
+                + amount("one|1", r"week\b"))},
 
     # --- answers that sit whole in one section (the control) --------
     #
@@ -110,10 +127,10 @@ QUESTIONS = [
     # Four of these five matched a word from their own question.
     {"kind": "SINGLE", "q": "How many bereavement days do I get for a parent?",
      "needs": "(81) relationship chart",
-     "marker": r"\b(?:5|five)\s*days?\b"},
+     "marker": amount("5|five", r"days?\b")},
     {"kind": "SINGLE", "q": "How long is the probationary period for a new hire?",
      "needs": "(45) Probationary Employees",
-     "marker": r"\b(?:90|ninety)\s*(?:calendar\s*)?days?\b"},
+     "marker": amount("90|ninety", r"(?:calendar\s*)?days?\b")},
     {"kind": "SINGLE", "q": "Can I transfer to a different department in my plant?",
      "needs": "(66) Transfer of Employees within the Plant",
      # (66) runs on a written application: on file at least five

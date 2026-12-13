@@ -103,6 +103,45 @@ def test_no_marker_matches_a_word_from_its_own_question():
     assert not loose, loose
 
 
+# Copied out of the section dumps, in the agreement's own words. The
+# contract spells a number then repeats it in parentheses, and markers
+# written without that would score a verbatim quotation as a failure.
+CONTRACT_WORDING = [
+    ("another department", "Employees laid off in a department shall, within "
+     "two (2) weeks, displace employees with lesser seniority in other "
+     "departments of a division."),
+    ("bereavement day", "may request equivalent hours of Paid Absence "
+     "Allowance for each (eight (8) hours) up to three (3) total in lieu of "
+     "bereavement pay"),
+    ("for a parent", "five (5) days in the case of the death of an "
+     "employee's current spouse, parent, child or stepchild"),
+    ("probationary", "a probationary employee until ninety (90) days worked"),
+    ("PAA do I get", "| 5 but less than 10 years | 80 hours | 40 hours |"),
+    ("transfer to a", "shall file a written application with the Labor "
+     "Relations office"),
+]
+
+
+@pytest.mark.parametrize("key,wording", CONTRACT_WORDING)
+def test_markers_match_the_contracts_own_wording(key, wording):
+    probe = load_probe()
+    q = next(x for x in probe.QUESTIONS if key in x["q"])
+    assert re.search(q["marker"], wording, re.I), q["q"]
+
+
+@pytest.mark.parametrize("key,wording", [
+    ("another department", "within 2 weeks"),
+    ("bereavement day", "8 hours"),
+    ("for a parent", "five days"),
+    ("probationary", "90 calendar days"),
+])
+def test_markers_match_plain_wording_too(key, wording):
+    """The bot does not always quote; it often paraphrases."""
+    probe = load_probe()
+    q = next(x for x in probe.QUESTIONS if key in x["q"])
+    assert re.search(q["marker"], wording, re.I), q["q"]
+
+
 def test_every_question_is_scored_or_says_why_not():
     probe = load_probe()
     for q in probe.QUESTIONS:
