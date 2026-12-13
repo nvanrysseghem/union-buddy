@@ -24,12 +24,29 @@ import sys
 SECTION_KEY = re.compile(r"\((\d{1,3})\)")       # same as main.py
 
 
+def without_breadcrumb(text, citation):
+    """Chunk text carries its citation prepended, for embedding.
+
+    Useful to the vector search and noise to a person reading: it
+    repeats the book, the heading and the section title at the top of
+    every chunk of that section, which is both the first 160 characters
+    of any preview and a false hit for any grep on a word from the
+    title.
+    """
+    body = text
+    if citation and body.startswith(citation):
+        body = body[len(citation):]
+    return body.lstrip("\n ")
+
+
 def main_(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("number", help="section number, e.g. 79")
     ap.add_argument("--file", default="chunks.json")
     ap.add_argument("--grep", default="",
                     help="regex: say which chunk of the section holds it")
+    ap.add_argument("--chars", type=int, default=400,
+                    help="how much of each chunk to print (0 for all)")
     args = ap.parse_args(argv)
 
     want = args.number.strip("()")
@@ -58,20 +75,30 @@ def main_(argv=None):
     print("A followed reference fetches only the first.\n")
 
     pattern = re.compile(args.grep, re.I) if args.grep else None
+    hits = 0
     for i, c in enumerate(mine, 1):
         text = c.get("text", "")
+        body = without_breadcrumb(text, c.get("citation") or "")
         mark = "  <-- what following fetches" if i == 1 else ""
         print(f"--- {i}/{len(mine)}  {len(text)} chars{mark}")
         print(f"    {(c.get('citation') or '')[:90]}")
-        print(f"    {text[:160].strip()!r}")
-        if pattern and pattern.search(text):
-            where = pattern.search(text)
-            print(f"    *** /{args.grep}/ IS HERE: "
-                  f"...{text[max(0, where.start()-90):where.end()+90]}...")
+        print(f"    {body[:args.chars or None].strip()}")
+        if pattern:
+            # The body only. Searching the whole text matches the
+            # breadcrumb, which repeats the section title in every
+            # chunk -- so a grep for "transfer" in (66) Transfer of
+            # Employees reported a hit in all three and showed the
+            # heading back instead of the rule.
+            for found in list(pattern.finditer(body))[:3]:
+                hits += 1
+                start = max(0, found.start() - 120)
+                print(f"\n    *** /{args.grep}/ "
+                      f"...{body[start:found.end() + 220]}...")
         print()
 
-    if pattern and not any(pattern.search(c.get("text", "")) for c in mine):
-        print(f"/{args.grep}/ is in no chunk of section ({want}).")
+    if pattern and not hits:
+        print(f"/{args.grep}/ is in no chunk of section ({want}) "
+              f"outside its breadcrumb.")
     return 0
 
 
