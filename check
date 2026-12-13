@@ -17,11 +17,21 @@
 #   ./check --targets    check every question aims at exactly one section
 #   ./check context "Q"  everything the model is handed for one question
 #   ./check section 79   every chunk of a section, and which one is reachable
+#   ./check tests        the unit tests (no browser, no key, no spend)
 #
 # The whole run, unfiltered, stays in /tmp/check.log.
 
 set -uo pipefail
 cd "$(dirname "$0")"
+
+if [ "${1:-}" = "tests" ]; then
+  # Named explicitly rather than "pytest tests/": test_podcast_ui.py
+  # drives a real browser and needs playwright, which the Cloud Shell
+  # does not have, so collecting the whole directory errors out on a
+  # machine where everything that matters would otherwise pass.
+  shift
+  exec python3 -m pytest tests/test_main.py tests/test_probe.py "$@"
+fi
 
 script=eval.py
 filter=yes

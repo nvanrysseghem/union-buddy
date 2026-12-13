@@ -39,42 +39,85 @@ PLANT = "plants.sterling-heights"
 # The marker is what the answer has to contain to count as answered: the
 # fact a member came for. Checking for a refusal phrase alone is not
 # enough -- a confidently wrong answer refuses nothing.
+#
+# A marker has to be the fact and NOTHING ELSE. The first version of
+# this file failed that badly enough to hide the bug it was written for:
+# the vacation marker was \b100\b|\b2.5\b|\bweeks\b, and 100 is the
+# number of HOURS OF PAY in the (104) table. So an answer that quoted
+# the pay figure and never mentioned time off -- the exact answer a
+# member complained about on 12 December -- matched, and the probe
+# called it green for two days.
+#
+# Three rules learned from that:
+#   1. Never match a word that appears in the question. "seniority",
+#      "department", "premium", "pay" were all markers, and all of them
+#      are in the question that asks about them.
+#   2. Never match a number that appears in the excerpts attached to a
+#      different fact.
+#   3. Where the real answer is not known from the contract, score
+#      nothing. A marker that is a guess is worse than no marker: it
+#      reports a verdict either way and both are meaningless. Those
+#      carry marker=None and are reported unscored until someone reads
+#      the section and fills them in.
 QUESTIONS = [
     # --- answers that have to be assembled from two places ----------
     {"kind": "JOIN", "q": "How much vacation do I get with 12 years in?",
-     "needs": "(104) hours-by-seniority table + (79)(c) hours -> full weeks",
-     "marker": r"\b100\b|\b2\.5\b|\bweeks\b"},
+     "needs": "(104) hours-by-seniority table + (79) hours -> full weeks",
+     # Time off, not the pay figure. (79) caps leave at the hours the
+     # payment represents, "rounded out to periods of full weeks", so a
+     # complete answer reaches weeks. The pay-only answer never does.
+     "marker": r"\bweeks?\b"},
     {"kind": "JOIN", "q": "How much group life insurance do I have?",
      "needs": "Article II Section 1 pointer + Section 9 schedule",
-     "marker": r"\$\s?\d{2},\d{3}|\bschedule of benefits\b"},
+     # An amount. "schedule of benefits" used to count, which let "the
+     # amounts are set out in the Schedule of Benefits" -- a non-answer
+     # that names where to look -- score as answered.
+     "marker": r"\$\s?\d{1,3},\d{3}"},
     {"kind": "JOIN", "q": "If I take a bereavement day, what am I paid?",
      "needs": "(81) days + how a day is paid",
-     "marker": r"\bhours\b|\bstraight time\b|\bbase\b|\bpay\b"},
+     "marker": None,
+     "unknown": "What (81) says a bereavement day pays. The old marker "
+                "was \\bpay\\b, which is in the question. "
+                "./check section 81"},
     {"kind": "JOIN", "q": "I have 6 years in. How many hours of PAA do I get?",
      "needs": "(104) table, second column",
+     # 6 years is the "5 but less than 10" row: 40 hours of PAA.
      "marker": r"\b40\s*hours\b"},
     {"kind": "JOIN",
      "q": "How much notice do I get before an indefinite layoff, "
           "and does my seniority carry?",
      "needs": "(61) layoff + the seniority sections it is read with",
-     "marker": r"\bseniority\b"},
+     "marker": None,
+     "unknown": "The notice period in (61). The old marker was "
+                "\\bseniority\\b, which is in the question. "
+                "./check section 61"},
 
     # --- answers that sit whole in one section (the control) --------
+    #
+    # A loose control is worse than a loose test: it makes the control
+    # look healthy and exaggerates the gap the probe exists to measure.
+    # Four of these five matched a word from their own question.
     {"kind": "SINGLE", "q": "How many bereavement days do I get for a parent?",
      "needs": "(81) relationship chart",
-     "marker": r"\bfive\b|\b5\b"},
+     "marker": r"\b(?:5|five)\s*days?\b"},
     {"kind": "SINGLE", "q": "How long is the probationary period for a new hire?",
      "needs": "(45) Probationary Employees",
-     "marker": r"\b90\b|\bninety\b|\bdays\b"},
+     "marker": r"\b(?:90|ninety)\s*(?:calendar\s*)?days?\b"},
     {"kind": "SINGLE", "q": "Can I transfer to a different department in my plant?",
      "needs": "(66) Transfer of Employees within the Plant",
-     "marker": r"\bapplication\b|\bdepartment\b"},
+     "marker": None,
+     "unknown": "What (66) requires to transfer. The old marker was "
+                "\\bdepartment\\b, which is in the question. "
+                "./check section 66"},
     {"kind": "SINGLE", "q": "What is the shift premium for afternoons?",
      "needs": "the shift premium section",
-     "marker": r"%|\bcents\b|\bpremium\b"},
+     # A figure, not the word "premium" out of the question.
+     "marker": r"\d+(?:\.\d+)?\s*(?:%|percent|cents|¢)"},
     {"kind": "SINGLE", "q": "Do I get paid for jury duty?",
      "needs": "(82) Jury Duty",
-     "marker": r"\byes\b|\bpaid\b|\bdifference\b"},
+     # The contract pays the difference between jury fees and earnings;
+     # "paid" and "yes" said nothing.
+     "marker": r"\bdifference\b|\bmake[- ]?up\b"},
 ]
 
 # How the bot says it will not answer. The standing disclaimer also
@@ -95,6 +138,34 @@ def verdict(answer):
     return (f"REFUSED ({hit.group(0)[:28]})" if hit else "answered"), body
 
 
+def classify(said, marker, context, body):
+    """Which of the four outcomes this answer is.
+
+    Separated from the run loop so it can be exercised on written-out
+    cases without a database, which is how the refusal regex was
+    checked when this file was new. The case that matters is "thin":
+    nothing refused, the fact in the excerpts, the fact not in the
+    answer.
+    """
+    if said.startswith("REFUSED"):
+        return "refused", said, None, None
+    if not marker:
+        return "unscored", "answered (not scored)", None, None
+
+    present = bool(re.search(marker, context, re.I))
+    in_answer = bool(re.search(marker, body, re.I))
+    if in_answer:
+        return "answered", "answered", present, in_answer
+    if present:
+        return ("thin", "THIN -- answered without the fact, which was there",
+                present, in_answer)
+    # Answered without the fact because the fact never arrived. A
+    # retrieval problem, not an answering one, and the two want
+    # opposite fixes.
+    return ("answered", "answered; the fact was never retrieved",
+            present, in_answer)
+
+
 def main_(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", default="",
@@ -103,7 +174,14 @@ def main_(argv=None):
     args = ap.parse_args(argv)
 
     asked = [q for q in QUESTIONS if args.only.lower() in q["q"].lower()]
-    counts = {"JOIN": [0, 0], "SINGLE": [0, 0]}   # [refused, total]
+    # refused / thin / answered / unscored, per kind. THIN is the one
+    # this file was missing: the bot answered, the fact was sitting in
+    # the excerpts, and the answer does not contain it. Nothing refuses,
+    # every citation is real, and the member goes away without what
+    # they asked for. That is the 12 December failure, and neither a
+    # refusal regex nor a loose marker could see it.
+    tally = {k: dict(refused=0, thin=0, answered=0, unscored=0, total=0)
+             for k in ("JOIN", "SINGLE")}
 
     for item in asked:
         try:
@@ -117,32 +195,38 @@ def main_(argv=None):
             continue
 
         said, body = verdict(answer)
-        counts[item["kind"]][1] += 1
-        if said.startswith("REFUSED"):
-            counts[item["kind"]][0] += 1
-
-        # A refusal while the marker is sitting in the excerpts is the
-        # case this file exists for: everything needed was present.
+        marker = item.get("marker")
         context = main.build_context(chunks)
-        present = bool(re.search(item["marker"], context, re.I))
-        in_answer = bool(re.search(item["marker"], body, re.I))
+        bucket, state, present, in_answer = classify(
+            said, marker, context, body)
+
+        counts = tally[item["kind"]]
+        counts["total"] += 1
+        counts[bucket] += 1
 
         print(f"\n{item['kind']:6} {item['q']}")
         print(f"       needs   {item['needs']}")
-        print(f"       {said};  what it needed was "
-              f"{'IN the excerpts' if present else 'not in the excerpts'}"
-              f", {'in' if in_answer else 'NOT in'} the answer")
+        if marker is None:
+            print(f"       {state}")
+            print(f"       NOT SCORED: {item['unknown']}")
+        else:
+            print(f"       {state};  what it needed was "
+                  f"{'IN the excerpts' if present else 'not in the excerpts'}"
+                  f", {'in' if in_answer else 'NOT in'} the answer")
         for c in chunks[:4]:
             print(f"         {(c.get('citation') or '')[:72]}")
         print(f"       {body.strip()[:200]!r}")
 
     print("\n" + "-" * 62)
-    for kind, (bad, total) in counts.items():
-        if total:
-            print(f"  {kind:6} refused {bad} of {total}")
-    print("\n  Joins refused and singles not = the prompt will not assemble"
-          "\n  an answer across two excerpts. Both refused = something wider."
-          "\n  Neither = the vacation case was a one-off.\n")
+    for kind, c in tally.items():
+        if c["total"]:
+            print(f"  {kind:6} of {c['total']}: refused {c['refused']}, "
+                  f"thin {c['thin']}, answered {c['answered']}"
+                  + (f", unscored {c['unscored']}" if c["unscored"] else ""))
+    print("\n  REFUSED and THIN are both failures, and THIN is the one a"
+          "\n  member notices least: real citations, nothing declined, the"
+          "\n  fact missing. Joins failing and singles not = the prompt will"
+          "\n  not assemble across two excerpts. Both = something wider.\n")
     return 0
 
 

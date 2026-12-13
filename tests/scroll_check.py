@@ -4,7 +4,7 @@ Needs playwright and chromium, which the Cloud Shell does not have by
 default, so this is not part of the ordinary test run:
 
     pip install playwright && playwright install chromium
-    python3 tests/test_scroll.py
+    python3 tests/scroll_check.py
 
 It loads the real functions out of script.js rather than a retyped copy,
 so it fails if the behaviour there changes. Against the old code -- which
