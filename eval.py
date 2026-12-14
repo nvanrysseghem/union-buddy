@@ -402,6 +402,17 @@ def main_(argv=None):
             print(f"  FAIL  {q['q'][:62]}  ({note})")
             for p in problems:
                 print(f"        {p}")
+            # The sentence the number is in, so the flag can be judged
+            # without running the question again. A bare ['5'] says
+            # nothing about whether the model invented a figure or
+            # wrote "5 years" where the contract spells "five (5)",
+            # and the difference is the whole verdict.
+            for number in sorted(invented):
+                for found in list(re.finditer(rf"\b{re.escape(number)}\b",
+                                              answer))[:2]:
+                    start = max(0, found.start() - 70)
+                    snippet = answer[start:found.end() + 70].replace("\n", " ")
+                    print(f"        ...{snippet}...")
             failures.append(q["q"])
         else:
             print(f"  ok    {q['q'][:62]}  ({note})")
