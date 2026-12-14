@@ -46,6 +46,13 @@ def numbers_in(text):
 
 
 def supplied_dates(now=None):
+    # main.py builds rule 1's date with datetime.now(main.PLANT_TZ), so
+    # this has to as well. A naive now() is UTC in the Cloud Shell, and
+    # after 7pm Eastern that is tomorrow: on the evening of 13 December
+    # the prompt told the model "Sunday, 13 December 2026", the model
+    # wrote 13 as instructed, and this check exempted 14 and flagged
+    # the 13 as invented. Two of three failures in that run were the
+    # checker disagreeing with the prompt about what day it is.
     """Numbers rule 1 of the prompt hands the model, and tells it to use.
 
     "Today is Sunday, 13 December 2026 ... when the question says 'this
@@ -62,7 +69,7 @@ def supplied_dates(now=None):
     The month is NOT exempt. The prompt spells it ("December"), so a
     bare 12 in an answer came from somewhere else and is worth seeing.
     """
-    now = now or datetime.now()
+    now = now or datetime.now(main.PLANT_TZ)
     return ({str(now.year + n) for n in (-1, 0, 1)} | {str(now.day)})
 
 

@@ -1219,3 +1219,30 @@ def test_a_chunk_already_in_hand_is_not_followed_twice():
         dict(VACATION_DOCS["na-00201"], id="na-00201")])
     ids = [c.get("id") for c in out]
     assert len(ids) == len(set(ids)), ids
+
+
+def test_the_eval_and_the_prompt_agree_on_what_day_it_is():
+    """They disagree for five hours every evening, and did on 13 December.
+
+    main.py builds rule 1's date with datetime.now(PLANT_TZ). eval.py
+    exempted the day from its invented-number check using a naive
+    now(), which is UTC in the Cloud Shell. From 7pm Eastern the UTC
+    date is tomorrow: the prompt told the model "Sunday, 13 December",
+    the model wrote 13 because rule 1 tells it to, and the checker
+    called 13 invented while exempting 14.
+    """
+    import importlib.util
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    main = load_main()
+    spec = importlib.util.spec_from_file_location(
+        "eval_mod", str(ROOT / "eval.py"))
+    evaluation = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(evaluation)
+
+    # 13 December, 10:53pm in Detroit: 14 December in UTC.
+    evening = datetime(2026, 12, 13, 22, 53, tzinfo=ZoneInfo("America/Detroit"))
+    supplied = evaluation.supplied_dates(now=evening)
+    assert "13" in supplied, supplied
+    assert "14" not in supplied, "that is the UTC day, not the plant's"
