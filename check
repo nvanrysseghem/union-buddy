@@ -19,7 +19,7 @@
 #   ./check section 79   every chunk of a section, and which one is reachable
 #   ./check tests        the unit tests (no browser, no key, no spend)
 #
-# The whole run, unfiltered, stays in /tmp/check.log.
+# The whole run, unfiltered, stays in ~/.check.log.
 
 set -uo pipefail
 cd "$(dirname "$0")"
@@ -71,7 +71,10 @@ if [ "$needs_key" = yes ] && [ -z "${OPENAI_API_KEY:-}" ]; then
   echo "got it."
 fi
 
-LOG=/tmp/check.log
+# $HOME, not /tmp: a Cloud Shell VM restart wipes /tmp, and the
+# restart that recovers a broken shell is exactly when the last
+# run's log is the thing you wanted to read.
+LOG="$HOME/.check.log"
 echo "running $script $* — full output in $LOG"
 echo
 
