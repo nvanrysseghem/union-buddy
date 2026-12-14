@@ -220,16 +220,22 @@ def classify(said, marker, context, body):
     present = bool(re.search(marker, context, re.I))
     in_answer = bool(re.search(marker, body, re.I))
 
-    # A refusal still has to report whether the fact was in hand --
-    # "refused while the answer was sitting in the excerpts" is the
-    # single thing this file was written to detect. Returning early
-    # here left present as None, which the caller printed as "not in
-    # the excerpts", so both refusals in the 13 December run claimed
-    # the contract was silent when it was not.
-    if said.startswith("REFUSED"):
-        return "refused", said, present, in_answer
+    # The fact first, the refusal phrase second. An answer can deliver
+    # what was asked and hedge about something else in the same breath
+    # -- "the premium is 5% above regular pay ... the contract does not
+    # give a figure for X" -- and checking the refusal first scored
+    # that as a refusal while the very next column of the same line
+    # said the fact was in the answer. What matters is whether the
+    # member got what they asked for.
     if in_answer:
         return "answered", "answered", present, in_answer
+
+    # A refusal still has to report whether the fact was in hand --
+    # refused-while-holding-the-answer is the single thing this file
+    # was written to detect. Returning early here left present as
+    # None, which the caller printed as "not in the excerpts".
+    if said.startswith("REFUSED"):
+        return "refused", said, present, in_answer
     if present:
         return ("thin", "THIN -- answered without the fact, which was there",
                 present, in_answer)
@@ -245,6 +251,8 @@ def main_(argv=None):
     ap.add_argument("--only", default="",
                     help="only questions containing this text")
     ap.add_argument("--k", type=int, default=main.NEIGHBORS)
+    ap.add_argument("--runs", type=int, default=3,
+                    help="ask each question this many times (default 3)")
     args = ap.parse_args(argv)
 
     asked = [q for q in QUESTIONS if args.only.lower() in q["q"].lower()]
@@ -257,46 +265,68 @@ def main_(argv=None):
     tally = {k: dict(refused=0, thin=0, answered=0, unscored=0, total=0)
              for k in ("JOIN", "SINGLE")}
 
+    unstable = []
     for item in asked:
-        try:
-            chunks = main.follow_references(
-                main.retrieve(item["q"], k=args.k, plant=PLANT))
-            answer = main.generate_answer(
-                item["q"], chunks, books=main.available_books(PLANT))
-        except Exception as e:
-            print(f"\n{item['kind']:6} {item['q']}")
-            print(f"       ERR {type(e).__name__}: {str(e)[:80]}")
-            continue
-
-        said, body = verdict(answer)
         marker = item.get("marker")
-        context = main.build_context(chunks)
-        bucket, state, present, in_answer = classify(
-            said, marker, context, body)
-
-        counts = tally[item["kind"]]
-        counts["total"] += 1
-        counts[bucket] += 1
-
         print(f"\n{item['kind']:6} {item['q']}")
         print(f"       needs   {item['needs']}")
-        if marker is None:
-            print(f"       {state}")
-            print(f"       NOT SCORED: {item['unknown']}")
-        else:
-            print(f"       {state};  what it needed was "
-                  f"{'IN the excerpts' if present else 'not in the excerpts'}"
-                  f", {'in' if in_answer else 'NOT in'} the answer")
-        for c in chunks[:4]:
-            print(f"         {(c.get('citation') or '')[:72]}")
-        print(f"       {body.strip()[:200]!r}")
+        seen = []
+
+        for attempt in range(args.runs):
+            try:
+                chunks = main.follow_references(
+                    main.retrieve(item["q"], k=args.k, plant=PLANT))
+                answer = main.generate_answer(
+                    item["q"], chunks, books=main.available_books(PLANT))
+            except Exception as e:
+                print(f"       ERR {type(e).__name__}: {str(e)[:80]}")
+                continue
+
+            said, body = verdict(answer)
+            context = main.build_context(chunks)
+            bucket, state, present, in_answer = classify(
+                said, marker, context, body)
+            seen.append(bucket)
+
+            counts = tally[item["kind"]]
+            counts["total"] += 1
+            counts[bucket] += 1
+
+            tag = f"  run {attempt + 1}" if args.runs > 1 else ""
+            if marker is None:
+                print(f"      {tag} {state}")
+                print(f"       NOT SCORED: {item['unknown']}")
+            else:
+                print(f"      {tag} {state};  what it needed was "
+                      f"{'IN the excerpts' if present else 'not in the excerpts'}"
+                      f", {'in' if in_answer else 'NOT in'} the answer")
+            print(f"       {body.strip()[:200]!r}")
+
+        if len(set(seen)) > 1:
+            unstable.append((item["q"], seen))
+            print(f"       UNSTABLE across runs: "
+                  f"{', '.join(seen)}")
 
     print("\n" + "-" * 62)
     for kind, c in tally.items():
         if c["total"]:
-            print(f"  {kind:6} of {c['total']}: refused {c['refused']}, "
+            print(f"  {kind:6} of {c['total']} asks: refused {c['refused']}, "
                   f"thin {c['thin']}, answered {c['answered']}"
                   + (f", unscored {c['unscored']}" if c["unscored"] else ""))
+
+    # Three runs of the same ten questions produced three different
+    # tallies on 13 December with no code change between them, and an
+    # hour went into reading meaning off single-run differences of one
+    # question. A question that lands differently run to run is a
+    # question this probe cannot yet say anything about.
+    if unstable:
+        print(f"\n  Unstable across {args.runs} runs -- read nothing into "
+              f"these without more runs:")
+        for question, seen in unstable:
+            print(f"    {question[:58]:60} {', '.join(seen)}")
+    elif args.runs > 1:
+        print(f"\n  Every question landed the same way in all "
+              f"{args.runs} runs.")
     print("\n  REFUSED and THIN are both failures, and THIN is the one a"
           "\n  member notices least: real citations, nothing declined, the"
           "\n  fact missing. Joins failing and singles not = the prompt will"

@@ -207,3 +207,23 @@ def test_every_question_is_scored_or_says_why_not():
     probe = load_probe()
     for q in probe.QUESTIONS:
         assert q.get("marker") or q.get("unknown"), q["q"]
+
+
+def test_an_answer_that_delivers_the_fact_is_not_a_refusal():
+    """A partial hedge on an answer that gives the figure.
+
+    "the premium is 5% above regular pay ... the contract does not
+    give a figure for X" was scored REFUSED while the same output
+    line said the fact was in the answer.
+    """
+    probe = load_probe()
+    answer = ("If by afternoons you mean the second shift, the premium is "
+              "5% above regular pay. The contract does not give a separate "
+              "figure for a rotating schedule." + DISCLAIMER)
+    marker = next(q for q in probe.QUESTIONS
+                  if "shift premium" in q["q"])["marker"]
+    said, body = probe.verdict(answer)
+    assert said.startswith("REFUSED"), "the hedge should still be detected"
+    bucket, _, _, in_answer = probe.classify(said, marker, "5%", body)
+    assert in_answer is True
+    assert bucket == "answered", "the member got the figure"
