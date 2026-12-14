@@ -79,7 +79,14 @@ def n(value):
 
 
 def amount(words, unit):
-    """"five days", "5 days", and the contract's own "five (5) days".
+    """"five days", "5 days", "five (5) days", "5 bereavement days".
+
+    The last one is why the gap is here. "You get 5 bereavement days
+    for a parent" is a correct answer that a number-next-to-unit
+    pattern scores as a failure, because people put a word between
+    them and the contract does not. Two words of slack, no more: at
+    three the pattern starts matching a number in one clause and a
+    unit in the next.
 
     The agreement spells a number out and then repeats it in
     parentheses -- "within two (2) weeks", "at least five (5) calendar
@@ -88,7 +95,8 @@ def amount(words, unit):
     would have scored a verbatim quotation of the contract as an
     answer that failed to contain the fact.
     """
-    return rf"\b(?:{words})\s*(?:\(\s*\d+\s*\)\s*)?{unit}"
+    return (rf"\b(?:{words})\s*(?:\(\s*\d+\s*\)\s*)?"
+            rf"(?:[A-Za-z-]+\s+){{0,2}}{unit}")
 
 
 QUESTIONS = [

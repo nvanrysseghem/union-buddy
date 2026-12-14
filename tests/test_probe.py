@@ -179,6 +179,9 @@ REAL_ANSWERS = [
     ("jury duty", "Yes. If you have seniority and you are called to and "
      "report for jury duty, you are paid for the work days you spend on "
      "jury duty, less the daily jury duty fee the court pays you."),
+    ("for a parent", "You get 5 bereavement days for a parent. That "
+     "applies when the death is of your current spouse, parent, child, "
+     "or stepchild."),
 ]
 
 
