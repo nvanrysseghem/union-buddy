@@ -37,7 +37,13 @@ script=eval.py
 filter=yes
 needs_key=yes
 if [ "${1:-}" = "probe" ]; then
+  # Unfiltered. The probe prints one state line per question -- THIN,
+  # refused, answered, and what reached the answer -- and none of them
+  # matched a filter pattern, so the terminal showed ten question
+  # titles and a tally with no way to tell which question was which.
+  # Third time this filter has swallowed the part that mattered.
   script=probe_answers.py
+  filter=no
   shift
 elif [ "${1:-}" = "section" ]; then
   # Reads chunks.json off disk: no key, no Firestore, no spend.
