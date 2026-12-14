@@ -135,6 +135,17 @@ CONTRACT_WORDING = [
     ("PAA do I get", "| 5 but less than 10 years | 80 hours | 40 hours |"),
     ("transfer to a", "shall file a written application with the Labor "
      "Relations office"),
+    # (81)(d). The bot answered this one almost verbatim and an earlier
+    # marker scored it THIN.
+    ("bereavement day", "Payment shall be made at the employee's "
+     "straight-time hourly rate on the last day worked exclusive of "
+     "overtime premiums but including applicable shift and seven-day "
+     "operations premium."),
+    # (82), where the OCR dropped the hyphen. A marker that assumed one
+    # would miss the contract's own words.
+    ("jury duty", "shall be paid an amount equal to the employee's "
+     "straighttime hourly rate, including applicable shift premium but "
+     "exclusive of overtime, ... less the daily jury duty fee"),
 ]
 
 
@@ -149,6 +160,8 @@ def test_markers_match_the_contracts_own_wording(key, wording):
     ("another department", "within 2 weeks"),
     ("for a parent", "five days"),
     ("probationary", "90 calendar days"),
+    ("bereavement day", "your straight time hourly rate"),
+    ("jury duty", "paid at your straight-time hourly rate"),
 ])
 def test_markers_match_plain_wording_too(key, wording):
     """The bot does not always quote; it often paraphrases."""

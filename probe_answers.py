@@ -59,6 +59,12 @@ PLANT = "plants.sterling-heights"
 #      reports a verdict either way and both are meaningless. Those
 #      carry marker=None and are reported unscored until someone reads
 #      the section and fills them in.
+# (81) prints "straight-time", (82) prints "straighttime" -- the OCR
+# dropped the hyphen in one of them -- and the bot writes it either
+# way, so the separator is optional.
+RATE = r"straight[-\s]?time\s+hourly\s+rate"
+
+
 def amount(words, unit):
     """"five days", "5 days", and the contract's own "five (5) days".
 
@@ -88,17 +94,14 @@ QUESTIONS = [
      "marker": r"\$\s?\d{1,3},\d{3}"},
     {"kind": "JOIN", "q": "If I take a bereavement day, what am I paid?",
      "needs": "(81) days + how a day is paid",
-     "marker": None,
-     "unknown": "What RATE a bereavement day pays. Grounded on "
-                "\"eight (8) hours\" from the clause that lets an "
-                "employee take PAA in lieu, and that scored the bot "
-                "THIN for answering \"your straight-time hourly rate "
-                "on the last day you worked, excluding overtime "
-                "premiums, but including any applicable shift "
-                "premium\" -- which reads like a correct answer to "
-                "\"what am I paid\". Hours are not the rate, and the "
-                "clause they came from is about something else. "
-                "./check section 81 --grep 'straight|rate|hourly'"},
+     # (81)(d): "Payment shall be made at the employee's straight-time
+     # hourly rate on the last day worked exclusive of overtime
+     # premiums but including applicable shift and seven-day
+     # operations premium." The rate, not a number of hours -- the
+     # first marker here asked for "eight (8) hours", taken from the
+     # unrelated clause about requesting PAA in lieu, and scored a
+     # near-verbatim correct answer as THIN.
+     "marker": RATE},
     {"kind": "JOIN", "q": "I have 6 years in. How many hours of PAA do I get?",
      "needs": "(104) table, second column",
      # 6 years is the "5 but less than 10" row: 40 hours of PAA.
@@ -150,15 +153,14 @@ QUESTIONS = [
      "marker": r"\d+(?:\.\d+)?\s*(?:%|percent|cents|¢)"},
     {"kind": "SINGLE", "q": "Do I get paid for jury duty?",
      "needs": "(82) Jury Duty",
-     "marker": None,
-     "unknown": "How (82) pays. \"difference\" and \"make-up\" were "
-                "written from how jury duty clauses usually work, "
-                "without reading this one -- a guess, against this "
-                "file's own rule 3. The bot answered \"you are paid "
-                "jury duty pay... your straight-time hourly rate, "
-                "including applicable shift premium\", and the probe "
-                "called the fact never retrieved. "
-                "./check section 82 --chars 800"},
+     # (82): straight-time hourly rate, including shift premium but
+     # exclusive of overtime, times regularly scheduled hours, "less
+     # the daily jury duty fee ... paid the employee by the court".
+     # The marker is the rate. The fee offset is the part of this an
+     # answer is most likely to drop, and tightening to require it is
+     # the obvious next move -- but only after watching whether real
+     # answers include it, rather than guessing again.
+     "marker": RATE},
 ]
 
 # How the bot says it will not answer. The standing disclaimer also
