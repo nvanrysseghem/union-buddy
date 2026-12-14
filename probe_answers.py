@@ -64,6 +64,19 @@ PLANT = "plants.sterling-heights"
 # way, so the separator is optional.
 RATE = r"straight[-\s]?time\s+hourly\s+rate"
 
+# The contract spells its numbers and so does the bot: "five percent",
+# not "5%". A digits-only marker scored a correct shift-premium answer
+# as THIN, on the control, which is the one place a false failure does
+# the most damage. Every number in a marker goes through this.
+WORDS = {1: "one", 2: "two", 3: "three", 5: "five", 8: "eight",
+         10: "ten", 30: "thirty", 40: "forty", 90: "ninety"}
+
+
+def n(value):
+    """"5", "five", and the agreement's own "five (5)"."""
+    forms = str(value) + (f"|{WORDS[value]}" if value in WORDS else "")
+    return rf"(?:{forms})\s*(?:\(\s*\d+\s*\)\s*)?"
+
 
 def amount(words, unit):
     """"five days", "5 days", and the contract's own "five (5) days".
@@ -149,18 +162,21 @@ QUESTIONS = [
      "marker": r"\bapplications?\b"},
     {"kind": "SINGLE", "q": "What is the shift premium for afternoons?",
      "needs": "the shift premium section",
-     # A figure, not the word "premium" out of the question.
-     "marker": r"\d+(?:\.\d+)?\s*(?:%|percent|cents|¢)"},
+     # A figure, not the word "premium" out of the question. Five
+     # percent on the second shift, ten on the third -- and the bot
+     # writes "five percent", which a digits-only marker missed.
+     "marker": n(5) + r"(?:%|percent)|" + n(10) + r"(?:%|percent)"},
     {"kind": "SINGLE", "q": "Do I get paid for jury duty?",
      "needs": "(82) Jury Duty",
      # (82): straight-time hourly rate, including shift premium but
      # exclusive of overtime, times regularly scheduled hours, "less
      # the daily jury duty fee ... paid the employee by the court".
-     # The marker is the rate. The fee offset is the part of this an
-     # answer is most likely to drop, and tightening to require it is
-     # the obvious next move -- but only after watching whether real
-     # answers include it, rather than guessing again.
-     "marker": RATE},
+     # Either half is a faithful answer, and the bot gives one or the
+     # other. The guess in the previous version of this comment --
+     # that the fee offset was the part most likely to be dropped --
+     # was backwards. The answer kept the offset and dropped the rate,
+     # and requiring the rate scored it THIN.
+     "marker": RATE + r"|less\s+the\s+(?:daily\s+)?(?:jury\s+duty\s+)?fee"},
 ]
 
 # How the bot says it will not answer. The standing disclaimer also

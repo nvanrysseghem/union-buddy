@@ -170,6 +170,36 @@ def test_markers_match_plain_wording_too(key, wording):
     assert re.search(q["marker"], wording, re.I), q["q"]
 
 
+# Verbatim from the 13 December run, where both were scored THIN. Both
+# are correct answers; the markers were wrong, on the control.
+REAL_ANSWERS = [
+    ("shift premium", "If you mean the second shift, the premium is five "
+     "percent above regular pay for the pay period. If you mean the third "
+     "shift, the premium is ten percent above regular pay."),
+    ("jury duty", "Yes. If you have seniority and you are called to and "
+     "report for jury duty, you are paid for the work days you spend on "
+     "jury duty, less the daily jury duty fee the court pays you."),
+]
+
+
+@pytest.mark.parametrize("key,answer", REAL_ANSWERS)
+def test_markers_accept_answers_that_were_wrongly_scored_thin(key, answer):
+    probe = load_probe()
+    q = next(x for x in probe.QUESTIONS if key in x["q"])
+    assert re.search(q["marker"], answer, re.I), q["q"]
+
+
+@pytest.mark.parametrize("key,wording", [
+    ("shift premium", "5% above regular pay"),
+    ("shift premium", "a five (5) percent premium"),
+    ("jury duty", "paid at your straight-time hourly rate"),
+])
+def test_markers_accept_the_other_phrasings_too(key, wording):
+    probe = load_probe()
+    q = next(x for x in probe.QUESTIONS if key in x["q"])
+    assert re.search(q["marker"], wording, re.I), q["q"]
+
+
 def test_every_question_is_scored_or_says_why_not():
     probe = load_probe()
     for q in probe.QUESTIONS:
