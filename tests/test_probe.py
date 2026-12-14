@@ -67,6 +67,25 @@ def test_the_four_outcomes(name, answer, context, want):
     assert bucket == want, name
 
 
+def test_a_refusal_still_reports_whether_the_fact_was_in_hand():
+    """The single thing this file exists to detect.
+
+    classify() used to return early on a refusal without computing
+    it, and the caller printed the resulting None as "not in the
+    excerpts" -- so a refusal with the answer sitting in front of it
+    read as the contract being silent.
+    """
+    probe = load_probe()
+    # Careful: the refusal sentence must not itself contain the marker.
+    said, body = probe.verdict(
+        "The excerpts do not give that figure." + DISCLAIMER)
+    bucket, _, present, in_answer = probe.classify(
+        said, vacation_marker(probe), EXCERPTS, body)
+    assert bucket == "refused"
+    assert present is True, "the rule is in EXCERPTS and must be reported"
+    assert in_answer is False
+
+
 def test_an_ungrounded_marker_is_not_scored():
     """A guessed marker reports a verdict either way, and both lie."""
     probe = load_probe()
@@ -110,9 +129,6 @@ CONTRACT_WORDING = [
     ("another department", "Employees laid off in a department shall, within "
      "two (2) weeks, displace employees with lesser seniority in other "
      "departments of a division."),
-    ("bereavement day", "may request equivalent hours of Paid Absence "
-     "Allowance for each (eight (8) hours) up to three (3) total in lieu of "
-     "bereavement pay"),
     ("for a parent", "five (5) days in the case of the death of an "
      "employee's current spouse, parent, child or stepchild"),
     ("probationary", "a probationary employee until ninety (90) days worked"),
@@ -131,7 +147,6 @@ def test_markers_match_the_contracts_own_wording(key, wording):
 
 @pytest.mark.parametrize("key,wording", [
     ("another department", "within 2 weeks"),
-    ("bereavement day", "8 hours"),
     ("for a parent", "five days"),
     ("probationary", "90 calendar days"),
 ])

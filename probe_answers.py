@@ -88,13 +88,17 @@ QUESTIONS = [
      "marker": r"\$\s?\d{1,3},\d{3}"},
     {"kind": "JOIN", "q": "If I take a bereavement day, what am I paid?",
      "needs": "(81) days + how a day is paid",
-     # (81) reckons a bereavement day as eight (8) hours -- it is the
-     # unit the section uses when it lets an employee take Paid Absence
-     # Allowance "for each (eight (8) hours)" in lieu of bereavement
-     # pay. Up to three days, five for a current spouse, parent, child
-     # or stepchild. The old marker was \bpay\b, which is in the
-     # question.
-     "marker": amount("8|eight", r"hours?\b")},
+     "marker": None,
+     "unknown": "What RATE a bereavement day pays. Grounded on "
+                "\"eight (8) hours\" from the clause that lets an "
+                "employee take PAA in lieu, and that scored the bot "
+                "THIN for answering \"your straight-time hourly rate "
+                "on the last day you worked, excluding overtime "
+                "premiums, but including any applicable shift "
+                "premium\" -- which reads like a correct answer to "
+                "\"what am I paid\". Hours are not the rate, and the "
+                "clause they came from is about something else. "
+                "./check section 81 --grep 'straight|rate|hourly'"},
     {"kind": "JOIN", "q": "I have 6 years in. How many hours of PAA do I get?",
      "needs": "(104) table, second column",
      # 6 years is the "5 but less than 10" row: 40 hours of PAA.
@@ -146,9 +150,15 @@ QUESTIONS = [
      "marker": r"\d+(?:\.\d+)?\s*(?:%|percent|cents|¢)"},
     {"kind": "SINGLE", "q": "Do I get paid for jury duty?",
      "needs": "(82) Jury Duty",
-     # The contract pays the difference between jury fees and earnings;
-     # "paid" and "yes" said nothing.
-     "marker": r"\bdifference\b|\bmake[- ]?up\b"},
+     "marker": None,
+     "unknown": "How (82) pays. \"difference\" and \"make-up\" were "
+                "written from how jury duty clauses usually work, "
+                "without reading this one -- a guess, against this "
+                "file's own rule 3. The bot answered \"you are paid "
+                "jury duty pay... your straight-time hourly rate, "
+                "including applicable shift premium\", and the probe "
+                "called the fact never retrieved. "
+                "./check section 82 --chars 800"},
 ]
 
 # How the bot says it will not answer. The standing disclaimer also
@@ -178,13 +188,20 @@ def classify(said, marker, context, body):
     nothing refused, the fact in the excerpts, the fact not in the
     answer.
     """
-    if said.startswith("REFUSED"):
-        return "refused", said, None, None
     if not marker:
         return "unscored", "answered (not scored)", None, None
 
     present = bool(re.search(marker, context, re.I))
     in_answer = bool(re.search(marker, body, re.I))
+
+    # A refusal still has to report whether the fact was in hand --
+    # "refused while the answer was sitting in the excerpts" is the
+    # single thing this file was written to detect. Returning early
+    # here left present as None, which the caller printed as "not in
+    # the excerpts", so both refusals in the 13 December run claimed
+    # the contract was silent when it was not.
+    if said.startswith("REFUSED"):
+        return "refused", said, present, in_answer
     if in_answer:
         return "answered", "answered", present, in_answer
     if present:
