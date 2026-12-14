@@ -184,7 +184,11 @@ QUESTIONS = [
      # that the fee offset was the part most likely to be dropped --
      # was backwards. The answer kept the offset and dropped the rate,
      # and requiring the rate scored it THIN.
-     "marker": RATE + r"|less\s+the\s+(?:daily\s+)?(?:jury\s+duty\s+)?fee"},
+     # Three runs said it three ways: "less the daily jury duty fee",
+     # "the court's daily jury duty fee is deducted", "subtracted
+     # from that pay". Naming the fee at all is the offset; which verb
+     # carries it is not the probe's business.
+     "marker": RATE + r"|jury\s+duty\s+fee"},
 ]
 
 # How the bot says it will not answer. The standing disclaimer also
@@ -265,7 +269,7 @@ def main_(argv=None):
     tally = {k: dict(refused=0, thin=0, answered=0, unscored=0, total=0)
              for k in ("JOIN", "SINGLE")}
 
-    unstable = []
+    unstable, always_failed = [], []
     for item in asked:
         marker = item.get("marker")
         print(f"\n{item['kind']:6} {item['q']}")
@@ -302,10 +306,19 @@ def main_(argv=None):
                       f", {'in' if in_answer else 'NOT in'} the answer")
             print(f"       {body.strip()[:200]!r}")
 
-        if len(set(seen)) > 1:
+        # Refused and thin are both failures, so a question that is
+        # refused once and thin twice has failed three times out of
+        # three -- it is not unstable, it is reliably broken, and
+        # calling it unstable buries the one finding in the set.
+        # Unstable means the runs disagree about pass or fail.
+        outcomes = {"answered" if b in ("answered", "unscored") else "failed"
+                    for b in seen}
+        if len(outcomes) > 1:
             unstable.append((item["q"], seen))
-            print(f"       UNSTABLE across runs: "
-                  f"{', '.join(seen)}")
+            print(f"       UNSTABLE: {', '.join(seen)}")
+        elif outcomes == {"failed"}:
+            always_failed.append((item["q"], seen))
+            print(f"       FAILED EVERY RUN: {', '.join(seen)}")
 
     print("\n" + "-" * 62)
     for kind, c in tally.items():
@@ -319,14 +332,17 @@ def main_(argv=None):
     # hour went into reading meaning off single-run differences of one
     # question. A question that lands differently run to run is a
     # question this probe cannot yet say anything about.
+    if always_failed:
+        print(f"\n  Failed every one of {args.runs} runs:")
+        for question, seen in always_failed:
+            print(f"    {question[:58]:60} {', '.join(seen)}")
     if unstable:
-        print(f"\n  Unstable across {args.runs} runs -- read nothing into "
-              f"these without more runs:")
+        print(f"\n  Passed some runs and failed others -- read nothing "
+              f"into these without more runs:")
         for question, seen in unstable:
             print(f"    {question[:58]:60} {', '.join(seen)}")
-    elif args.runs > 1:
-        print(f"\n  Every question landed the same way in all "
-              f"{args.runs} runs.")
+    if args.runs > 1 and not (always_failed or unstable):
+        print(f"\n  Every question answered in all {args.runs} runs.")
     print("\n  REFUSED and THIN are both failures, and THIN is the one a"
           "\n  member notices least: real citations, nothing declined, the"
           "\n  fact missing. Joins failing and singles not = the prompt will"

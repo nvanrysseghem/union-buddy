@@ -182,6 +182,11 @@ REAL_ANSWERS = [
     ("for a parent", "You get 5 bereavement days for a parent. That "
      "applies when the death is of your current spouse, parent, child, "
      "or stepchild."),
+    # Three runs, three verbs for the same offset.
+    ("jury duty", "you are paid for the work days you spend on jury duty, "
+     "but the court's daily jury duty fee is deducted"),
+    ("jury duty", "you get paid for the workdays you miss, but the court's "
+     "daily jury duty fee is subtracted from that pay."),
 ]
 
 
