@@ -88,10 +88,18 @@ fi
 
 # -u so Python does not buffer, --line-buffered so grep does not hold
 # lines back, tee so nothing is lost to the filter.
+# The last pattern is the rule the others keep breaking: anything
+# indented six spaces or more is detail written underneath a verdict,
+# and hiding the reason for a FAIL has now happened four times -- the
+# deprecated model, the Firestore stop, the probe's state lines, and a
+# FAIL whose only visible content was the word FAIL. Progress chatter
+# ("Followed text reference to...", "... chunk 2 of (79)") sits at the
+# left margin or close to it and stays hidden.
 python3 -u "$script" "$@" 2>&1 | tee "$LOG" | grep --line-buffered -E \
   -e "^ +(ok|MISS|GAP|LIVE|FAIL|ERR|STALE) " \
   -e "^ *(JOIN|SINGLE) " \
-  -e "passed|refused|warning:|numbers not in|^  STOP|known gap"
+  -e "passed|refused|warning:|numbers not in|^  STOP|known gap" \
+  -e "^ {6,}\S"
 status=${PIPESTATUS[0]}
 
 echo
