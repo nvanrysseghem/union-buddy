@@ -1246,3 +1246,25 @@ def test_the_eval_and_the_prompt_agree_on_what_day_it_is():
     supplied = evaluation.supplied_dates(now=evening)
     assert "13" in supplied, supplied
     assert "14" not in supplied, "that is the UTC day, not the plant's"
+
+
+def test_the_unofficial_line_is_guaranteed_not_requested():
+    """One answer in 36 arrived without it on 14 December.
+
+    Rule 11 asks the model for a fixed string. A fixed string is
+    something code can guarantee, and on a bot that reads a contract
+    to the people it covers, that line is what keeps an answer from
+    being taken as authoritative.
+    """
+    main = load_main()
+    assert main.with_disclaimer("You get 5 days.").endswith(main.DISCLAIMER)
+
+    # Already there: left exactly as the model placed it, after the
+    # citations rather than after the last sentence.
+    kept = f"You get 5 days. (Section 81, p. 82)\n\n{main.DISCLAIMER}"
+    assert main.with_disclaimer(kept) == kept
+    assert main.with_disclaimer(kept).count("Unofficial") == 1
+
+    # Degenerate answers still carry it.
+    assert main.with_disclaimer("") == main.DISCLAIMER
+    assert main.with_disclaimer(None) == main.DISCLAIMER

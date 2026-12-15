@@ -1057,6 +1057,29 @@ def condense(question, history):
     return rewritten, reuse
 
 
+DISCLAIMER = ("_Unofficial — verify with your committeeperson or "
+              "the contract itself._")
+
+
+def with_disclaimer(answer):
+    """Guarantee the line rule 11 asks for, rather than hoping for it.
+
+    It went missing from one answer in 36 on 14 December. On a bot
+    that reads a contract to the people it covers, that line is what
+    keeps an answer from being taken as authoritative, and the member
+    who most needs it is the one in an argument with a supervisor.
+
+    The prompt still asks for it -- the model places it better than an
+    append does, after the citations rather than after whatever the
+    last sentence happened to be -- and this is the floor under that.
+    """
+    text = (answer or "").rstrip()
+    if "Unofficial" in text:
+        return text
+    log("The answer arrived without the unofficial line; appending it.")
+    return f"{text}\n\n{DISCLAIMER}" if text else DISCLAIMER
+
+
 def generate_answer(question, chunks, language="en", books=None, history=None):
     response = openai.chat.completions.create(
         model=ANSWER_MODEL,
@@ -1071,7 +1094,7 @@ def generate_answer(question, chunks, language="en", books=None, history=None):
                 history=history_lines(history))),
         }],
     )
-    return response.choices[0].message.content
+    return with_disclaimer(response.choices[0].message.content)
 
 
 @app.route("/chat", methods=["POST"])
