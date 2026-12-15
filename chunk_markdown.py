@@ -175,6 +175,71 @@ def split_oversize(text: str, limit: int = MAX_CHUNK_CHARS):
     return out
 
 
+# A section that is one enormous sentence cannot be helped by the
+# paragraph splitter, because it has no paragraph boundaries. (119) SUB
+# Eligibility is 4,203 characters of "shall be eligible ... if with
+# respect to such week he: (a) ... (i) ... (ii) ...". The breadcrumb
+# prepended for embedding is about 2% of that, and the heading word
+# ELIGIBILITY washes out against State System and disqualification
+# vocabulary, so a member asking "when am I eligible for SUB pay" never
+# reaches it. That question gets asked the week someone is laid off.
+#
+# Splitting on the markers the contract numbers itself with gives each
+# piece a heading that is a real share of its text. Letters and roman
+# numerals only: an arabic "(2)" is "two (2) weeks" or a reference to
+# Section (104), and cutting on those would slice mid-sentence.
+SUBCLAUSE = re.compile(r"(?<=\s)\((?:[a-z]{1,2}|[ivxlcdm]{1,4})\)")
+# Two numbers, not one. The trigger is high so that only paragraphs
+# that are genuinely unretrievable get touched -- plenty of sections
+# are clause-numbered and perfectly findable, and splitting those
+# would be churn with a regression risk. The piece size is the target
+# the chunker already aims at everywhere else, so what comes out looks
+# like an ordinary chunk rather than a slightly smaller problem.
+SUBCLAUSE_SPLIT_CHARS = 2500
+SUBCLAUSE_PIECE_CHARS = 400 * CHARS_PER_TOKEN
+STEM_MAX = 600
+
+
+def split_subclauses(text: str, limit: int = SUBCLAUSE_SPLIT_CHARS,
+                     piece: int = SUBCLAUSE_PIECE_CHARS):
+    """Break one over-long clause-numbered paragraph on its own markers.
+
+    Every piece after the first carries the sentence's stem -- "An
+    employee shall be eligible ... if with respect to such week he:" --
+    because "(c) he was not disqualified" on its own says nothing about
+    who or what it is about, to a reader or to an embedding.
+    """
+    if len(text) <= limit:
+        return [text]
+    # A table is yielded whole on purpose: rows are meaningless apart
+    # from their header, and splitting the 94-row holiday schedule once
+    # made a question about this year retrieve another year's slice.
+    if text.lstrip().startswith("|") or "\n|" in text:
+        return [text]
+
+    cuts = [m.start() for m in SUBCLAUSE.finditer(text)]
+    if len(cuts) < 3:
+        return [text]
+
+    stem = text[:cuts[0]].rstrip()
+    spans = [text[cut:(cuts[i + 1] if i + 1 < len(cuts) else len(text))].rstrip()
+             for i, cut in enumerate(cuts)]
+
+    grouped, current = [], []
+    for span in spans:
+        if current and sum(len(s) + 1 for s in current) + len(span) > piece:
+            grouped.append(" ".join(current))
+            current = []
+        current.append(span)
+    if current:
+        grouped.append(" ".join(current))
+
+    carried = stem if len(stem) <= STEM_MAX else ""
+    out = [f"{stem} {grouped[0]}".strip()]
+    out += [f"{carried} {g}".strip() if carried else g for g in grouped[1:]]
+    return out
+
+
 def slugify(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-") or "doc"
 
@@ -187,7 +252,9 @@ def finalize(chunks, source: str):
     prefix = slugify(source)
     expanded = []
     for c in chunks:
-        parts = split_oversize(c["body"])
+        parts = [piece
+                 for clause in split_subclauses(c["body"])
+                 for piece in split_oversize(clause)]
         for part in parts:
             d = dict(c)
             d["body"] = part

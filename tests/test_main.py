@@ -1296,3 +1296,81 @@ def test_a_step_number_is_not_a_contract_figure():
     assert "100" in evaluation.numbers_in("100 hours of basic payment")
     # And a real figure beside a step number survives.
     assert "1850" in evaluation.numbers_in("1,850 hours\n2. the amount")
+
+
+# --- a section that is one enormous sentence ------------------------------
+#
+# (119) SUB Eligibility is 4,203 characters of "shall be eligible ... if
+# with respect to such week he: (a) ... (i) ... (ii) ...". No paragraph
+# boundary exists for the chunker to use, so the breadcrumb prepended for
+# embedding is about 2% of the text and ELIGIBILITY washes out against
+# State System and disqualification vocabulary. "When am I eligible for
+# SUB pay" is asked the week someone is laid off.
+
+SUB_STEM = ("An employee shall be eligible for a Regular Benefit for any "
+            "week beginning on or after the effective date of this Plan if "
+            "with respect to such week he: ")
+SUB_SENTENCE = SUB_STEM + "".join(
+    f"({m}) was on a qualifying layoff for all or part of such week and had "
+    f"an unemployment benefit under the State System, or was ineligible "
+    f"solely because of the requirements of such system as applied to the "
+    f"week in question, and had not been disqualified for the week under "
+    f"any provision of this Article or of the State System, and had applied "
+    f"for a Benefit in the manner prescribed. "
+    for m in ["a", "b", "c", "d", "i", "ii", "iii", "iv", "v"])
+
+
+def load_chunker():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "chunk_markdown", str(ROOT / "chunk_markdown.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_one_huge_sentence_is_split_on_its_own_clause_markers():
+    pieces = load_chunker().split_subclauses(SUB_SENTENCE)
+    assert len(pieces) > 1, "the whole point"
+    assert all(len(p) < 2000 for p in pieces), [len(p) for p in pieces]
+
+
+def test_every_piece_carries_the_sentence_stem():
+    """"(c) he was not disqualified" alone says nothing about what it is
+    about, to a reader or to an embedding."""
+    for piece in load_chunker().split_subclauses(SUB_SENTENCE):
+        assert "shall be eligible" in piece, piece[:80]
+
+
+def test_splitting_loses_no_clause():
+    pieces = load_chunker().split_subclauses(SUB_SENTENCE)
+    assert sum(p.count("qualifying layoff") for p in pieces) == 9
+
+
+def test_a_table_is_never_split_this_way():
+    """Rows are meaningless apart from their header. Splitting the 94-row
+    holiday schedule once made a question about this year retrieve
+    another year's slice."""
+    table = "| Years | Hours |\n| --- | --- |\n" + "| 10 | 100 |\n" * 400
+    assert load_chunker().split_subclauses(table) == [table]
+
+
+def test_prose_without_clause_markers_is_left_alone():
+    prose = ("The Company will provide a formal procedure whereby employees "
+             "prior to March 1 of each year may request the period. " * 40)
+    assert load_chunker().split_subclauses(prose) == [prose]
+
+
+def test_an_arabic_parenthetical_is_not_a_clause_marker():
+    """"two (2) weeks" and "Section (104)" are not enumerations, and
+    cutting on them would slice mid-sentence."""
+    text = ("The employee shall be paid within two (2) weeks as provided in "
+            "Section (104) and Section (105) of the Agreement. " * 40)
+    assert load_chunker().split_subclauses(text) == [text]
+
+
+def test_a_clause_numbered_section_of_ordinary_size_is_untouched():
+    """The trigger is high on purpose: plenty of sections are numbered
+    this way and are perfectly findable."""
+    ordinary = SUB_STEM + "(a) one thing. (b) another thing. (c) a third."
+    assert load_chunker().split_subclauses(ordinary) == [ordinary]
