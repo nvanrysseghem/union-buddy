@@ -720,13 +720,48 @@ def follow_references(chunks):
     return chunks
 
 
+# Members speak in abbreviations and the books spell them out. "When am
+# I eligible for SUB pay" lands on Article IX DEFINITIONS -- "(12)
+# AutoSUB", "(26) SUB Maximum Financial Liability Cap" -- because the
+# glossary is dense with the literal string, while Article I ELIGIBILITY
+# FOR BENEFITS says "Supplemental Unemployment Benefit" and never uses
+# the short form. The member's own word points at the dictionary instead
+# of the rule.
+#
+# The expansion is appended to the text that gets embedded and nowhere
+# else: the question the model answers stays in the member's words, and
+# the citation they are given still reads the way their book does.
+ABBREVIATIONS = {
+    "sub": "Supplemental Unemployment Benefit",
+    "paa": "Paid Absence Allowance",
+    "cola": "Cost of Living Allowance",
+    "aws": "Alternative Work Schedule",
+    "tpt": "Temporary Part-Time",
+    "lma": "Local Memorandum of Agreement",
+    "jsp": "Job Security Program",
+}
+ABBREVIATION_RE = re.compile(
+    r"\b(" + "|".join(ABBREVIATIONS) + r")\b", re.I)
+
+
+def expand_abbreviations(question):
+    """Append the spelled-out form of any abbreviation the member used."""
+    seen, found = set(), []
+    for match in ABBREVIATION_RE.finditer(question or ""):
+        key = match.group(1).lower()
+        if key not in seen:
+            seen.add(key)
+            found.append(ABBREVIATIONS[key])
+    return f"{question} {' '.join(found)}" if found else question
+
+
 def retrieve(question, k=NEIGHBORS, plant=None):
     """Nearest chunks from Firestore's native vector search."""
     mine = LOCAL_AGREEMENTS.get((plant or "").strip().lower())
     # Over-fetch and drop other plants' local agreements here rather than
     # pre-filtering in the query: at this corpus size it costs a few reads
     # and saves a composite index that would need rebuilding per source.
-    hits = nearest(embed(question), k * 4)
+    hits = nearest(embed(expand_abbreviations(question)), k * 4)
 
     out = []
     for h in hits:

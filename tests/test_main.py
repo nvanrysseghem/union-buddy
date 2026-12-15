@@ -1374,3 +1374,46 @@ def test_a_clause_numbered_section_of_ordinary_size_is_untouched():
     this way and are perfectly findable."""
     ordinary = SUB_STEM + "(a) one thing. (b) another thing. (c) a third."
     assert load_chunker().split_subclauses(ordinary) == [ordinary]
+
+
+# --- members speak in abbreviations --------------------------------------
+
+def test_an_abbreviation_is_expanded_for_the_search():
+    """"SUB pay" has to reach a section that only says the long form.
+
+    Article I ELIGIBILITY FOR BENEFITS never writes "SUB"; Article IX
+    DEFINITIONS writes it in every line, so the member's own word sent
+    the search to the glossary.
+    """
+    main = load_main()
+    out = main.expand_abbreviations("When am I eligible for SUB pay?")
+    assert "Supplemental Unemployment Benefit" in out
+    assert out.startswith("When am I eligible for SUB pay?"), \
+        "the member's words stay, the expansion is appended"
+
+
+def test_expansion_is_case_insensitive_and_not_repeated():
+    main = load_main()
+    out = main.expand_abbreviations("sub pay and SUB rules and Sub again")
+    assert out.count("Supplemental Unemployment Benefit") == 1
+
+
+def test_several_abbreviations_all_expand():
+    main = load_main()
+    out = main.expand_abbreviations("Can I use PAA during a SUB week?")
+    assert "Paid Absence Allowance" in out
+    assert "Supplemental Unemployment Benefit" in out
+
+
+def test_a_word_that_merely_contains_an_abbreviation_is_left_alone():
+    """"substitute" and "subcontract" are not SUB pay."""
+    main = load_main()
+    for word in ("substitute", "subcontracting", "subsection", "Alaska"):
+        assert main.expand_abbreviations(f"what about {word}?") == \
+            f"what about {word}?", word
+
+
+def test_a_question_with_no_abbreviation_is_unchanged():
+    main = load_main()
+    q = "How many bereavement days do I get for a parent?"
+    assert main.expand_abbreviations(q) == q
