@@ -33,14 +33,15 @@ COLLECTION = os.environ.get("CHUNK_COLLECTION", "chunks")
 # question about their contract would rather be told in ten seconds
 # that it cannot be reached than wait five minutes to be told nothing.
 #
-# Ten seconds was the first guess and it was wrong: 7 of 36 eval
-# questions came back "504 Stream removed (Deadline Exceeded)", and
-# because nearest() retries three times each of those burned thirty
-# seconds before failing. It shipped, so for about half an hour members
-# asking a question that worked yesterday were told the contract could
-# not be reached. The deadline is there to bound a hang, not to race a
-# query that is merely slow, and 30 still turns a five-minute wait into
-# a bounded one.
+# This applies to the _meta/embedding read and NOT to the vector
+# search. Putting it on find_nearest().get() produced "504 Stream
+# removed (Deadline Exceeded)" on a fifth of the eval at ten seconds
+# and on a fifth again at thirty, so the duration was not the problem
+# and a third guess would have been a third outage. The mechanism is
+# still unexplained; what is known is that the vector search already
+# survives dropped streams through nearest()'s own retry and did not
+# need this, while the document read is the call that sat for five
+# minutes on 13 December with nothing to stop it.
 FIRESTORE_TIMEOUT = float(os.environ.get("FIRESTORE_TIMEOUT", "30"))
 FEEDBACK_COLLECTION = os.environ.get("FEEDBACK_COLLECTION", "feedback")
 # Long enough to act on a pattern, short enough that a member's typed
@@ -534,7 +535,7 @@ def nearest(vector, limit, attempts=3):
                 query_vector=Vector(vector),
                 distance_measure=DistanceMeasure.COSINE,
                 limit=limit,
-            ).get(timeout=FIRESTORE_TIMEOUT)
+            ).get()
         except TRANSIENT as e:
             if attempt == attempts:
                 raise
