@@ -96,7 +96,7 @@ fi
 # ("Followed text reference to...", "... chunk 2 of (79)") sits at the
 # left margin or close to it and stays hidden.
 python3 -u "$script" "$@" 2>&1 | tee "$LOG" | grep --line-buffered -E \
-  -e "^ +(ok|MISS|GAP|LIVE|FAIL|ERR|STALE) " \
+  -e "^ +(ok|MISS|GAP|LIVE|FAIL|ERR|STALE|look) " \
   -e "^ *(JOIN|SINGLE) " \
   -e "passed|refused|warning:|numbers not in|^  STOP|known gap" \
   -e "^ {6,}\S"
