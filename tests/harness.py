@@ -64,9 +64,12 @@ class FakeCollection:
             else types.SimpleNamespace(exists=False))
 
     def find_nearest(self, **_kw):
+        # get(**_kw) because the real one takes a timeout, and a double
+        # that refuses an argument the real API accepts turns a
+        # production-safety change into a red test for no reason.
         return types.SimpleNamespace(
-            get=lambda: [FakeDoc(f"n{i}", c)
-                         for i, c in enumerate(self.nearest)])
+            get=lambda **_g: [FakeDoc(f"n{i}", c)
+                              for i, c in enumerate(self.nearest)])
 
 
 def fake_db(collection):

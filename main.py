@@ -24,6 +24,15 @@ app = Flask(__name__, static_folder=STATIC_DIR, static_url_path="")
 PROJECT_ID = os.environ.get("PROJECT_ID")
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY")
 COLLECTION = os.environ.get("CHUNK_COLLECTION", "chunks")
+
+# Firestore's client default retries for 300 seconds. On 13 December the
+# Cloud Shell's credentials stopped working and every call sat there for
+# the full five minutes before failing; the same fault on Cloud Run
+# means a member waits out the request timeout and gets an error page,
+# and an instance is tied up the whole time. A member who asked a
+# question about their contract would rather be told in ten seconds
+# that it cannot be reached than wait five minutes to be told nothing.
+FIRESTORE_TIMEOUT = float(os.environ.get("FIRESTORE_TIMEOUT", "10"))
 FEEDBACK_COLLECTION = os.environ.get("FEEDBACK_COLLECTION", "feedback")
 # Long enough to act on a pattern, short enough that a member's typed
 # question isn't kept forever. Needs a Firestore TTL policy on expiresAt
@@ -94,7 +103,7 @@ def embedding_model():
     source of truth and cached for the life of the process.
     """
     if not hasattr(embedding_model, "_cached"):
-        snap = db.document("_meta/embedding").get()
+        snap = db.document("_meta/embedding").get(timeout=FIRESTORE_TIMEOUT)
         if not snap.exists:
             raise RuntimeError(
                 "No _meta/embedding document in Firestore. Run "
@@ -499,6 +508,14 @@ def available_books(plant=None):
 TRANSIENT = (gexc.ServiceUnavailable, gexc.DeadlineExceeded,
              gexc.InternalServerError, gexc.Aborted)
 
+# What /chat treats as "the contract could not be read". RetryError is
+# separate because it is what the client raises once its own deadline is
+# spent -- the 13 December credentials failure surfaced as RetryError
+# wrapping a 503, and nothing in TRANSIENT would have caught it. It is
+# kept out of TRANSIENT itself so that nearest() does not retry a call
+# that has already exhausted its retries.
+UNREACHABLE = TRANSIENT + (gexc.RetryError,)
+
 
 def nearest(vector, limit, attempts=3):
     for attempt in range(1, attempts + 1):
@@ -508,7 +525,7 @@ def nearest(vector, limit, attempts=3):
                 query_vector=Vector(vector),
                 distance_measure=DistanceMeasure.COSINE,
                 limit=limit,
-            ).get()
+            ).get(timeout=FIRESTORE_TIMEOUT)
         except TRANSIENT as e:
             if attempt == attempts:
                 raise
@@ -1225,6 +1242,16 @@ def chat():
             ],
             "books": books,
         })
+
+    except UNREACHABLE as e:
+        # The contract could not be read. Say that, rather than
+        # "something went wrong handling that question", which tells a
+        # member their question was the problem and leaves them
+        # rewording a question that was fine.
+        log(f"Firestore unreachable in /chat: {type(e).__name__}: {e}")
+        return jsonify({"error": "I can't reach the contract right now. "
+                                 "That's a problem on my end, not your "
+                                 "question — try again in a minute."}), 503
 
     except Exception as e:
         log(f"Error in /chat: {e}\n{traceback.format_exc()}")

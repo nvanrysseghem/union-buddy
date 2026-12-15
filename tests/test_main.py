@@ -1417,3 +1417,45 @@ def test_a_question_with_no_abbreviation_is_unchanged():
     main = load_main()
     q = "How many bereavement days do I get for a parent?"
     assert main.expand_abbreviations(q) == q
+
+
+def test_a_member_is_told_the_contract_is_unreachable_not_blamed():
+    """The 13 December failure, as a member would have met it.
+
+    Every Firestore call sat for 300 seconds and then raised. On Cloud
+    Run that is a request timeout and an error page, and the message
+    was "Something went wrong handling that question" -- which tells a
+    member their question was the problem and leaves them rewording
+    something that was fine.
+    """
+    import google.api_core.exceptions as gexc
+
+    main = load_main()
+    main._index_cache.update(at=0, sources=[], sections={})
+    main.embed = lambda _t: [0.0] * 1536
+    main._recent.clear()
+
+    def credentials_gone(*_a, **_kw):
+        raise gexc.RetryError(
+            "Timeout of 300.0s exceeded, last exception: 503 Getting "
+            "metadata from plugin failed with error: Unexpected response "
+            "from metadata server: service account info is missing "
+            "'email' field.", cause=None)
+
+    # load_main() hands back the module Python already imported, so
+    # every test shares it and an earlier one has replaced retrieve.
+    # Patch what /chat actually calls, and put it back.
+    original = main.retrieve
+    main.retrieve = credentials_gone
+    try:
+        res = main.app.test_client().post(
+            "/chat", json={"query": "how many bereavement days for a parent",
+                           "plantLocation": "sterling-heights"})
+    finally:
+        main.retrieve = original
+
+    assert res.status_code == 503, res.status_code
+    said = res.get_json()["error"]
+    assert "can't reach the contract" in said, said
+    assert "not your question" in said, said
+    assert "went wrong handling that question" not in said
