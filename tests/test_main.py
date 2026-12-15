@@ -1284,8 +1284,15 @@ def test_a_step_number_is_not_a_contract_figure():
     evaluation = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(evaluation)
 
-    assert "2" not in evaluation.numbers_in("plus 2) Eligible Profit Share")
+    # Both shapes the model has used, each at the start of its line,
+    # which is where a list marker lives and "2.0%" never does.
+    assert "2" not in evaluation.numbers_in("hours, plus\n2) Eligible Share")
+    assert "2" not in evaluation.numbers_in("hours, plus\n2. Eligible Share")
+    assert "3" not in evaluation.numbers_in("steps:\n    3. Multiply it")
     # The contract's own parenthetical still counts.
     assert "2" in evaluation.numbers_in("within two (2) weeks of layoff")
-    # And a real figure next to a step number survives.
-    assert "1850" in evaluation.numbers_in("1,850 hours, plus 2) the amount")
+    # So does a decimal, and a figure that opens a line.
+    assert "2.0" in evaluation.numbers_in("EBIT margin is 2.0% or lower")
+    assert "100" in evaluation.numbers_in("100 hours of basic payment")
+    # And a real figure beside a step number survives.
+    assert "1850" in evaluation.numbers_in("1,850 hours\n2. the amount")

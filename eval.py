@@ -46,7 +46,10 @@ NUMBER = re.compile(r"\$?\d[\d,]*(?:\.\d+)?%?")
 # Eligible Profit Share Amount". The contract's own style keeps both
 # parens -- "two (2) weeks", "(a)--", "(i)" -- so a digit with a
 # closing paren and no opening one is an enumeration, not a quotation.
-LIST_MARKER = re.compile(r"(?<!\()\b\d{1,2}\)")
+# Anchored to the start of a line, which is where a list marker lives
+# and where "2.0%" never does. The first version matched "N)" only and
+# the very next run came back with "2." instead.
+LIST_MARKER = re.compile(r"^[ \t]{0,8}\d{1,2}[.)](?=\s)", re.M)
 
 
 def numbers_in(text):
@@ -258,6 +261,7 @@ def main_(argv=None):
     preflight()
 
     failures, warnings, gaps = [], [], []
+    number_warnings = []
     print(f"{len(questions)} questions, k={args.k}"
           f"{', generating answers' if args.answers else ''}\n")
 
@@ -402,16 +406,26 @@ def main_(argv=None):
         invented = (numbers_in(answer) - numbers_in(context)
                     - numbers_in(q["q"]) - supplied_dates())
 
+        # A warning, not a failure. This check has fired eight times
+        # across 13-14 December and been wrong eight times: the current
+        # year, the day of the month in the wrong timezone, a step
+        # number written "2)", the same step number written "2.". It
+        # has never once caught the bot inventing a figure.
+        #
+        # It still earns its place as something to glance at -- a
+        # fabricated number is the worst thing this site could do to a
+        # member, and the snippet makes it a two-second read. But a
+        # check whose every firing has been its own bug should not be
+        # able to turn a good run red, because twice now that reading
+        # nearly became a diagnosis.
         problems = []
-        if invented:
-            problems.append(f"numbers not in the contract: {sorted(invented)}")
         if "Unofficial" not in answer:
             problems.append("missing the unofficial line")
 
-        if problems:
-            print(f"  FAIL  {q['q'][:62]}  ({note})")
-            for p in problems:
-                print(f"        {p}")
+        if invented:
+            number_warnings.append(q["q"])
+            print(f"  look  {q['q'][:62]}  ({note})")
+            print(f"        numbers not in the contract: {sorted(invented)}")
             # The sentence the number is in, so the flag can be judged
             # without running the question again. A bare ['5'] says
             # nothing about whether the model invented a figure or
@@ -423,9 +437,22 @@ def main_(argv=None):
                     start = max(0, found.start() - 70)
                     snippet = answer[start:found.end() + 70].replace("\n", " ")
                     print(f"        ...{snippet}...")
+
+        if problems:
+            print(f"  FAIL  {q['q'][:62]}  ({note})")
+            for p in problems:
+                print(f"        {p}")
             failures.append(q["q"])
         else:
             print(f"  ok    {q['q'][:62]}  ({note})")
+
+    if number_warnings:
+        print(f"\n  {len(number_warnings)} answer(s) carried a number that "
+              f"is not in the excerpts, shown above as \"look\".")
+        print("  Every firing of this check so far has been the check's own "
+              "bug, so read the\n  snippet before believing it -- but read "
+              "it, because a made-up figure is the\n  worst thing this site "
+              "could tell a member.")
 
     passed = len(questions) - len(failures) - len(errors) - len(gaps)
     print(f"\n  {passed}/{len(questions)} passed")
