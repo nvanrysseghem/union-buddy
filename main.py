@@ -32,7 +32,16 @@ COLLECTION = os.environ.get("CHUNK_COLLECTION", "chunks")
 # and an instance is tied up the whole time. A member who asked a
 # question about their contract would rather be told in ten seconds
 # that it cannot be reached than wait five minutes to be told nothing.
-FIRESTORE_TIMEOUT = float(os.environ.get("FIRESTORE_TIMEOUT", "10"))
+#
+# Ten seconds was the first guess and it was wrong: 7 of 36 eval
+# questions came back "504 Stream removed (Deadline Exceeded)", and
+# because nearest() retries three times each of those burned thirty
+# seconds before failing. It shipped, so for about half an hour members
+# asking a question that worked yesterday were told the contract could
+# not be reached. The deadline is there to bound a hang, not to race a
+# query that is merely slow, and 30 still turns a five-minute wait into
+# a bounded one.
+FIRESTORE_TIMEOUT = float(os.environ.get("FIRESTORE_TIMEOUT", "30"))
 FEEDBACK_COLLECTION = os.environ.get("FEEDBACK_COLLECTION", "feedback")
 # Long enough to act on a pattern, short enough that a member's typed
 # question isn't kept forever. Needs a Firestore TTL policy on expiresAt
