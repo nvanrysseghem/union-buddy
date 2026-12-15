@@ -40,19 +40,22 @@ PLANT = "sterling-heights"
 NUMBER = re.compile(r"\$?\d[\d,]*(?:\.\d+)?%?")
 
 
+# "1) ... 2) ..." is how the model lays out a formula in steps, and a
+# step number is not a figure from the contract. On 14 December a
+# correct profit-sharing answer was failed for the 2 in "plus 2)
+# Eligible Profit Share Amount". The contract's own style keeps both
+# parens -- "two (2) weeks", "(a)--", "(i)" -- so a digit with a
+# closing paren and no opening one is an enumeration, not a quotation.
+LIST_MARKER = re.compile(r"(?<!\()\b\d{1,2}\)")
+
+
 def numbers_in(text):
+    text = LIST_MARKER.sub(" ", text)
     return {m.group(0).lstrip("$").rstrip("%").replace(",", "")
             for m in NUMBER.finditer(text)}
 
 
 def supplied_dates(now=None):
-    # main.py builds rule 1's date with datetime.now(main.PLANT_TZ), so
-    # this has to as well. A naive now() is UTC in the Cloud Shell, and
-    # after 7pm Eastern that is tomorrow: on the evening of 13 December
-    # the prompt told the model "Sunday, 13 December 2026", the model
-    # wrote 13 as instructed, and this check exempted 14 and flagged
-    # the 13 as invented. Two of three failures in that run were the
-    # checker disagreeing with the prompt about what day it is.
     """Numbers rule 1 of the prompt hands the model, and tells it to use.
 
     "Today is Sunday, 13 December 2026 ... when the question says 'this
@@ -69,6 +72,13 @@ def supplied_dates(now=None):
     The month is NOT exempt. The prompt spells it ("December"), so a
     bare 12 in an answer came from somewhere else and is worth seeing.
     """
+    # main.py builds rule 1's date with datetime.now(main.PLANT_TZ), so
+    # this has to as well. A naive now() is UTC in the Cloud Shell, and
+    # after 7pm Eastern that is tomorrow: on the evening of 13 December
+    # the prompt told the model "Sunday, 13 December 2026", the model
+    # wrote 13 as instructed, and this check exempted 14 and flagged
+    # the 13 as invented. Two of three failures in that run were the
+    # checker disagreeing with the prompt about what day it is.
     now = now or datetime.now(main.PLANT_TZ)
     return ({str(now.year + n) for n in (-1, 0, 1)} | {str(now.day)})
 

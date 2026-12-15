@@ -1268,3 +1268,24 @@ def test_the_unofficial_line_is_guaranteed_not_requested():
     # Degenerate answers still carry it.
     assert main.with_disclaimer("") == main.DISCLAIMER
     assert main.with_disclaimer(None) == main.DISCLAIMER
+
+
+def test_a_step_number_is_not_a_contract_figure():
+    """"1) ... 2) ..." is how the model lays out a formula.
+
+    On 14 December a correct profit-sharing answer failed for the 2
+    in "plus 2) Eligible Profit Share Amount". The contract keeps
+    both parens -- "two (2) weeks", "(a)--", "(i)" -- so a digit with
+    only a closing paren is an enumeration, not a quotation.
+    """
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "eval_mod", str(ROOT / "eval.py"))
+    evaluation = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(evaluation)
+
+    assert "2" not in evaluation.numbers_in("plus 2) Eligible Profit Share")
+    # The contract's own parenthetical still counts.
+    assert "2" in evaluation.numbers_in("within two (2) weeks of layoff")
+    # And a real figure next to a step number survives.
+    assert "1850" in evaluation.numbers_in("1,850 hours, plus 2) the amount")
