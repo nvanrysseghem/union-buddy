@@ -55,7 +55,15 @@ FEEDBACK_TTL_DAYS = int(os.environ.get("FEEDBACK_TTL_DAYS", "180"))
 # back to searching the question as typed, so the only outward sign was
 # two eval questions quietly missing.
 ANSWER_MODEL = os.environ.get("ANSWER_MODEL", "gpt-5.4-mini")
-NEIGHBORS = int(os.environ.get("NEIGHBOR_COUNT", "5"))
+# Six, not five. On 16 December "what days off do I have available?"
+# put (95) Holidays Designated at search rank 6, one place below the
+# cutoff, so the holiday dates were missing from the answer -- while
+# the same question with a capital W ranked it inside five and got
+# them. A member should not get a different answer for the shift key.
+# The cost is small because the follow budget absorbs it: at k=8 the
+# same question ended up with one more chunk in context, not three,
+# since more search hits leave less room for cross-references.
+NEIGHBORS = int(os.environ.get("NEIGHBOR_COUNT", "6"))
 # /chat is open to anyone who finds the site. Every question costs an
 # embedding plus a completion, so an uncapped endpoint is somebody else's
 # budget to spend. A contract question is a sentence; 1000 characters is
