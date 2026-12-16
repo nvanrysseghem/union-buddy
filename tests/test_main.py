@@ -23,13 +23,13 @@ def test_prompt_is_whole():
         c.ok("PROMPT.format succeeds", True, True)
     except KeyError as missing:
         c.ok(f"PROMPT.format succeeds (missing {missing})", False, True)
-        return c.failed
+        assert not c.failed, f"{c.title}: {c.failed} check(s) failed"
     import re
     c.ok("no placeholder left unfilled",
          re.findall(r"\{(\w+)\}", rendered), [])
     numbers = [int(n) for n in re.findall(r"^(\d+)\. ", main.PROMPT, re.M)]
     c.ok("rules are numbered in order", numbers, list(range(1, len(numbers) + 1)))
-    return c.failed
+    assert not c.failed, f"{c.title}: {c.failed} check(s) failed"
 
 
 def test_history_is_untrusted():
@@ -45,7 +45,7 @@ def test_history_is_untrusted():
     c.ok("turns capped",
          len(main.clean_history([{"role": "user", "text": str(i)} for i in range(40)])),
          main.HISTORY_TURNS)
-    return c.failed
+    assert not c.failed, f"{c.title}: {c.failed} check(s) failed"
 
 
 def test_context_is_untrusted():
@@ -57,7 +57,7 @@ def test_context_is_untrusted():
     c.ok("non-integer page dropped", kept[0]["page"], None)
     c.ok("count capped",
          len(main.clean_context([{"text": "a"} for _ in range(50)])), main.NEIGHBORS)
-    return c.failed
+    assert not c.failed, f"{c.title}: {c.failed} check(s) failed"
 
 
 def test_citations_are_short():
@@ -75,7 +75,7 @@ def test_citations_are_short():
     c.ok("book only, no section",
          main.short_citation({"source": "Savings Plan", "citation": "Savings Plan"}),
          "Savings Plan")
-    return c.failed
+    assert not c.failed, f"{c.title}: {c.failed} check(s) failed"
 
 
 def test_references_followed():
@@ -109,7 +109,51 @@ def test_references_followed():
               "text": "as provided in Section (95)"}]
     c.ok("a reference never leaves its own book",
          len(main.follow_references(other)), 1)
-    return c.failed
+    assert not c.failed, f"{c.title}: {c.failed} check(s) failed"
+
+
+def test_the_rest_of_a_matched_section_is_pulled_in():
+    """The 16 December "what days off do i have available?" failure.
+
+    Search matched the paid-absence payout chunk of (104) Payment
+    Schedules. The hours-by-seniority percentages two chunks away were
+    not eligible to be followed, because `have` records sections and
+    `want` refuses anything already in it. The answer cited (104) and
+    carried no figure out of it, which reads exactly like the model
+    ignoring an instruction and is not.
+    """
+    c = Checks("A search hit brings the rest of its own section")
+    docs = {
+        "p1": {"source": "National Agreement", "page": 104,
+               "citation": "National Agreement > (104) Payment Schedules",
+               "text": "The basic vacation payment shall be computed "
+                       "as set out below."},
+        "p2": {"source": "National Agreement", "page": 104,
+               "citation": "National Agreement > (104) Payment Schedules",
+               "text": "| 16 | 61% |\n| 15 | 57% |\n| 13 | 50% |"},
+        "p3": {"source": "National Agreement", "page": 104,
+               "citation": "National Agreement > (104) Payment Schedules",
+               "text": "Unused Paid Absence Allowance is paid on the "
+                       "second Friday of the new vacation year."},
+    }
+    main.db = fake_db(FakeCollection(docs=docs))
+    main._index_cache.update(at=0, sources=[], sections={})
+
+    out = main.follow_references([dict(docs["p3"], id="p3")])
+    c.true("the percentage table arrives",
+           any("61%" in (x.get("text") or "") for x in out))
+    c.ok("the whole section comes in hand", len(out), 3)
+
+    # A one-chunk section has no rest to fetch, and must not start
+    # looking for one.
+    main._index_cache.update(at=0, sources=[], sections={})
+    lone = {"only": {"source": "National Agreement", "page": 90,
+                     "citation": "National Agreement > (81) Bereavement Pay",
+                     "text": "Three (3) days off with pay."}}
+    main.db = fake_db(FakeCollection(docs=lone))
+    c.ok("a single-chunk section pulls nothing",
+         len(main.follow_references([dict(lone["only"], id="only")])), 1)
+    assert not c.failed, f"{c.title}: {c.failed} check(s) failed"
 
 
 def test_chat_route():
@@ -144,7 +188,7 @@ def test_chat_route():
     for _ in range(main.RATE_PER_MIN):
         client.post("/chat", json={"query": "hello"})
     c.ok("the rate limit bites", client.post("/chat", json={"query": "hello"}).status_code, 429)
-    return c.failed
+    assert not c.failed, f"{c.title}: {c.failed} check(s) failed"
 
 
 def test_feedback_route():
@@ -168,7 +212,7 @@ def test_feedback_route():
     c.ok("expires", (saved["expiresAt"] - saved["createdAt"]).days,
          main.FEEDBACK_TTL_DAYS)
     c.true("no IP stored", not any("ip" in k.lower() for k in saved))
-    return c.failed
+    assert not c.failed, f"{c.title}: {c.failed} check(s) failed"
 
 
 def test_questions_file():
@@ -181,7 +225,7 @@ def test_questions_file():
     c.ok("every question names a target", bad, [])
     dupes = [q["q"] for q in qs if [x["q"] for x in qs].count(q["q"]) > 1]
     c.ok("no duplicates", sorted(set(dupes)), [])
-    return c.failed
+    assert not c.failed, f"{c.title}: {c.failed} check(s) failed"
 
 
 if __name__ == "__main__":

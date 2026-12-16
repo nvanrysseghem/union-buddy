@@ -593,6 +593,12 @@ FOLLOW_CHARS = int(os.environ.get("FOLLOW_CHARS", "6000"))
 # the question have to stay in the context window.
 CONNECTED_FILE = os.environ.get("CONNECTED_FILE", "connected_language.json")
 MAX_CONNECTED = int(os.environ.get("MAX_CONNECTED_REFS", "2"))
+
+# How many search-hit sections get the rest of their chunks pulled in.
+# Two, not more: the point is to finish the section the question landed
+# in, not to drag whole articles into the window behind one match.
+MAX_PARTIAL = int(os.environ.get("MAX_PARTIAL_SECTIONS", "2"))
+
 _connected_cache = {"mtime": None, "data": None}
 
 # Which book each side of the table lives in.
@@ -695,7 +701,25 @@ def follow_references(chunks):
                 if key in index and index[key][0] not in seen_ids:
                     linked.append(key)
 
-    following = ([(k, "text") for k in wanted[:MAX_FOLLOWED]]
+    # A section the search landed in contributes only the one chunk that
+    # matched, and `want` refuses it afterwards because `have` records
+    # sections rather than chunks. (104) Payment Schedules is six chunks.
+    # On 16 December "what days off do i have available?" matched its
+    # paid-absence payout prose; the hours-by-seniority percentages two
+    # chunks away were never eligible, so the answer cited (104) and gave
+    # not one figure out of it, and three prompt rules written that night
+    # told the model to print a table it had never been shown.
+    #
+    # These go first. A section the member's question actually landed in
+    # has a better claim on the budget than one named in passing: that
+    # same run spent two of its three followed slots on (277), which was
+    # only mentioned by name.
+    partial = [key for key in sorted(have, key=lambda k: tuple(map(str, k)))
+               if key in index and len(index[key]) > 1
+               and any(cid not in seen_ids for cid in index[key])]
+
+    following = ([(k, "same-section") for k in partial[:MAX_PARTIAL]]
+                 + [(k, "text") for k in wanted[:MAX_FOLLOWED]]
                  + [(k, "table") for k in linked[:MAX_CONNECTED]])
 
     def fetch(doc_id):
