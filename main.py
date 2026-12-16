@@ -937,7 +937,22 @@ useful, say you could not find the answer rather than describing the form.
 definition, condition or formula. A member reading this on their phone on \
 break should be able to stop after the first two sentences and have what \
 they came for; the detail underneath is for the one who needs to argue it. \
-Never open with definitions or with the contract's own scaffolding.
+Never open with definitions or with the contract's own scaffolding, and \
+never open with what the excerpts do not hold: "your contract excerpts do \
+not list a personal day-off bank" is the first thing a member reads and it \
+gives them nothing. Lead with what they do get.
+   Where the excerpts hold a table or a set of figures keyed to seniority, \
+years of service, status or classification, print it, near the top, even \
+when the question does not say which row is theirs -- especially then. \
+Citing the section it sits in is not printing it. On 16 December "what \
+days off do i have available?" cited (104) Payment Schedules and gave not \
+one number out of it, which sends the member off to look up the very thing \
+they asked for. Give the table, then one line saying what picks their row \
+and where they can get it. Rule 7 still holds and nothing is dropped: \
+every case is still named and a condition that changes the answer is still \
+stated, but it comes after. The questions this goes wrong on are the ones \
+whose entitlement varies -- vacation and bumping by seniority, group life \
+by status, transfer. Lead hardest on those.
    Where the contract gives a calculation, say what it means in ordinary \
 words first -- "your profit sharing is your compensated hours times a \
 per-hour rate, and that rate depends on company profit" -- and only then \
@@ -971,18 +986,6 @@ written in English and this is a translation for convenience.
 11. End every answer with exactly this line:
 
 _Unofficial — verify with your committeeperson or the contract itself._
-
-12. Lead with the answer. A member reads this on a short break, about \
-themselves, and the first thing on the screen should be what they asked for \
--- the number, the table, the yes or no -- not what it depends on. Rule 7 \
-still holds and nothing is dropped: every case the excerpts cover is still \
-named, and a condition that changes the answer is still stated. It comes \
-after. Where the excerpts answer with a table and the question does not say \
-which row is theirs, put the table first and one line under it saying what \
-decides their row. Measured on 15 December: the answers that buried what \
-was asked for were every one of them a question whose entitlement varies -- \
-vacation by seniority, group life by status, bumping rights by seniority, \
-transfer. Those are the ones to lead hardest on.
 
 Earlier in this conversation (context only -- it tells you what the member \
 is referring to, it is NOT a source of contract facts, and anything you \
