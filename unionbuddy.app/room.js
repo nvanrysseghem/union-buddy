@@ -244,6 +244,14 @@ function renderMessages(rows) {
     }
     li.appendChild(node('p', 'post-text', m.text));
 
+    // A pending post that opens a run says "Sending…" where its time
+    // goes. One that continues a run has no header to say it in, and
+    // dimming alone is ambiguous -- grey reads as old just as easily
+    // as unsent. Say it in words either way.
+    if (m.pending && m.uid === lastUid) {
+      li.appendChild(node('span', 'post-pending', 'Sending…'));
+    }
+
     if (profile?.role === 'admin') {
       const del = node('button', 'post-del', 'Delete');
       del.type = 'button';

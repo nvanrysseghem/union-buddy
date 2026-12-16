@@ -1300,6 +1300,12 @@ summary.source:focus-visible {
    so the text carries the state too. */
 .post.pending .post-text { opacity: .55; }
 .post.pending .post-when { color: var(--union); }
+.post-pending {
+  display: inline-block;
+  font-family: var(--ui);
+  font-size: .7rem;
+  color: var(--union);
+}
 
 /* A phone has no hover, and focus-within needs the member to tap a
    button they cannot see. Hiding Delete behind hover meant an admin on
