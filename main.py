@@ -151,6 +151,12 @@ PLANT_SPECIFIC = set(LOCAL_AGREEMENTS.values())
 _index_cache = {"at": 0.0, "sources": [], "sections": {}}
 INDEX_TTL = int(os.environ.get("INDEX_TTL", "21600"))
 
+# A failed index read costs the member the cross-referenced half of
+# their answer and says nothing, so it is worth another go before
+# giving up on it.
+INDEX_TRIES = int(os.environ.get("INDEX_TRIES", "3"))
+INDEX_RETRY_WAIT = float(os.environ.get("INDEX_RETRY_WAIT", "0.4"))
+
 # "(95) Holidays Designated" -> "95". The books number their sections this
 # way in the citation, which is also how they refer to each other.
 SECTION_KEY = re.compile(r"\((\d{1,3})\)")
@@ -169,47 +175,71 @@ def read_index():
     now = time.monotonic()
     if _index_cache["sources"] and now - _index_cache["at"] < INDEX_TTL:
         return _index_cache
-    try:
-        sources, sections = set(), {}
-        for doc in db.collection(COLLECTION).select(
-                ["source", "citation"]).limit(8000).stream():
-            d = doc.to_dict()
-            src = d.get("source")
-            if not src:
-                continue
-            sources.add(src)
-            # The deepest crumb is the section this chunk opens; a chunk
-            # that merely continues a section keeps the same key, so a
-            # key holds every chunk of its section, the opening first.
-            # Chunk ids are "<prefix>-00042", so streaming returns them
-            # in document order and the list is in reading order.
-            crumbs = [c.strip() for c in (d.get("citation") or "").split(">")]
-            if len(crumbs) < 2:
-                continue
-            found = SECTION_KEY.match(crumbs[-1])
-            if found:
-                sections.setdefault((src, found.group(1)), []).append(doc.id)
+    # Retried, because failing here is invisible. An empty index makes
+    # follow_references return its input untouched, so the member gets
+    # an answer that cites correctly and is missing the half that was
+    # cross-referenced -- no error, no 503, nothing in the answer that
+    # says so. On 16 December the first call of a run died with
+    # "'_UnaryStreamMultiCallable' object has no attribute '_retry'", a
+    # version mismatch in the Firestore stack rather than a network
+    # blip, and a later call in the same process succeeded. Two runs
+    # that night silently lost every followed section that way, and the
+    # variance was being blamed on the model.
+    for attempt in range(INDEX_TRIES):
+        try:
+            return _build_index(now)
+        except Exception as e:
+            log(f"Could not read the index (attempt {attempt + 1} of "
+                f"{INDEX_TRIES}): {type(e).__name__}: {e}")
+            if attempt + 1 < INDEX_TRIES:
+                time.sleep(INDEX_RETRY_WAIT * (attempt + 1))
 
-            # Article/section books, keyed on both. A three-part key cannot
-            # collide with the two-part ones above, so one dict serves both
-            # styles and the fetch path does not have to know which it got.
-            art = sec = None
-            for crumb in crumbs:
-                hit = ARTICLE_IN_CRUMB.match(crumb)
-                if hit:
-                    art, sec = hit.group(1).upper(), None
-                    continue
-                hit = SECTION_IN_CRUMB.match(crumb)
-                if hit:
-                    sec = hit.group(1)
-            if art and sec:
-                sections.setdefault((src, art, sec), []).append(doc.id)
-        _index_cache.update(at=now, sources=sorted(sources), sections=sections)
-        parts = sum(len(v) for v in sections.values())
-        log(f"Index: {len(sources)} books, {len(sections)} numbered "
-            f"sections, {parts} chunks under them")
-    except Exception as e:                      # never block an answer on this
-        log(f"Could not read the index: {e}")
+    log("The index could not be read. Cross-references will not be "
+        "followed for this answer, which may leave out a section the "
+        "excerpts point at.")
+    return _index_cache
+
+
+def _build_index(now):
+    """One attempt at the index. Raises; the caller retries and logs."""
+    sources, sections = set(), {}
+    for doc in db.collection(COLLECTION).select(
+            ["source", "citation"]).limit(8000).stream():
+        d = doc.to_dict()
+        src = d.get("source")
+        if not src:
+            continue
+        sources.add(src)
+        # The deepest crumb is the section this chunk opens; a chunk
+        # that merely continues a section keeps the same key, so a
+        # key holds every chunk of its section, the opening first.
+        # Chunk ids are "<prefix>-00042", so streaming returns them
+        # in document order and the list is in reading order.
+        crumbs = [c.strip() for c in (d.get("citation") or "").split(">")]
+        if len(crumbs) < 2:
+            continue
+        found = SECTION_KEY.match(crumbs[-1])
+        if found:
+            sections.setdefault((src, found.group(1)), []).append(doc.id)
+
+        # Article/section books, keyed on both. A three-part key cannot
+        # collide with the two-part ones above, so one dict serves both
+        # styles and the fetch path does not have to know which it got.
+        art = sec = None
+        for crumb in crumbs:
+            hit = ARTICLE_IN_CRUMB.match(crumb)
+            if hit:
+                art, sec = hit.group(1).upper(), None
+                continue
+            hit = SECTION_IN_CRUMB.match(crumb)
+            if hit:
+                sec = hit.group(1)
+        if art and sec:
+            sections.setdefault((src, art, sec), []).append(doc.id)
+    _index_cache.update(at=now, sources=sorted(sources), sections=sections)
+    parts = sum(len(v) for v in sections.values())
+    log(f"Index: {len(sources)} books, {len(sections)} numbered "
+        f"sections, {parts} chunks under them")
     return _index_cache
 
 

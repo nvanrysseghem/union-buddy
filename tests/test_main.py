@@ -156,6 +156,69 @@ def test_the_rest_of_a_matched_section_is_pulled_in():
     assert not c.failed, f"{c.title}: {c.failed} check(s) failed"
 
 
+class FlakyStream(FakeCollection):
+    """Fails the first `fails` index reads, then behaves.
+
+    The 16 December failure: the first read of a run died with
+    "'_UnaryStreamMultiCallable' object has no attribute '_retry'" and
+    a later one in the same process worked.
+    """
+
+    def __init__(self, fails, **kw):
+        super().__init__(**kw)
+        self.left = fails
+        self.attempts = 0
+
+    def stream(self):
+        self.attempts += 1
+        if self.left > 0:
+            self.left -= 1
+            raise AttributeError(
+                "'_UnaryStreamMultiCallable' object has no attribute "
+                "'_retry'")
+        return super().stream()
+
+
+REF_DOCS = {
+    "a": {"source": "National Agreement", "page": 90,
+          "citation": "National Agreement > (87) Double Time",
+          "text": "Double time for holidays designated in Section (95)."},
+    "b": {"source": "National Agreement", "page": 93,
+          "citation": "National Agreement > (95) Holidays Designated",
+          "text": "The following days shall be holidays."},
+}
+
+
+def test_a_failed_index_read_is_retried():
+    """An empty index silently disables following.
+
+    follow_references returns its input untouched, so the member gets
+    an answer that cites correctly and is missing the half that was
+    cross-referenced. No error, no 503, nothing in the answer saying
+    so -- which is why two runs on 16 December lost every followed
+    section and the variance was blamed on the model.
+    """
+    c = Checks("The index read survives one bad call")
+    coll = FlakyStream(1, docs=REF_DOCS)
+    main.db = fake_db(coll)
+    main._index_cache.update(at=0, sources=[], sections={})
+    main.INDEX_RETRY_WAIT = 0
+
+    out = main.follow_references([dict(REF_DOCS["a"], id="a")])
+    c.ok("it tried twice", coll.attempts, 2)
+    c.ok("and the cross-reference still came in", len(out), 2)
+
+    # Every attempt failing must not raise: an answer without its
+    # followed sections beats no answer at all.
+    coll = FlakyStream(99, docs=REF_DOCS)
+    main.db = fake_db(coll)
+    main._index_cache.update(at=0, sources=[], sections={})
+    out = main.follow_references([dict(REF_DOCS["a"], id="a")])
+    c.ok("it gave up after INDEX_TRIES", coll.attempts, main.INDEX_TRIES)
+    c.ok("and answered with what it had", len(out), 1)
+    assert not c.failed, f"{c.title}: {c.failed} check(s) failed"
+
+
 def test_finishing_a_section_is_not_outbid_by_cross_references():
     """The budget the two were sharing on 16 December.
 
