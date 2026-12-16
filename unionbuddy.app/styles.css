@@ -1294,6 +1294,13 @@ summary.source:focus-visible {
 }
 .post:focus-within .post-del { opacity: 1; }
 
+/* A post that has not reached the server yet. Firestore shows it the
+   instant it is typed, which on a dead spot looks like it sent. The
+   second and later posts of a run have no header to carry "Sending…",
+   so the text carries the state too. */
+.post.pending .post-text { opacity: .55; }
+.post.pending .post-when { color: var(--union); }
+
 /* A phone has no hover, and focus-within needs the member to tap a
    button they cannot see. Hiding Delete behind hover meant an admin on
    a phone could not moderate at all -- which is the device they have

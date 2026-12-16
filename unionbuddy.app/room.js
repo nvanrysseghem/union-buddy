@@ -202,9 +202,18 @@ function applyProfile() {
 function watchMessages() {
   if (stopMessages) return;
   const q = query(collection(db, 'messages'), orderBy('createdAt', 'desc'), limit(100));
-  stopMessages = onSnapshot(q, (snap) => {
+  // includeMetadataChanges so a post that has not reached the server yet
+  // can be shown as unsent. Firestore displays it the moment it is typed,
+  // which on a dead spot in the plant looks exactly like success: tested
+  // on 15 December in airplane mode, the message appeared with a blank
+  // time and only got one on reconnect. There is no local persistence
+  // configured, so the queue is in memory -- close the tab before the
+  // signal returns and the post is gone, with no error and no trace.
+  stopMessages = onSnapshot(q, { includeMetadataChanges: true }, (snap) => {
     const rows = [];
-    snap.forEach(d => rows.push({ id: d.id, ...d.data() }));
+    snap.forEach(d => rows.push({
+      id: d.id, ...d.data(), pending: d.metadata.hasPendingWrites
+    }));
     rows.reverse();                       // oldest at top, newest at the bottom
     renderMessages(rows);
   }, (err) => {
@@ -223,11 +232,14 @@ function renderMessages(rows) {
 
   let lastUid = null;
   for (const m of rows) {
-    const li = node('li', 'post' + (m.uid === me?.uid ? ' mine' : ''));
+    const li = node('li', 'post'
+      + (m.uid === me?.uid ? ' mine' : '')
+      + (m.pending ? ' pending' : ''));
     if (m.uid !== lastUid) {
       const head = node('div', 'post-head');
       head.appendChild(node('span', 'post-who', m.displayName || 'Member'));
-      head.appendChild(node('span', 'post-when', when(m.createdAt)));
+      head.appendChild(node('span', 'post-when',
+        m.pending ? 'Sending…' : when(m.createdAt)));
       li.appendChild(head);
     }
     li.appendChild(node('p', 'post-text', m.text));
