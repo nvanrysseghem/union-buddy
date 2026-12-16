@@ -235,8 +235,13 @@ def test_the_section_with_the_answer_is_not_crowded_out():
         return {f"{sec}-{i}": {
             "source": src, "page": page0 + i,
             "citation": f"{src} > {name}",
+            # The table sits in (104)'s opening chunk, because p. 100
+            # is where that section starts and the search hit lands on
+            # p. 104. A table buried several chunks deeper in a long
+            # section can still be missed when many sections share
+            # PARTIAL_CHARS round-robin -- known, not covered here.
             "text": ("| 20 or more years | 160 hours | 40 hours |"
-                     if (sec == "104" and i == 1)
+                     if (sec == "104" and i == 0)
                      else f"{name} chunk {i} " + "x" * 900)}
             for i in range(n)}
 
@@ -256,6 +261,19 @@ def test_the_section_with_the_answer_is_not_crowded_out():
     out = main.follow_references([dict(docs[h], id=h) for h in hits])
 
     c.true("the hours table is fetched",
+           any("160 hours" in (x.get("text") or "") for x in out))
+
+    # Same question typed with the capital the phone keyboard adds
+    # retrieved (337) too and pushed (104) to fifth. The cap has to
+    # clear the number of sections the search landed in, because rank
+    # cannot tell which of them holds the answer.
+    docs.update(section("National Agreement", "95",
+                        "(95) Holidays Designated", 3, 93))
+    main.db = fake_db(FakeCollection(docs=docs))
+    main._index_cache.update(at=0, sources=[], sections={})
+    wider = ["246-0", "79-0", "95-0", "337-0", "104-5"]
+    out = main.follow_references([dict(docs[h], id=h) for h in wider])
+    c.true("and again with five sections in the search results",
            any("160 hours" in (x.get("text") or "") for x in out))
     assert not c.failed, f"{c.title}: {c.failed} check(s) failed"
 

@@ -645,13 +645,17 @@ CONNECTED_FILE = os.environ.get("CONNECTED_FILE", "connected_language.json")
 MAX_CONNECTED = int(os.environ.get("MAX_CONNECTED_REFS", "2"))
 
 # How many search-hit sections get the rest of their chunks pulled in,
-# best-ranked first. Four rather than two: on 16 December a live query
-# returned (246), (79), (104) and (337), and with two slots the section
-# holding the answer came fourth and got nothing. Raising it is nearly
-# free, because a search hit usually IS its section's opening chunk, so
-# the first fetch finds it already in hand and costs nothing. The budget
-# below, not this count, is what bounds the context.
-MAX_PARTIAL = int(os.environ.get("MAX_PARTIAL_SECTIONS", "4"))
+# best-ranked first. Eight is above any plausible number of search hits,
+# so in practice every section the question landed in gets a turn: the
+# real bound is NEIGHBORS, and PARTIAL_CHARS below is what bounds the
+# context. A smaller cap kept losing the section with the answer in it,
+# because rank does not know which section that is. On 16 December two
+# slots lost (104) behind two LMA sections; four slots lost it again
+# when the same question typed with a capital W retrieved (337) as well
+# and pushed (104) to fifth. Raising it is nearly free -- a search hit
+# usually IS its section's opening chunk, so the first fetch finds it
+# already in hand. Four to eight was one chunk and forty characters.
+MAX_PARTIAL = int(os.environ.get("MAX_PARTIAL_SECTIONS", "8"))
 
 # And their own budget, spent before the cross-references get theirs.
 # Three thousand is two or three more chunks of a long section -- enough
