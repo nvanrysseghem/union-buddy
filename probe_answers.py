@@ -227,7 +227,16 @@ REFUSAL = re.compile(
     r"|do(?:es)? not (?:give|include|show|contain)|don'?t have"
     r"|not in the (?:contract )?excerpts|excerpts I have do not"
     r"|I don'?t see|no (?:specific )?(?:rule|figure|amount) for"
-    r"|check with your committeeperson", re.I)
+    # "check with your committeeperson" used to be here. It was safe
+    # while that phrase appeared only in rule 5's refusal template.
+    # Rule 5 was rewritten on 16 December to close a *good* answer by
+    # naming where the deciding fact lives -- "their pay stub, the
+    # seniority list, their committeeperson" -- so the phrase now
+    # belongs to correct answers as much as to refusals, and the three
+    # BARE questions are scored on refusal alone. Dropping it loses
+    # nothing: the refusal template says "I couldn't find that in the
+    # contract excerpts I have" first, which the pattern above catches.
+    r"|has not been given|not been loaded", re.I)
 
 
 def verdict(answer):

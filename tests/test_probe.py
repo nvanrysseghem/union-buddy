@@ -103,6 +103,38 @@ available to you. (National Agreement, LEAVE OF ABSENCE, p. 79)
 _Unofficial — verify with your committeeperson or the contract itself._"""
 
 
+def test_pointing_at_the_committeeperson_is_not_a_refusal():
+    """Rule 5 changed what that phrase means, on 16 December.
+
+    REFUSAL used to carry "check with your committeeperson", which was
+    safe while the phrase lived only in rule 5's refusal template. Rule
+    5 now tells the bot to close a good answer by naming where the
+    deciding fact lives -- pay stub, seniority list, committeeperson --
+    so the phrase belongs to correct answers too, and the three BARE
+    questions are scored on refusal alone. Left in, the fix to rule 5
+    would have shown up in the probe as the regression it is not.
+    """
+    probe = load_probe()
+    cases = [
+        ("a good answer that points at the committeeperson",
+         "At 5 but less than 10 years it is 80 hours of vacation and 40 "
+         "of PAA. Which row is yours depends on your seniority on May 1 "
+         "-- check with your committeeperson or your pay stub.", False),
+        ("rule 5 refusal, the subject is covered",
+         "I couldn't find that in the contract excerpts I have. Check "
+         "with your committeeperson.", True),
+        ("rule 5 refusal, the book is not loaded",
+         "That would be in the Pension Agreement, which this site has "
+         "not been given yet.", True),
+        ("the 16 December refusal itself",
+         "From the excerpts I have, I can't tell you your personal days "
+         "off.", True),
+    ]
+    for label, answer, want in cases:
+        said, _ = probe.verdict(answer + DISCLAIMER)
+        assert said.startswith("REFUSED") is want, label
+
+
 def test_a_refusal_is_a_refusal_even_with_no_marker():
     """The live answer to "what days off do i have available?", 16 Dec.
 
