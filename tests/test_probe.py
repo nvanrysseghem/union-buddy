@@ -94,6 +94,29 @@ def test_an_ungrounded_marker_is_not_scored():
     assert bucket == "unscored"
 
 
+REFUSED_DAYS_OFF = """From the excerpts I have, I can't tell you your \
+personal days off. The contract excerpts list some vacation, holiday, \
+bereavement, PAA, and work-schedule rules, but they do not give enough \
+facts about your status or your current balances to say what days off are \
+available to you. (National Agreement, LEAVE OF ABSENCE, p. 79)
+
+_Unofficial — verify with your committeeperson or the contract itself._"""
+
+
+def test_a_refusal_is_a_refusal_even_with_no_marker():
+    """The live answer to "what days off do i have available?", 16 Dec.
+
+    The bare questions carry no marker because the whole schedule is
+    the answer. Before this, no marker meant "answered (not scored)",
+    so the one outcome those questions exist to catch would have been
+    recorded as a pass.
+    """
+    probe = load_probe()
+    said, body = probe.verdict(REFUSED_DAYS_OFF)
+    bucket, note, _, _ = probe.classify(said, None, EXCERPTS, body)
+    assert bucket == "refused", f"scored {bucket}: {note}"
+
+
 def test_the_old_vacation_marker_would_still_be_wrong():
     """Pins the bug itself, not just the fix.
 

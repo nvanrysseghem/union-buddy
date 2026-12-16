@@ -189,6 +189,33 @@ QUESTIONS = [
      # from that pay". Naming the fee at all is the offset; which verb
      # carries it is not the probe's business.
      "marker": RATE + r"|jury\s+duty\s+fee"},
+
+    # --- asked the way a member actually asks ----------------------
+    # Every question above either hands the bot the fact that picks
+    # the row ("with 12 years in", "I have 6 years in") or has one
+    # answer for everybody. A member on break types neither. On 16
+    # December "what days off do i have available?" came back as a
+    # flat refusal -- no table, no figures, nothing -- because the
+    # bot read it as a question about his personal balance rather
+    # than about his entitlement. Nothing in the probe asked in that
+    # shape, so nothing caught it.
+    #
+    # No marker: the right answer is the whole schedule, and any
+    # figure I picked here would be a guess about which row the bot
+    # leads with. The wrong answer is the one we saw, and a refusal
+    # is scored without a marker.
+    {"kind": "BARE", "q": "what days off do i have available?",
+     "needs": "(104) hours-by-seniority + (79) vacation + (95) holidays",
+     "marker": None,
+     "unknown": "no single right figure -- scored on refusal only"},
+    {"kind": "BARE", "q": "how much vacation time do I have?",
+     "needs": "(104) hours-by-seniority table",
+     "marker": None,
+     "unknown": "no single right figure -- scored on refusal only"},
+    {"kind": "BARE", "q": "what is my seniority worth?",
+     "needs": "any section keyed to years of service",
+     "marker": None,
+     "unknown": "no single right figure -- scored on refusal only"},
 ]
 
 # How the bot says it will not answer. The standing disclaimer also
@@ -239,6 +266,14 @@ def classify(said, marker, context, body):
     answer.
     """
     if not marker:
+        # A question can be worth asking without a fact to look for.
+        # The bare first-person questions below have no single right
+        # figure -- the whole table is the answer -- but they have a
+        # definite wrong outcome, which is a refusal. Scoring those
+        # "answered (not scored)" would have called the 16 December
+        # vacation refusal a pass.
+        if said.startswith("REFUSED"):
+            return "refused", said, None, None
         return "unscored", "answered (not scored)", None, None
 
     present = bool(re.search(marker, context, re.I))
@@ -322,7 +357,11 @@ def main_(argv=None):
             tag = f"  run {attempt + 1}" if args.runs > 1 else ""
             if marker is None:
                 print(f"      {tag} {state}")
-                print(f"       NOT SCORED: {item['unknown']}")
+                # A refusal on a marker-less question is a real
+                # finding, not an absence of one. Printing NOT SCORED
+                # under it reads as "nothing to see here".
+                if bucket != "refused":
+                    print(f"       NOT SCORED: {item['unknown']}")
             else:
                 place = ""
                 if in_answer:
