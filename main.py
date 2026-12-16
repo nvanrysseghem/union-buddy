@@ -922,6 +922,12 @@ def retrieve(question, k=NEIGHBORS, plant=None):
         src = d.get("source", "")
         if src in PLANT_SPECIFIC and src != mine:
             continue
+        # The document's name is its id; the stored fields do not carry
+        # one. Without this, follow_references builds seen_ids as {None}
+        # and fetch() cannot tell that a section's opening chunk is
+        # already in hand -- so finishing (104) re-fetched the very
+        # chunk the search returned and put it in the context twice.
+        d.setdefault("id", h.id)
         out.append(d)
         if len(out) >= k:
             break

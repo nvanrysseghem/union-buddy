@@ -9,7 +9,7 @@ import json
 import re
 import sys
 
-from harness import (ROOT, Checks, FakeCollection, citations_from,
+from harness import (ROOT, Checks, FakeCollection, FakeDoc, citations_from,
                      fake_convert, fake_db, fake_openai, load_main)
 
 main = load_main()
@@ -216,6 +216,44 @@ def test_a_failed_index_read_is_retried():
     out = main.follow_references([dict(REF_DOCS["a"], id="a")])
     c.ok("it gave up after INDEX_TRIES", coll.attempts, main.INDEX_TRIES)
     c.ok("and answered with what it had", len(out), 1)
+    assert not c.failed, f"{c.title}: {c.failed} check(s) failed"
+
+
+def test_a_search_hit_is_not_fetched_again_as_a_duplicate():
+    """seen_ids was {None} for every search hit until 16 December.
+
+    The loader stores text, citation, heading_path, page, source, hash
+    and embedding -- no id field; the id is the document's name. So
+    retrieve() returned dicts with no id, follow_references could not
+    tell that a section's opening chunk was already in hand, and
+    finishing that section fetched the same chunk a second time.
+    """
+    c = Checks("A chunk the search returned is not fetched twice")
+    docs = {f"104-{i}": {
+        "source": "National Agreement", "page": 100 + i,
+        "citation": "National Agreement > (104) Payment Schedules",
+        "text": f"Payment schedules chunk {i} " + "x" * 400}
+        for i in range(4)}
+    main.db = fake_db(FakeCollection(docs=docs))
+    main._index_cache.update(at=0, sources=[], sections={})
+
+    # retrieve() needs the embedding call and the vector search; both are
+    # boundaries, so stand them in and let the loop under test run.
+    was_embed, was_nearest = main.embed, main.nearest
+    main.embed = lambda _text: [0.0] * 4
+    main.nearest = lambda _v, _limit: [FakeDoc(i, d) for i, d in docs.items()]
+    try:
+        hit = main.retrieve("payment schedules", k=1)
+    finally:
+        main.embed, main.nearest = was_embed, was_nearest
+    c.ok("retrieve carries the document id", hit[0].get("id"), "104-0")
+
+    out = main.follow_references(hit)
+    # By text, not by id: without the fix the duplicate carries id None
+    # rather than a repeated id, so comparing ids would miss it.
+    texts = [x.get("text") for x in out]
+    c.ok("the same chunk text is not in context twice",
+         len(texts), len(set(texts)))
     assert not c.failed, f"{c.title}: {c.failed} check(s) failed"
 
 
