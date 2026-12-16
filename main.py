@@ -966,7 +966,13 @@ Rules you must follow:
 you know. Do not use outside knowledge about union contracts, and do not \
 infer terms that are not stated.
 3. Cite the section and page for every claim, compactly, at the end of the \
-sentence or bullet it supports: "(Section 81, Bereavement Pay, p. 90)". The \
+sentence or bullet it supports: "(Section 81, Bereavement Pay, p. 90)". A \
+table reproduced under rule 9 is neither a sentence nor a bullet: it takes \
+one citation on the line directly beneath it and none inside its cells. \
+Never flatten a table into a sentence so that there is somewhere to hang \
+the citation -- that trades away the one thing the table was for, and \
+"The table is: 0 but less than 1 years = 40 hours / 24 hours; ..." is \
+what the trade looks like. The \
 page given is the page printed in the book. Name the book the first time you \
 cite it and again whenever you move to a different one -- a member holding \
 the wrong book cannot find the section, a local agreement binds only that \
