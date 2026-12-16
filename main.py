@@ -644,10 +644,14 @@ FOLLOW_CHARS = int(os.environ.get("FOLLOW_CHARS", "6000"))
 CONNECTED_FILE = os.environ.get("CONNECTED_FILE", "connected_language.json")
 MAX_CONNECTED = int(os.environ.get("MAX_CONNECTED_REFS", "2"))
 
-# How many search-hit sections get the rest of their chunks pulled in.
-# Two, not more: the point is to finish the section the question landed
-# in, not to drag whole articles into the window behind one match.
-MAX_PARTIAL = int(os.environ.get("MAX_PARTIAL_SECTIONS", "2"))
+# How many search-hit sections get the rest of their chunks pulled in,
+# best-ranked first. Four rather than two: on 16 December a live query
+# returned (246), (79), (104) and (337), and with two slots the section
+# holding the answer came fourth and got nothing. Raising it is nearly
+# free, because a search hit usually IS its section's opening chunk, so
+# the first fetch finds it already in hand and costs nothing. The budget
+# below, not this count, is what bounds the context.
+MAX_PARTIAL = int(os.environ.get("MAX_PARTIAL_SECTIONS", "4"))
 
 # And their own budget, spent before the cross-references get theirs.
 # Three thousand is two or three more chunks of a long section -- enough
@@ -712,12 +716,18 @@ def follow_references(chunks):
     if not index:
         return chunks
 
-    have = {(c.get("source"), m.group(1))
-            for c in chunks
-            for m in [SECTION_KEY.match(
-                ((c.get("citation") or "").split(">")[-1]).strip())]
-            if m}
-    have |= {k for c in chunks for k in [article_section_of(c)] if k}
+    # Ordered, because which section gets finished depends on it. `rank`
+    # keeps where each section first appeared in the search results.
+    rank = {}
+    for position, c in enumerate(chunks):
+        found = SECTION_KEY.match(
+            ((c.get("citation") or "").split(">")[-1]).strip())
+        if found:
+            rank.setdefault((c.get("source"), found.group(1)), position)
+        art_sec = article_section_of(c)
+        if art_sec:
+            rank.setdefault(art_sec, position)
+    have = set(rank)
     wanted, seen_ids = [], {c.get("id") for c in chunks}
 
     def want(key):
@@ -770,7 +780,16 @@ def follow_references(chunks):
     # has a better claim on the budget than one named in passing: that
     # same run spent two of its three followed slots on (277), which was
     # only mentioned by name.
-    partial = [key for key in sorted(have, key=lambda k: tuple(map(str, k)))
+    # Best-ranked section first, not alphabetical. Sorting by source put
+    # "LMA Book" ahead of "National Agreement" for no reason connected to
+    # the question, and on 16 December that cost a member the answer: a
+    # live query retrieved (246) Alternative Work Schedules, (337)
+    # Battery Manufacturing and (104) Payment Schedules, the two LMA
+    # sections took both slots on the strength of their book's name, and
+    # the hours-by-seniority table in (104) -- the thing actually asked
+    # for -- was never fetched. Reproduced against the fake: add (337)
+    # to the same retrieval and the table disappears.
+    partial = [key for key in sorted(have, key=lambda k: rank[k])
                if key in index and len(index[key]) > 1
                and any(cid not in seen_ids for cid in index[key])]
 

@@ -219,6 +219,47 @@ def test_a_failed_index_read_is_retried():
     assert not c.failed, f"{c.title}: {c.failed} check(s) failed"
 
 
+def test_the_section_with_the_answer_is_not_crowded_out():
+    """The live failure on 16 December, after the morning's deploy.
+
+    A phone query returned (246) Alternative Work Schedules, (79)
+    Vacation Time Off, (104) Payment Schedules and (337) Battery
+    Manufacturing. `partial` was sorted alphabetically by source and
+    capped at two, so both slots went to the LMA Book sections on the
+    strength of their book's name, and the hours-by-seniority table in
+    (104) -- the thing the member asked for -- was never fetched.
+    """
+    c = Checks("Rank decides which section gets finished, not the alphabet")
+
+    def section(src, sec, name, n, page0):
+        return {f"{sec}-{i}": {
+            "source": src, "page": page0 + i,
+            "citation": f"{src} > {name}",
+            "text": ("| 20 or more years | 160 hours | 40 hours |"
+                     if (sec == "104" and i == 1)
+                     else f"{name} chunk {i} " + "x" * 900)}
+            for i in range(n)}
+
+    docs = {}
+    docs.update(section("LMA Book", "246",
+                        "(246) Alternative Work Schedules", 4, 246))
+    docs.update(section("National Agreement", "79",
+                        "(79) Vacation Time Off", 4, 79))
+    docs.update(section("National Agreement", "104",
+                        "(104) Payment Schedules", 6, 100))
+    docs.update(section("LMA Book", "337",
+                        "(337) Battery Manufacturing", 4, 437))
+
+    main.db = fake_db(FakeCollection(docs=docs))
+    main._index_cache.update(at=0, sources=[], sections={})
+    hits = ["246-0", "79-0", "104-5", "337-0"]
+    out = main.follow_references([dict(docs[h], id=h) for h in hits])
+
+    c.true("the hours table is fetched",
+           any("160 hours" in (x.get("text") or "") for x in out))
+    assert not c.failed, f"{c.title}: {c.failed} check(s) failed"
+
+
 def test_finishing_a_section_is_not_outbid_by_cross_references():
     """The budget the two were sharing on 16 December.
 
