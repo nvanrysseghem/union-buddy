@@ -209,6 +209,26 @@ def verdict(answer):
     return (f"REFUSED ({hit.group(0)[:28]})" if hit else "answered"), body
 
 
+def where_in_answer(marker, body):
+    """Which paragraph the fact first appears in, counting from 1.
+
+    Nicholas, 15 December, on an answer he was otherwise happy with:
+    "I would prefer the answers to be clearer sooner ... it wasn't
+    until the second or third paragraph that I came across an easy to
+    read digestible table that answers my question the best."
+
+    Having the fact somewhere is what the probe measured until now. A
+    member on a two-minute break scrolling past two paragraphs to
+    reach it has been served worse than that score admits.
+    """
+    paragraphs = [p for p in re.split(r"\n\s*\n", (body or "").strip())
+                  if p.strip()]
+    for i, paragraph in enumerate(paragraphs, 1):
+        if re.search(marker, paragraph, re.I):
+            return i, len(paragraphs)
+    return None, len(paragraphs)
+
+
 def classify(said, marker, context, body):
     """Which of the four outcomes this answer is.
 
@@ -268,6 +288,9 @@ def main_(argv=None):
     # refusal regex nor a loose marker could see it.
     tally = {k: dict(refused=0, thin=0, answered=0, unscored=0, total=0)
              for k in ("JOIN", "SINGLE")}
+    # Where the fact landed, across every answered ask. Buried is
+    # anything past the first paragraph.
+    placement = {"first": 0, "later": [], "answers": 0}
 
     unstable, always_failed = [], []
     for item in asked:
@@ -301,9 +324,19 @@ def main_(argv=None):
                 print(f"      {tag} {state}")
                 print(f"       NOT SCORED: {item['unknown']}")
             else:
+                place = ""
+                if in_answer:
+                    para, total_paras = where_in_answer(marker, body)
+                    placement["answers"] += 1
+                    if para == 1:
+                        placement["first"] += 1
+                    else:
+                        placement["later"].append((item["q"], para))
+                    place = (f", in paragraph {para} of {total_paras}"
+                             + ("" if para == 1 else "  <-- buried"))
                 print(f"      {tag} {state};  what it needed was "
                       f"{'IN the excerpts' if present else 'not in the excerpts'}"
-                      f", {'in' if in_answer else 'NOT in'} the answer")
+                      f", {'in' if in_answer else 'NOT in'} the answer{place}")
             print(f"       {body.strip()[:200]!r}")
 
         # Refused and thin are both failures, so a question that is
@@ -332,6 +365,12 @@ def main_(argv=None):
     # hour went into reading meaning off single-run differences of one
     # question. A question that lands differently run to run is a
     # question this probe cannot yet say anything about.
+    if placement["answers"]:
+        print(f"\n  The fact was in the first paragraph of "
+              f"{placement['first']} of {placement['answers']} answers.")
+        for question, para in placement["later"][:8]:
+            print(f"    paragraph {para}: {question[:62]}")
+
     if always_failed:
         print(f"\n  Failed every one of {args.runs} runs:")
         for question, seen in always_failed:

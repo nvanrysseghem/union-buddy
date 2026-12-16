@@ -232,3 +232,25 @@ def test_an_answer_that_delivers_the_fact_is_not_a_refusal():
     bucket, _, _, in_answer = probe.classify(said, marker, "5%", body)
     assert in_answer is True
     assert bucket == "answered", "the member got the figure"
+
+
+def test_where_in_answer_finds_a_buried_fact():
+    """The complaint that prompted this: a good answer, read late.
+
+    "It wasn't until the second or third paragraph that I came across
+    an easy to read digestible table that answers my question."
+    """
+    probe = load_probe()
+    marker = vacation_marker(probe)
+
+    buried = ("Your vacation entitlement depends on your seniority on May 1 "
+              "of the vacation eligibility year.\n\n"
+              "It also depends on how many pay periods you worked.\n\n"
+              "Your leave is rounded out to full weeks.")
+    assert probe.where_in_answer(marker, buried) == (3, 3)
+
+    up_front = ("Your leave is rounded out to full weeks.\n\n"
+                "That depends on your seniority on May 1.")
+    assert probe.where_in_answer(marker, up_front) == (1, 2)
+
+    assert probe.where_in_answer(marker, "nothing relevant here") == (None, 1)
