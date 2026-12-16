@@ -1294,6 +1294,16 @@ summary.source:focus-visible {
 }
 .post:focus-within .post-del { opacity: 1; }
 
+/* A phone has no hover, and focus-within needs the member to tap a
+   button they cannot see. Hiding Delete behind hover meant an admin on
+   a phone could not moderate at all -- which is the device they have
+   when a post needs taking down, and taking one down can matter: a
+   member's phone number, or something that would hurt them in a
+   grievance. Found the first time two people used the room. */
+@media (hover: none) {
+  .post-del { opacity: 1; }
+}
+
 .room-form {
   display: flex;
   align-items: flex-end;
