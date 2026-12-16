@@ -54,7 +54,10 @@ class FakeCollection:
     def limit(self, _n):
         return self
 
-    def stream(self):
+    def stream(self, **_kw):
+        # **_kw because the real one takes retry= and timeout=,
+        # and a double that refuses an argument the real API
+        # accepts turns a production fix into a red test.
         return [FakeDoc(i, d) for i, d in self.docs.items()]
 
     def document(self, doc_id):

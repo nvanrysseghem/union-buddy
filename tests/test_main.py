@@ -169,14 +169,14 @@ class FlakyStream(FakeCollection):
         self.left = fails
         self.attempts = 0
 
-    def stream(self):
+    def stream(self, **kw):
         self.attempts += 1
         if self.left > 0:
             self.left -= 1
             raise AttributeError(
                 "'_UnaryStreamMultiCallable' object has no attribute "
                 "'_retry'")
-        return super().stream()
+        return super().stream(**kw)
 
 
 REF_DOCS = {

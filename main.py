@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 from flask import Flask, request, jsonify, send_from_directory
 import openai
 from google.api_core import exceptions as gexc
+from google.api_core import retry as gretry
 from google.cloud import firestore
 from google.cloud.firestore_v1.vector import Vector
 from google.cloud.firestore_v1.base_vector_query import DistanceMeasure
@@ -157,6 +158,21 @@ INDEX_TTL = int(os.environ.get("INDEX_TTL", "21600"))
 INDEX_TRIES = int(os.environ.get("INDEX_TRIES", "3"))
 INDEX_RETRY_WAIT = float(os.environ.get("INDEX_RETRY_WAIT", "0.4"))
 
+# Passed explicitly to .stream() to dodge a library bug, not for the
+# retrying. google-cloud-firestore decides whether a faulted stream can
+# be restarted by reading transport.run_query._retry -- the raw gRPC
+# stub, which has no such attribute, so a mid-stream UNAVAILABLE or
+# DeadlineExceeded surfaces as "'_UnaryStreamMultiCallable' object has
+# no attribute '_retry'" instead of restarting. Still open upstream
+# (googleapis/google-cloud-python#19129, #18768) and still present in
+# 2.34.x, which is what we are on, so there is no version to pin to.
+# That branch is only taken when the caller leaves retry at DEFAULT.
+# Hand it a real Retry and the attribute is never read. The predicate
+# is built from TRANSIENT further down this file rather than
+# api_core's if_transient_error, which does not count DeadlineExceeded
+# -- and a deadline mid-stream is one of the errors that triggers
+# this. See INDEX_RETRY, defined with TRANSIENT.
+
 # "(95) Holidays Designated" -> "95". The books number their sections this
 # way in the citation, which is also how they refer to each other.
 SECTION_KEY = re.compile(r"\((\d{1,3})\)")
@@ -204,7 +220,7 @@ def _build_index(now):
     """One attempt at the index. Raises; the caller retries and logs."""
     sources, sections = set(), {}
     for doc in db.collection(COLLECTION).select(
-            ["source", "citation"]).limit(8000).stream():
+            ["source", "citation"]).limit(8000).stream(retry=INDEX_RETRY):
         d = doc.to_dict()
         src = d.get("source")
         if not src:
@@ -555,6 +571,10 @@ TRANSIENT = (gexc.ServiceUnavailable, gexc.DeadlineExceeded,
 # kept out of TRANSIENT itself so that nearest() does not retry a call
 # that has already exhausted its retries.
 UNREACHABLE = TRANSIENT + (gexc.RetryError,)
+
+# Handed to the index stream so google-cloud-firestore never reads the
+# missing transport.run_query._retry. Same errors nearest() retries.
+INDEX_RETRY = gretry.Retry(predicate=gretry.if_exception_type(*TRANSIENT))
 
 
 def nearest(vector, limit, attempts=3):
