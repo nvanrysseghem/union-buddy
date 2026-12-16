@@ -599,6 +599,12 @@ MAX_CONNECTED = int(os.environ.get("MAX_CONNECTED_REFS", "2"))
 # in, not to drag whole articles into the window behind one match.
 MAX_PARTIAL = int(os.environ.get("MAX_PARTIAL_SECTIONS", "2"))
 
+# And their own budget, spent before the cross-references get theirs.
+# Three thousand is two or three more chunks of a long section -- enough
+# to reach a table a few chunks past the paragraph that matched, which
+# is where (104) Payment Schedules keeps the one that matters.
+PARTIAL_CHARS = int(os.environ.get("PARTIAL_CHARS", "3000"))
+
 _connected_cache = {"mtime": None, "data": None}
 
 # Which book each side of the table lives in.
@@ -718,8 +724,8 @@ def follow_references(chunks):
                if key in index and len(index[key]) > 1
                and any(cid not in seen_ids for cid in index[key])]
 
-    following = ([(k, "same-section") for k in partial[:MAX_PARTIAL]]
-                 + [(k, "text") for k in wanted[:MAX_FOLLOWED]]
+    finishing = [(k, "same-section") for k in partial[:MAX_PARTIAL]]
+    following = ([(k, "text") for k in wanted[:MAX_FOLLOWED]]
                  + [(k, "table") for k in linked[:MAX_CONNECTED]])
 
     def fetch(doc_id):
@@ -743,31 +749,46 @@ def follow_references(chunks):
         return (f"({key[1]})" if len(key) == 2
                 else f"Article {key[1]}, Section {key[2]}")
 
-    spent = 0
-    for key, why in following:
-        took = fetch(index[key][0])
-        if took is None:
-            continue
-        spent += took
-        parts = len(index[key])
-        log(f"Followed {why} reference to {name(key)} in {key[0]}"
-            + (f" (chunk 1 of {parts})" if parts > 1 else ""))
+    def expand(group, budget):
+        """Opening chunk of each section, then continuations round-robin.
 
-    # Then the continuations, a round at a time so the budget is shared
-    # between the followed sections instead of being spent entirely on
-    # whichever one happens to be longest.
-    depth = 1
-    while spent < FOLLOW_CHARS:
-        before = spent
-        for key, why in following:
-            if depth < len(index[key]) and spent < FOLLOW_CHARS:
-                took = fetch(index[key][depth])
-                if took is not None:
-                    spent += took
-                    log(f"  ... chunk {depth + 1} of {name(key)}")
-        if spent == before:
-            break
-        depth += 1
+        A round at a time so the budget is shared between the sections
+        instead of going entirely to whichever one happens to be longest.
+        """
+        spent = 0
+        for key, why in group:
+            took = fetch(index[key][0])
+            if took is None:
+                continue
+            spent += took
+            parts = len(index[key])
+            log(f"Followed {why} reference to {name(key)} in {key[0]}"
+                + (f" (chunk 1 of {parts})" if parts > 1 else ""))
+
+        depth = 1
+        while spent < budget:
+            before = spent
+            for key, why in group:
+                if depth < len(index[key]) and spent < budget:
+                    took = fetch(index[key][depth])
+                    if took is not None:
+                        spent += took
+                        log(f"  ... chunk {depth + 1} of {name(key)}")
+            if spent == before:
+                break
+            depth += 1
+        return spent
+
+    # Finishing the section the question landed in gets its own budget,
+    # ahead of the cross-references and separate from them. On 16
+    # December the two shared one pot: (104) Payment Schedules gave up
+    # its opening chunk and then lost the single round-robin pass to a
+    # continuation of (246), so the hours-by-seniority table four chunks
+    # away never arrived and the answer cited a section it could not
+    # quote. A section search landed in is evidence; a section named in
+    # passing is a guess, and the guess should not outbid the evidence.
+    expand(finishing, PARTIAL_CHARS)
+    expand(following, FOLLOW_CHARS)
     return chunks
 
 

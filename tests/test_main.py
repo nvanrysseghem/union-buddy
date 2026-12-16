@@ -156,6 +156,50 @@ def test_the_rest_of_a_matched_section_is_pulled_in():
     assert not c.failed, f"{c.title}: {c.failed} check(s) failed"
 
 
+def test_finishing_a_section_is_not_outbid_by_cross_references():
+    """The budget the two were sharing on 16 December.
+
+    (104) took its opening chunk, then lost the one round-robin pass to
+    a continuation of (246), and the hours-by-seniority table four
+    chunks further on never arrived. Starving FOLLOW_CHARS here stands
+    in for that: the table is funded by PARTIAL_CHARS and must still
+    come in when there is nothing left in the other pot.
+    """
+    c = Checks("Section-finishing has a budget of its own")
+    docs = {
+        "a1": {"source": "National Agreement", "page": 100,
+               "citation": "National Agreement > PAID ABSENCE ALLOWANCE "
+                           "> (104) Payment Schedules",
+               "text": "Computed as set out below, per Section (95)."},
+        "a2": {"source": "National Agreement", "page": 101,
+               "citation": "National Agreement > PAID ABSENCE ALLOWANCE "
+                           "> (104) Payment Schedules",
+               "text": "| 16 | 61% |\n| 15 | 57% |"},
+        "a3": {"source": "National Agreement", "page": 104,
+               "citation": "National Agreement > PAID ABSENCE ALLOWANCE "
+                           "> (104) Payment Schedules",
+               "text": "Unused allowance is paid the second Friday, except as provided in Section (95)."},
+        "b1": {"source": "National Agreement", "page": 95,
+               "citation": "National Agreement > (95) Holidays Designated",
+               "text": "The following days shall be holidays. " + "x" * 3000},
+    }
+    main.db = fake_db(FakeCollection(docs=docs))
+    main._index_cache.update(at=0, sources=[], sections={})
+
+    was = main.FOLLOW_CHARS
+    main.FOLLOW_CHARS = 0
+    try:
+        out = main.follow_references([dict(docs["a3"], id="a3")])
+    finally:
+        main.FOLLOW_CHARS = was
+
+    c.true("the table arrives on the section's own budget",
+           any("61%" in (x.get("text") or "") for x in out))
+    c.true("and the cross-reference is still followed",
+           any("(95)" in (x.get("citation") or "") for x in out))
+    assert not c.failed, f"{c.title}: {c.failed} check(s) failed"
+
+
 def test_chat_route():
     c = Checks("/chat end to end")
     chunk = {"source": "National Agreement", "page": 82,
