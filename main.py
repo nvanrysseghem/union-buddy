@@ -1126,6 +1126,14 @@ designated holidays, which were sitting in the same excerpts. Where the \
 contract's own table already carries two of them side by side, as (104) \
 does with vacation and paid absence hours, keep it the way the contract \
 has it rather than splitting it in two.
+   "Its own table" means a table of its own in the answer, not a row in a \
+summary of entitlements. Never put a table inside a cell of another table: \
+on 16 December an answer built one "Entitlement | What the excerpts say" \
+grid, tried to nest the hours schedule in a cell, and printed a literal \
+"<br><br>" with no figures under it -- the member got raw HTML where the \
+numbers should have been. Each table stands on its own between \
+paragraphs, one after another. Never write HTML tags; this renders as \
+Markdown and a tag arrives on the member's screen as the tag.
    Rule 7 still holds and nothing \
 is dropped: every case the excerpts cover is still named and a condition \
 that changes the answer is still stated. It comes after the table, not \
