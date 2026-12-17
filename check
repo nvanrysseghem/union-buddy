@@ -14,6 +14,7 @@
 #   ./check              the retrieval suite (fast)
 #   ./check --answers    ... and generate every answer (slower, costs more)
 #   ./check probe        the refuse-with-the-answer-in-hand probe
+#   ./check phrasing     one question asked ten ways, N times each
 #   ./check --targets    check every question aims at exactly one section
 #   ./check context "Q"  everything the model is handed for one question
 #   ./check section 79   every chunk of a section, and which one is reachable
@@ -43,6 +44,12 @@ if [ "${1:-}" = "probe" ]; then
   # titles and a tally with no way to tell which question was which.
   # Third time this filter has swallowed the part that mattered.
   script=probe_answers.py
+  filter=no
+  shift
+elif [ "${1:-}" = "phrasing" ]; then
+  # Same reason as probe: its output is one state line per run, and
+  # the filter matches none of them.
+  script=probe_phrasing.py
   filter=no
   shift
 elif [ "${1:-}" = "section" ]; then

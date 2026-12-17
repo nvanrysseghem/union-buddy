@@ -309,3 +309,172 @@ def test_where_in_answer_finds_a_buried_fact():
     assert probe.where_in_answer(marker, up_front) == (1, 2)
 
     assert probe.where_in_answer(marker, "nothing relevant here") == (None, 1)
+
+
+# ---------------------------------------------------------------------
+# probe_phrasing.py -- the instrument for "every time"
+#
+# Built on 17 December after three askings of one question produced
+# three different answers. It does not carry any contract figure: the
+# standard is derived from the excerpts on each run, because the only
+# figures available to write into a probe file are remembered ones, and
+# a remembered figure put "61%" into a marker on 16 December and sent
+# the day down a hole.
+#
+# So what has to be tested is the derivation. Each of the three ways an
+# answer can fall short gets a test that fails when the detector stops
+# detecting it.
+# ---------------------------------------------------------------------
+
+def load_phrasing():
+    """Unlike probe_answers, this one needs the real main's helpers."""
+    from harness import load_main
+    real = load_main()
+    sys.modules["main"] = real
+    spec = importlib.util.spec_from_file_location(
+        "probe_phrasing", str(__import__("pathlib").Path(__file__).parent
+                              .parent / "probe_phrasing.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module, real
+
+
+HOURS_TABLE = (
+    "| Seniority | Hours | Pay |\n"
+    "| --- | --- | --- |\n"
+    "| 10 but less than 15 years | 100 | 40 |\n"
+    "| 20 years or more | 160 | 40 |\n")
+
+
+def chunk(number, text, title="A Section"):
+    return {"id": f"c{number}", "source": "National Agreement",
+            "citation": f"National Agreement > {title} > ({number})",
+            "text": text}
+
+
+def test_a_complete_answer_scores_ok():
+    probe, _ = load_phrasing()
+    chunks = [chunk("79", "Vacation is the hours rounded to weeks."),
+              chunk("95", "The holidays are listed."),
+              chunk("104", HOURS_TABLE)]
+    answer = ("Vacation (79). Holidays (95). The schedule (104):\n\n"
+              + HOURS_TABLE)
+    for number in ("79", "95", "104"):
+        mine = [c for c in chunks if f"({number})" in c["citation"]]
+        rows = [r for c in mine for r in probe.rows_of(c)]
+        carried = [r for r in rows if r in probe.rows_in(answer)]
+        state = probe.state_of({"reached": bool(mine),
+                                "cited": probe.cites(answer, number),
+                                "rows": len(rows), "carried": len(carried)})
+        assert state == "ok", f"({number}) scored {state}"
+
+
+def test_a_summarised_table_is_caught_as_thin():
+    """The 16 December failure: cited, fluent, six rows short."""
+    probe, _ = load_phrasing()
+    c = chunk("104", HOURS_TABLE)
+    answer = ("With 20 years you get 160 hours (104)." )   # no table at all
+    rows = probe.rows_of(c)
+    carried = [r for r in rows if r in probe.rows_in(answer)]
+    assert rows, "the fixture has no table rows to lose"
+    state = probe.state_of({"reached": True, "cited": True,
+                            "rows": len(rows), "carried": len(carried)})
+    assert state == "THIN", f"a flattened table scored {state}"
+
+
+def test_a_section_in_context_but_absent_from_the_answer_is_dropped():
+    probe, _ = load_phrasing()
+    state = probe.state_of({"reached": True, "cited": False,
+                            "rows": 0, "carried": 0})
+    assert state == "DROPPED"
+
+
+def test_a_section_that_never_reached_context_is_lost():
+    probe, _ = load_phrasing()
+    state = probe.state_of({"reached": False, "cited": False,
+                            "rows": 0, "carried": 0})
+    assert state == "LOST"
+
+
+def test_a_bare_number_is_not_a_citation():
+    """104 could be a dollar figure, a page, or hours. Only (104) counts."""
+    probe, _ = load_phrasing()
+    assert not probe.cites("You are owed 104 dollars.", "104")
+    assert not probe.cites("See page 104 of the book.", "104")
+    assert probe.cites("The schedule (104) says so.", "104")
+    assert probe.cites("Section 104 says so.", "104")
+
+
+def test_partial_row_carriage_is_thin_not_ok():
+    """Half the bands is the answer that looks right and is not."""
+    probe, _ = load_phrasing()
+    c = chunk("104", HOURS_TABLE)
+    half = ("| Seniority | Hours | Pay |\n| --- | --- | --- |\n"
+            "| 20 years or more | 160 | 40 |\n")
+    rows = probe.rows_of(c)
+    carried = [r for r in rows if r in probe.rows_in(f"(104)\n\n{half}")]
+    assert 0 < len(carried) < len(rows), "fixture should drop some rows"
+    assert probe.state_of({"reached": True, "cited": True,
+                           "rows": len(rows),
+                           "carried": len(carried)}) == "THIN"
+
+
+def test_every_wanted_section_is_one_the_floor_guarantees():
+    """If the two lists drift apart the probe measures the wrong thing.
+
+    WANTED is what a member means by "days off". ANSWER_FLOORS is what
+    retrieval promises to put in context. A section in WANTED and not in
+    the floor would report LOST forever through no fault of the answer.
+    """
+    probe, real = load_phrasing()
+    floored = {number for _pattern, keys in real.ANSWER_FLOORS
+               for _source, number in keys}
+    missing = [n for n, _t in probe.WANTED if n not in floored]
+    assert not missing, f"WANTED sections with no floor: {missing}"
+
+
+def test_the_whole_report_runs_without_touching_the_api(capsys):
+    """The report prints after every paid call. A crash there wastes the run.
+
+    30 questions at the live price is not the moment to discover a
+    format string is wrong, so the whole of main_() is exercised here
+    against a stub: one complete answer, one thin one, one that loses a
+    section entirely, so every branch of the summary prints.
+    """
+    probe, real = load_phrasing()
+
+    chunks = [chunk("79", "Vacation is the hours rounded to weeks."),
+              chunk("95", "The holidays are listed."),
+              chunk("104", HOURS_TABLE)]
+    answers = [
+        "Vacation (79). Holidays (95). Schedule (104):\n\n" + HOURS_TABLE,
+        "With 20 years you get 160 hours (104). Vacation (79). (95).",
+        "Vacation (79) only.",
+    ]
+    state = {"n": 0}
+
+    def fake_generate(_q, _chunks, **_kw):
+        answer = answers[state["n"] % len(answers)]
+        state["n"] += 1
+        return answer
+
+    was = (real.retrieve, real.follow_references, real.generate_answer,
+           real.available_books)
+    real.retrieve = lambda *a, **k: list(chunks)
+    real.follow_references = lambda c: c
+    real.generate_answer = fake_generate
+    real.available_books = lambda _plant: ["National Agreement"]
+    try:
+        code = probe.main_(["--runs", "1"])
+    finally:
+        (real.retrieve, real.follow_references, real.generate_answer,
+         real.available_books) = was
+
+    out = capsys.readouterr().out
+    assert "complete" in out
+    # The mix above cannot be complete every time, so the probe must
+    # say so and exit non-zero -- that is what makes it usable in a
+    # script rather than something a human has to read.
+    assert "NOT complete every time" in out
+    assert code == 1
+    assert "THIN" in out and "DROPPED" in out, out[-600:]
