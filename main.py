@@ -1356,6 +1356,82 @@ def with_disclaimer(answer):
     return f"{text}\n\n{DISCLAIMER}" if text else DISCLAIMER
 
 
+TABLE_ROW = re.compile(r"^\s*\|.*\|\s*$")
+TABLE_RULE = re.compile(r"^\s*\|[\s:|-]+\|\s*$")
+
+
+def markdown_tables(text):
+    """Every Markdown table in text, each as its list of lines."""
+    tables, run = [], []
+    for line in (text or "").splitlines():
+        if TABLE_ROW.match(line):
+            run.append(line.rstrip())
+            continue
+        if len(run) >= 3:
+            tables.append(run)
+        run = []
+    if len(run) >= 3:
+        tables.append(run)
+    return [t for t in tables if any(TABLE_RULE.match(line) for line in t)]
+
+
+def table_rows(lines):
+    """A table's data rows as tuples of cells, rule and header dropped."""
+    rows = [tuple(c.strip().lower()
+                  for c in line.strip().strip("|").split("|"))
+            for line in lines if not TABLE_RULE.match(line)]
+    return rows[1:] if len(rows) > 1 else rows
+
+
+def restore_tables(answer, chunks):
+    """Put back a table the answer cited and then did not reproduce.
+
+    Four prompt rules were written on 16 December telling the model to
+    reproduce a schedule it had been given, and across three runs of the
+    same question it produced the table once, a semicolon run-on once,
+    and a summary grid with the bands crushed into one cell once. A
+    member asking what days off they have gets whichever it feels like.
+    Asking a fifth time is not a plan, so this puts the rows back.
+
+    Only for a section the answer itself cites -- a bereavement answer
+    should not grow a holiday table -- and only when most of the rows
+    are missing, so a table the model did reproduce is left alone.
+    """
+    present = set()
+    for table in markdown_tables(answer):
+        present.update(table_rows(table))
+
+    additions = []
+    for chunk in chunks:
+        number = SECTION_KEY.search(chunk.get("citation") or "")
+        if not number or not re.search(
+                r"(?:\(|[Ss]ection\s+)" + re.escape(number.group(1)) + r"\b",
+                answer):
+            continue
+        for table in markdown_tables(chunk.get("text") or ""):
+            rows = table_rows(table)
+            if not rows:
+                continue
+            missing = [r for r in rows if r not in present]
+            # Half, not all: the model often lifts a row or two into
+            # prose, and that is not the table.
+            if len(missing) * 2 <= len(rows):
+                continue
+            present.update(rows)
+            additions.append("\n".join(table)
+                             + f"\n\n({short_citation(chunk)})")
+
+    if not additions:
+        return answer
+
+    log(f"Restored {len(additions)} table(s) the answer cited but omitted")
+    body, _, tail = answer.rstrip().rpartition("\n")
+    if "Unofficial" not in tail:
+        body, tail = answer.rstrip(), ""
+    block = "\n\n".join(additions)
+    return f"{body.rstrip()}\n\n{block}\n\n{tail}".rstrip()
+
+
 def generate_answer(question, chunks, language="en", books=None, history=None):
     response = openai.chat.completions.create(
         model=ANSWER_MODEL,
@@ -1370,7 +1446,8 @@ def generate_answer(question, chunks, language="en", books=None, history=None):
                 history=history_lines(history))),
         }],
     )
-    return with_disclaimer(response.choices[0].message.content)
+    answer = response.choices[0].message.content
+    return with_disclaimer(restore_tables(answer, chunks))
 
 
 @app.route("/chat", methods=["POST"])

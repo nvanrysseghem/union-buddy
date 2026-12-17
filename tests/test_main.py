@@ -1707,3 +1707,78 @@ def test_a_member_is_told_the_contract_is_unreachable_not_blamed():
     assert "can't reach the contract" in said, said
     assert "not your question" in said, said
     assert "went wrong handling that question" not in said
+
+
+# The hours schedule as (104) Payment Schedules holds it.
+SCHEDULE = """| Seniority on May 1 | Vacation With Pay | Paid Absence With Pay |
+| --- | --- | --- |
+| 0 but less than 1 years | 40 hours | 24 hours |
+| 1 but less than 3 years | 40 hours | 40 hours |
+| 5 but less than 10 years | 80 hours | 40 hours |
+| 20 or more years | 160 hours | 40 hours |"""
+
+SCHEDULE_CHUNK = {
+    "id": "104-0", "source": "National Agreement", "page": 100,
+    "citation": "National Agreement > PAID ABSENCE ALLOWANCE "
+                "> (104) Payment Schedules",
+    "text": "Basic payment in lieu of vacation.\n\n" + SCHEDULE,
+}
+DISCLAIMER_LINE = ("_Unofficial \u2014 verify with your committeeperson or "
+                   "the contract itself._")
+
+
+def test_a_cited_table_the_answer_dropped_is_put_back():
+    """Three runs of one question on 16 December, three shapes.
+
+    The model reproduced the schedule once, flattened it into a
+    semicolon run-on once, and crushed the bands into a single cell of
+    a summary grid once -- after four prompt rules telling it not to.
+    A member gets whichever it feels like, so the rows go back in code.
+    """
+    c = Checks("A cited table the answer dropped comes back")
+
+    flattened = ("Here is what you get. The table is: 0 but less than 1 "
+                 "years = 40 hours; 20 or more years = 160 hours. "
+                 "(National Agreement, Section 104, Payment Schedules, "
+                 "p. 100)\n\n" + DISCLAIMER_LINE)
+    out = main.restore_tables(flattened, [SCHEDULE_CHUNK])
+    c.true("the run-on gets the real rows back",
+           "| 20 or more years | 160 hours | 40 hours |" in out)
+    c.true("the unofficial line stays last",
+           out.rstrip().endswith(DISCLAIMER_LINE))
+
+    nested = ("| Entitlement | Amount |\n| --- | --- |\n"
+              "| Vacation | 0 but less than 1 years = 40 hours; 20 or more "
+              "years = 160 hours |\n\nSee (104) Payment Schedules.")
+    out = main.restore_tables(nested, [SCHEDULE_CHUNK])
+    c.true("the summary grid gets the real rows back",
+           "| 5 but less than 10 years | 80 hours | 40 hours |" in out)
+
+    proper = ("The schedule in Section (104) is:\n\n" + SCHEDULE
+              + "\n\n" + DISCLAIMER_LINE)
+    out = main.restore_tables(proper, [SCHEDULE_CHUNK])
+    c.ok("a table already reproduced is left alone", out, proper)
+
+    uncited = ("Bereavement is three days. (National Agreement, Section 81, "
+               "Bereavement Pay, p. 90)")
+    out = main.restore_tables(uncited, [SCHEDULE_CHUNK])
+    c.ok("a table from a section the answer never cited stays out",
+         out, uncited)
+    assert not c.failed, f"{c.title}: {c.failed} check(s) failed"
+
+
+def test_generate_answer_runs_the_table_through_restore():
+    """The wiring, not just the function.
+
+    restore_tables is only worth anything if generate_answer calls it;
+    a unit test that calls it directly would pass with it unwired.
+    """
+    c = Checks("generate_answer restores a dropped table")
+    fake_openai(main, answer="The table is: 20 or more years = 160 hours. "
+                             "(Section 104, Payment Schedules, p. 100)")
+    out = main.generate_answer("how much vacation", [SCHEDULE_CHUNK])
+    c.true("the rows are in what /chat would return",
+           "| 20 or more years | 160 hours | 40 hours |" in out)
+    c.true("and the unofficial line is still last",
+           out.rstrip().endswith("contract itself._"))
+    assert not c.failed, f"{c.title}: {c.failed} check(s) failed"
