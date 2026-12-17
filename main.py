@@ -835,13 +835,33 @@ def follow_references(chunks):
 
         A round at a time so the budget is shared between the sections
         instead of going entirely to whichever one happens to be longest.
+
+        The openings are NOT charged to the budget, and that is the
+        whole point of this function working at all. They used to be,
+        and the arithmetic killed the feature silently: on 17 December
+        the finishing group held (337) of the LMA Book, (104), (79) and
+        (11), their four opening chunks came to about 4,000 characters,
+        PARTIAL_CHARS is 3,000, and so `while spent < budget` was false
+        before the first round. Every section contributed its opening
+        chunk and nothing else, which is exactly the failure
+        section-finishing was written on 16 December to fix. It had
+        never once finished a section in production with more than two
+        in the group, and nothing said so -- the log prints a line per
+        opening, so a run that finished nothing looks busy.
+
+        The openings are mandatory anyway: fetching chunk 1 of a
+        section the member's question landed in is not optional work
+        that a budget should be able to refuse. The budget exists to
+        stop one long section eating the context, and that is what the
+        continuations below are.
         """
         spent = 0
+        opened = 0
         for key, why in group:
             took = fetch(index[key][0])
             if took is None:
                 continue
-            spent += took
+            opened += took
             parts = len(index[key])
             log(f"Followed {why} reference to {name(key)} in {key[0]}"
                 + (f" (chunk 1 of {parts})" if parts > 1 else ""))
@@ -858,7 +878,16 @@ def follow_references(chunks):
             if spent == before:
                 break
             depth += 1
-        return spent
+        if opened and not spent:
+            # Worth saying out loud. A group whose sections all have
+            # more chunks and that took none of them is the silent
+            # failure above, and the only way to see it in a log full
+            # of cheerful "Followed ..." lines is to name it.
+            more = [name(k) for k, _why in group if len(index[k]) > 1]
+            if more:
+                log(f"Finished no section: {', '.join(more)} "
+                    f"still partial (budget {budget})")
+        return opened + spent
 
     # Finishing the section the question landed in gets its own budget,
     # ahead of the cross-references and separate from them. On 16

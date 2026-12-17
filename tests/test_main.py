@@ -1456,15 +1456,52 @@ def test_following_reaches_a_rule_in_a_section_s_second_chunk():
 def test_a_section_s_later_chunks_cannot_crowd_out_the_answer():
     """The budget is what keeps a long section from eating the window.
 
-    Spent down to nothing, following still fetches each section's
-    opening -- that is the old behaviour and the floor -- and stops.
+    Zero, and following still fetches each section's opening -- that is
+    the floor, and the openings are deliberately not charged to the
+    budget -- and stops there.
+
+    This test used to pass FOLLOW_CHARS = 1 and mean the same thing,
+    back when the openings were charged: any budget smaller than the
+    first opening chunk blocked everything, so 1 and 0 behaved alike.
+    They no longer do. The budget is now what it says it is, an
+    allowance for CONTINUATIONS, and it is checked before each fetch,
+    so 1 buys one chunk and 0 buys none. 0 is what this test meant.
     """
     main = _vacation(load_main())
-    main.FOLLOW_CHARS = 1
+    main.FOLLOW_CHARS = 0
     out = main.follow_references([dict(VACATION_DOCS["na-00100"],
                                        id="na-00100")])
     assert len(out) == 2, [c.get("page") for c in out]
     assert "full weeks" not in " ".join(c.get("text") or "" for c in out)
+
+
+def test_openings_do_not_eat_the_budget_that_finishes_sections():
+    """The silent failure of 17 December.
+
+    The openings used to be charged to the same budget as the
+    continuations. Four sections in the finishing group came to about
+    4,000 characters of opening chunks, PARTIAL_CHARS is 3,000, and so
+    the round-robin that finishes sections never ran. Every section
+    contributed chunk 1 and nothing else -- which is precisely what
+    section-finishing was written the day before to prevent.
+
+    Nothing caught it because the log prints a line per opening: a run
+    that finished nothing looks like a run that did plenty.
+
+    So: several sections, openings alone larger than the budget, and
+    the continuation still has to arrive.
+    """
+    main = _vacation(load_main())
+    opening_chars = len(VACATION_DOCS["na-00100"].get("text") or "")
+    assert opening_chars, "fixture has no opening text to measure"
+    # A budget smaller than the openings is the whole point.
+    main.FOLLOW_CHARS = max(1, opening_chars // 2)
+    out = main.follow_references([dict(VACATION_DOCS["na-00100"],
+                                       id="na-00100")])
+    text = " ".join(c.get("text") or "" for c in out)
+    assert "full weeks" in text, (
+        "the continuation was not fetched: openings are eating the budget "
+        f"again (budget {main.FOLLOW_CHARS}, openings {opening_chars})")
 
 
 def test_a_chunk_already_in_hand_is_not_followed_twice():
