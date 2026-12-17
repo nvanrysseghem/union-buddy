@@ -671,6 +671,15 @@ MAX_PARTIAL = int(os.environ.get("MAX_PARTIAL_SECTIONS", "8"))
 # is where (104) Payment Schedules keeps the one that matters.
 PARTIAL_CHARS = int(os.environ.get("PARTIAL_CHARS", "3000"))
 
+# What one floor section may contribute. Deliberately much larger than
+# the budgets above, because it is not the same kind of number: those
+# ration optional work, this one caps a guarantee. (95) Holidays
+# Designated is about 4,500 characters across three chunks and the
+# member asked for all of it; (104) Payment Schedules is six chunks.
+# The cap is here so that a pathologically long section cannot swallow
+# the context window, and for no other reason.
+FLOOR_CHARS = int(os.environ.get("FLOOR_CHARS", "9000"))
+
 _connected_cache = {"mtime": None, "data": None}
 
 # Which book each side of the table lives in.
@@ -947,8 +956,26 @@ def expand_abbreviations(question):
 # embedding does not know the answer spans three entitlements.
 #
 # Narrow on purpose. A question has to be about what time off someone
-# has before the floor fires, and it adds the section's opening chunk
-# only -- follow_references finishes the rest within its own budget.
+# has before the floor fires.
+#
+# It adds the WHOLE section, not the opening chunk. It used to add the
+# opening chunk and leave the rest to follow_references, and on
+# 17 December that turned out to guarantee nothing at all: the opening
+# chunk of (95) Holidays Designated is 36 characters long. The chunker
+# split the heading "(a)--The holidays are designated as:" away from
+# the table underneath it, so the section is a 36-character orphan,
+# then a 3,697-character chunk with the heading AND every holiday from
+# 2023 to 2028, then subsections (b) and (c).
+#
+# So the floor put a bare heading into context and reported success,
+# and the model said -- accurately -- that it had been given the
+# heading and not the list. A member asking what holidays they get was
+# told the contract did not say.
+#
+# Finishing the section is follow_references' job and it does it, but
+# within a budget and behind a cap, and these three sections are the
+# ones that must not depend on either. A floor that can be outbid is
+# not a floor.
 ANSWER_FLOORS = [
     (re.compile(r"\b(?:days?|time)\s+off\b|\bvacation\b|\bholidays?\b"
                 r"|\bpaid absence\b|\bPAA\b", re.I),
@@ -968,33 +995,54 @@ def floor_sections(question):
 
 
 def apply_floor(question, chunks):
-    """Add any floor section the search missed, as its opening chunk."""
-    have = {(c.get("source"), m.group(1))
-            for c in chunks
-            for m in [SECTION_KEY.search(c.get("citation") or "")] if m}
-    missing = [k for k in floor_sections(question) if k not in have]
-    if not missing:
+    """Make sure every floor section is in context in full.
+
+    Whole sections, and sections the search already touched as well as
+    ones it missed. A section the search landed in contributes the one
+    chunk that matched, which for (95) can be the 36-character heading
+    with the table in the chunk after it -- "already present" is not
+    the same as "present enough to answer from".
+    """
+    wanted = floor_sections(question)
+    if not wanted:
         return chunks
 
     index = read_index()["sections"]
     out = list(chunks)
-    for key in missing:
+    seen = {c.get("id") for c in out}
+    for key in wanted:
         ids = index.get(key)
         if not ids:
             log(f"Floor wanted {key} and the index has no such section")
             continue
-        try:
-            doc = db.collection(COLLECTION).document(ids[0]).get()
-        except Exception as e:
-            log(f"Could not add floor section {key}: {e}")
-            continue
-        if not doc.exists:
-            continue
-        extra = doc.to_dict()
-        extra.pop("embedding", None)
-        extra.setdefault("id", doc.id)
-        out.append(extra)
-        log(f"Floor added {key[1]} -- the search did not return it")
+        added = spent = 0
+        for cid in ids:
+            if cid in seen:
+                continue
+            # The cap is per section and generous: it exists so a
+            # pathologically long section cannot swallow the window,
+            # not to ration the sections the answer is made of.
+            if spent >= FLOOR_CHARS:
+                log(f"Floor stopped at {spent} chars of {key[1]} "
+                    f"-- {len(ids) - added} chunk(s) left")
+                break
+            try:
+                doc = db.collection(COLLECTION).document(cid).get()
+            except Exception as e:
+                log(f"Could not add floor section {key}: {e}")
+                break
+            if not doc.exists:
+                continue
+            extra = doc.to_dict()
+            extra.pop("embedding", None)
+            extra.setdefault("id", doc.id)
+            out.append(extra)
+            seen.add(cid)
+            spent += len(extra.get("text") or "")
+            added += 1
+        if added:
+            log(f"Floor added {added} of {len(ids)} chunk(s) of {key[1]} "
+                f"({spent} chars)")
     return out
 
 

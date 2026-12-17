@@ -1832,10 +1832,23 @@ FLOOR_DOCS = {
     "79-0": {"source": "National Agreement", "page": 79,
              "citation": "National Agreement > (79) Vacation Time Off",
              "text": "Vacation is requested before March 1."},
+    # Shaped like the real section, which is the whole point. The first
+    # chunk of (95) in the live corpus is 36 characters -- the heading
+    # alone -- because the chunker split it from its own table. The
+    # fixture used to put the table in this first chunk, so every floor
+    # test passed while production handed members a bare heading.
     "95-0": {"source": "National Agreement", "page": 93,
              "citation": "National Agreement > (95) Holidays Designated",
-             "text": "| Date | Holiday |\n| --- | --- |\n"
-                     "| December 25, 2026 | Christmas |"},
+             "text": "(a)--The holidays are designated as:"},
+    "95-1": {"source": "National Agreement", "page": 93,
+             "citation": "National Agreement > (95) Holidays Designated",
+             "text": "(a)--The holidays are designated as:\n\n"
+                     "| Date | Holiday |\n| --- | --- |\n"
+                     "| November 26, 2026 | Thanksgiving Day |\n"
+                     "| December 25, 2026 | Christmas Holiday Period |"},
+    "95-2": {"source": "National Agreement", "page": 95,
+             "citation": "National Agreement > (95) Holidays Designated",
+             "text": "(b)--Whenever Independence Day occurs on a Tuesday."},
     "104-0": {"source": "National Agreement", "page": 100,
               "citation": "National Agreement > (104) Payment Schedules",
               "text": "The schedule of hours by seniority."},
@@ -1863,12 +1876,27 @@ def test_a_time_off_question_never_loses_the_holidays_section():
     out = main.apply_floor("what days off do I have available?", got)
     sections = {main.SECTION_KEY.search(x["citation"]).group(1) for x in out}
     c.true("holidays are added", "95" in sections)
-    c.ok("and nothing else is", len(out), 3)
 
-    # Already complete: the floor must not duplicate what is there.
-    whole = got + [dict(FLOOR_DOCS["95-0"], id="95-0")]
-    c.ok("a complete set is left alone",
-         len(main.apply_floor("how much time off do I have?", whole)), 3)
+    # The entire reason this is not "the section was added". On
+    # 17 December (95) WAS added, the probe scored it present, and the
+    # member got a 36-character heading. What has to arrive is the
+    # table, which lives one chunk further in.
+    text = " ".join(x.get("text") or "" for x in out)
+    c.true("and the holiday table comes with it",
+           "Thanksgiving Day" in text)
+    c.true("including the subsections after it",
+           "Independence Day" in text)
+
+    # A section the search already touched still gets completed: the
+    # chunk that matched may be the heading orphan.
+    heading_only = got + [dict(FLOOR_DOCS["95-0"], id="95-0")]
+    done = main.apply_floor("how much time off do I have?", heading_only)
+    c.true("a section present only as its heading is finished",
+           "Thanksgiving Day" in " ".join(x.get("text") or "" for x in done))
+
+    # ... but nothing already in hand is fetched twice.
+    ids = [x.get("id") for x in done]
+    c.ok("no chunk is duplicated", len(ids), len(set(ids)))
 
     # A question the floor has no business touching.
     bereavement = [dict(FLOOR_DOCS["81-0"], id="81-0")]
