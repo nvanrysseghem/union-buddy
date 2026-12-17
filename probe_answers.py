@@ -424,8 +424,8 @@ def main_(argv=None):
         for question, seen in always_failed:
             print(f"    {question[:58]:60} {', '.join(seen)}")
     if unstable:
-        print(f"\n  Passed some runs and failed others -- read nothing "
-              f"into these without more runs:")
+        print("\n  Passed some runs and failed others -- read nothing "
+              "into these without more runs:")
         for question, seen in unstable:
             print(f"    {question[:58]:60} {', '.join(seen)}")
     if args.runs > 1 and not (always_failed or unstable):

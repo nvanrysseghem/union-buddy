@@ -12,7 +12,7 @@ set scrollTop = scrollHeight on every append -- the view takes thirteen
 different positions while one answer streams in, which is what made it
 feel like jumping.
 """
-import re, pathlib
+import pathlib
 from playwright.sync_api import sync_playwright
 
 src = pathlib.Path("/home/claude/union-buddy/unionbuddy.app/script.js").read_text()

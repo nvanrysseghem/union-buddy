@@ -1491,7 +1491,6 @@ def test_the_eval_and_the_prompt_agree_on_what_day_it_is():
     from datetime import datetime
     from zoneinfo import ZoneInfo
 
-    main = load_main()
     spec = importlib.util.spec_from_file_location(
         "eval_mod", str(ROOT / "eval.py"))
     evaluation = importlib.util.module_from_spec(spec)
