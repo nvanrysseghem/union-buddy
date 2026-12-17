@@ -1929,3 +1929,58 @@ def test_retrieve_applies_the_floor():
     c.true("holidays reached the context through retrieve", "95" in sections)
     c.true("so did the payment schedule", "104" in sections)
     assert not c.failed, f"{c.title}: {c.failed} check(s) failed"
+
+
+def test_a_floor_section_the_answer_ignored_still_gets_its_table_back():
+    """17 December, the half that citing could not reach.
+
+    With the floor finally delivering all 83 rows of (95) into
+    context, one question asked three times came back FAIL, ok, FAIL.
+    Run 3 cited (95) nowhere and reproduced none of it, and
+    restore_tables stood by, because the test it applied was "did the
+    answer mention this section".
+
+    A dropped section is the case the member most needs covered and
+    was the one case the guarantee could not see.
+    """
+    c = Checks("a dropped floor section gets its table restored")
+    holidays = dict(FLOOR_DOCS["95-1"], id="95-1")
+    ignored = "You get some time off. Ask your committeeperson."
+
+    # Without the floor keys, nothing happens: this is the bereavement
+    # answer that must not grow a holiday table.
+    c.ok("an uncited section is left alone when it is not required",
+         main.restore_tables(ignored, [holidays]), ignored)
+
+    # With them, the rows come back.
+    out = main.restore_tables(ignored, [holidays],
+                              required=[("National Agreement", "95")])
+    c.true("the dropped table is restored", "Thanksgiving Day" in out)
+    c.true("with its citation", "(95)" in out)
+
+    # And an answer that already reproduced it gains nothing.
+    full = ignored + "\n\n" + (holidays["text"].split("\n\n", 1)[1])
+    again = main.restore_tables(full, [holidays],
+                                required=[("National Agreement", "95")])
+    c.ok("a table already in the answer is not duplicated",
+         again.count("Thanksgiving Day"), 1)
+    assert not c.failed, f"{c.title}: {c.failed} check(s) failed"
+
+
+def test_generate_answer_passes_the_floor_keys_to_restore():
+    """The wiring. Without it the widening above does nothing live."""
+    c = Checks("generate_answer requires the floor sections")
+    main.db = fake_db(FakeCollection(docs=FLOOR_DOCS))
+    main._index_cache.update(at=0, sources=[], sections={})
+    fake_openai(main, answer="You get some time off. _Unofficial_")
+    out = main.generate_answer("what days off do I have available?",
+                               [dict(FLOOR_DOCS["95-1"], id="95-1")])
+    c.true("the holiday table is in what /chat would return",
+           "Thanksgiving Day" in out)
+
+    # A question the floor does not fire on must be untouched.
+    plain = main.generate_answer("how do I bid on a job?",
+                                 [dict(FLOOR_DOCS["95-1"], id="95-1")])
+    c.true("an unrelated question grows no holiday table",
+           "Thanksgiving Day" not in plain)
+    assert not c.failed, f"{c.title}: {c.failed} check(s) failed"

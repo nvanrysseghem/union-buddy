@@ -1521,8 +1521,8 @@ def table_rows(lines):
     return rows[1:] if len(rows) > 1 else rows
 
 
-def restore_tables(answer, chunks):
-    """Put back a table the answer cited and then did not reproduce.
+def restore_tables(answer, chunks, required=()):
+    """Put back a table the answer was given and did not reproduce.
 
     Four prompt rules were written on 16 December telling the model to
     reproduce a schedule it had been given, and across three runs of the
@@ -1531,20 +1531,40 @@ def restore_tables(answer, chunks):
     member asking what days off they have gets whichever it feels like.
     Asking a fifth time is not a plan, so this puts the rows back.
 
-    Only for a section the answer itself cites -- a bereavement answer
-    should not grow a holiday table -- and only when most of the rows
-    are missing, so a table the model did reproduce is left alone.
+    Normally only for a section the answer itself cites -- a
+    bereavement answer should not grow a holiday table -- and only when
+    most of the rows are missing, so a table the model did reproduce is
+    left alone.
+
+    `required` is the exception, and it exists because citing was the
+    wrong hinge. On 17 December, with the floor finally delivering all
+    83 rows of (95) into context, one question asked three times came
+    back FAIL, ok, FAIL: run 3 cited (95) nowhere and reproduced none
+    of it, and this function stood by because the test it applies is
+    "did the answer mention the section". A dropped section is exactly
+    the case the member most needs covered, and it was the one case
+    the guarantee could not see.
+
+    So a section in `required` -- the floor's keys, which only exist
+    because the question is about what they contain -- gets its tables
+    restored whether the answer cited it or not. The half-the-rows
+    guard still applies, so an answer that reproduced the table gains
+    nothing, and a question the floor does not fire on is untouched.
     """
     present = set()
     for table in markdown_tables(answer):
         present.update(table_rows(table))
 
+    required = set(required)
     additions = []
     for chunk in chunks:
         number = SECTION_KEY.search(chunk.get("citation") or "")
-        if not number or not re.search(
-                r"(?:\(|[Ss]ection\s+)" + re.escape(number.group(1)) + r"\b",
-                answer):
+        if not number:
+            continue
+        cited = re.search(
+            r"(?:\(|[Ss]ection\s+)" + re.escape(number.group(1)) + r"\b",
+            answer)
+        if not cited and (chunk.get("source"), number.group(1)) not in required:
             continue
         for table in markdown_tables(chunk.get("text") or ""):
             rows = table_rows(table)
@@ -1562,7 +1582,8 @@ def restore_tables(answer, chunks):
     if not additions:
         return answer
 
-    log(f"Restored {len(additions)} table(s) the answer cited but omitted")
+    log(f"Restored {len(additions)} table(s) the answer was given "
+        f"and omitted")
     body, _, tail = answer.rstrip().rpartition("\n")
     if "Unofficial" not in tail:
         body, tail = answer.rstrip(), ""
@@ -1585,7 +1606,8 @@ def generate_answer(question, chunks, language="en", books=None, history=None):
         }],
     )
     answer = response.choices[0].message.content
-    return with_disclaimer(restore_tables(answer, chunks))
+    return with_disclaimer(
+        restore_tables(answer, chunks, required=floor_sections(question)))
 
 
 @app.route("/chat", methods=["POST"])
