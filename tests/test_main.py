@@ -645,18 +645,26 @@ def test_a_food_truck_question_never_reaches_the_books(tmp_path):
 
     def explode(*a, **kw):
         raise AssertionError("retrieval was called for a food truck question")
+
+    # Restored in a finally: load_main() hands back the cached module, so
+    # these assignments are permanent. Left in place they made every
+    # later test that touches retrieval fail somewhere else entirely --
+    # which is how the floor's wiring test first went red.
+    was_retrieve, was_condense = main.retrieve, main.condense
     main.retrieve = explode
     main.condense = explode
-
-    client = main.app.test_client()
-    for q in ("what food trucks are here today?",
-              "is there a lunch truck tomorrow",
-              "WHAT'S FOR LUNCH"):
-        r = client.post("/chat", json={"query": q, "plantLocation": SHAP})
-        assert r.status_code == 200, (q, r.status_code)
-        body = r.get_json()
-        assert body["citations"] == [], q
-        assert body["kind"] == "plant_info", q
+    try:
+        client = main.app.test_client()
+        for q in ("what food trucks are here today?",
+                  "is there a lunch truck tomorrow",
+                  "WHAT'S FOR LUNCH"):
+            r = client.post("/chat", json={"query": q, "plantLocation": SHAP})
+            assert r.status_code == 200, (q, r.status_code)
+            body = r.get_json()
+            assert body["citations"] == [], q
+            assert body["kind"] == "plant_info", q
+    finally:
+        main.retrieve, main.condense = was_retrieve, was_condense
 
 
 def test_an_ordinary_question_is_not_caught_by_the_food_truck_rule():
@@ -1781,4 +1789,79 @@ def test_generate_answer_runs_the_table_through_restore():
            "| 20 or more years | 160 hours | 40 hours |" in out)
     c.true("and the unofficial line is still last",
            out.rstrip().endswith("contract itself._"))
+    assert not c.failed, f"{c.title}: {c.failed} check(s) failed"
+
+
+FLOOR_DOCS = {
+    "79-0": {"source": "National Agreement", "page": 79,
+             "citation": "National Agreement > (79) Vacation Time Off",
+             "text": "Vacation is requested before March 1."},
+    "95-0": {"source": "National Agreement", "page": 93,
+             "citation": "National Agreement > (95) Holidays Designated",
+             "text": "| Date | Holiday |\n| --- | --- |\n"
+                     "| December 25, 2026 | Christmas |"},
+    "104-0": {"source": "National Agreement", "page": 100,
+              "citation": "National Agreement > (104) Payment Schedules",
+              "text": "The schedule of hours by seniority."},
+    "81-0": {"source": "National Agreement", "page": 90,
+             "citation": "National Agreement > (81) Bereavement Pay",
+             "text": "Three days off with pay."},
+}
+
+
+def test_a_time_off_question_never_loses_the_holidays_section():
+    """16 December: (95) ranked 5th, 6th, and off the end.
+
+    Three near-identical phrasings of one question, three different
+    retrieved sets, and the run that missed (95) told the member it had
+    no holiday dates. Ranking cannot know that this question spans
+    three entitlements, so the floor says so instead.
+    """
+    c = Checks("A time-off question gets its sections whatever ranks")
+    main.db = fake_db(FakeCollection(docs=FLOOR_DOCS))
+    main._index_cache.update(at=0, sources=[], sections={})
+
+    # The 11:13 shape: vacation and the schedule came back, holidays did not.
+    got = [dict(FLOOR_DOCS["79-0"], id="79-0"),
+           dict(FLOOR_DOCS["104-0"], id="104-0")]
+    out = main.apply_floor("what days off do I have available?", got)
+    sections = {main.SECTION_KEY.search(x["citation"]).group(1) for x in out}
+    c.true("holidays are added", "95" in sections)
+    c.ok("and nothing else is", len(out), 3)
+
+    # Already complete: the floor must not duplicate what is there.
+    whole = got + [dict(FLOOR_DOCS["95-0"], id="95-0")]
+    c.ok("a complete set is left alone",
+         len(main.apply_floor("how much time off do I have?", whole)), 3)
+
+    # A question the floor has no business touching.
+    bereavement = [dict(FLOOR_DOCS["81-0"], id="81-0")]
+    c.ok("an unrelated question gets no floor sections",
+         len(main.apply_floor("how many bereavement days for a parent?",
+                              bereavement)), 1)
+
+    # A floor section the corpus does not have must not raise.
+    main._index_cache.update(at=0, sources=[], sections={})
+    main.db = fake_db(FakeCollection(docs={"81-0": FLOOR_DOCS["81-0"]}))
+    c.ok("a missing floor section is survivable",
+         len(main.apply_floor("what days off do I have?", bereavement)), 1)
+    assert not c.failed, f"{c.title}: {c.failed} check(s) failed"
+
+
+def test_retrieve_applies_the_floor():
+    """The wiring. A test on apply_floor alone passes with it unwired."""
+    c = Checks("retrieve runs the floor")
+    main.db = fake_db(FakeCollection(docs=FLOOR_DOCS))
+    main._index_cache.update(at=0, sources=[], sections={})
+    was_embed, was_nearest = main.embed, main.nearest
+    main.embed = lambda _t: [0.0] * 4
+    main.nearest = lambda _v, _limit: [
+        FakeDoc("79-0", FLOOR_DOCS["79-0"])]
+    try:
+        out = main.retrieve("what days off do I have available?", k=1)
+    finally:
+        main.embed, main.nearest = was_embed, was_nearest
+    sections = {main.SECTION_KEY.search(x["citation"]).group(1) for x in out}
+    c.true("holidays reached the context through retrieve", "95" in sections)
+    c.true("so did the payment schedule", "104" in sections)
     assert not c.failed, f"{c.title}: {c.failed} check(s) failed"

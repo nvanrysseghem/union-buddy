@@ -908,6 +908,67 @@ def expand_abbreviations(question):
     return f"{question} {' '.join(found)}" if found else question
 
 
+# Sections a question must never miss, whatever the embedding ranks.
+#
+# On 16 December the same question, typed three ways, retrieved (95)
+# Holidays Designated at rank 5, at rank 6, and not at all. A member who
+# capitalised differently got a different answer, and the run that
+# missed it said honestly that it had no holiday dates. Ranking is the
+# wrong mechanism for "this question always needs these sections": the
+# embedding does not know the answer spans three entitlements.
+#
+# Narrow on purpose. A question has to be about what time off someone
+# has before the floor fires, and it adds the section's opening chunk
+# only -- follow_references finishes the rest within its own budget.
+ANSWER_FLOORS = [
+    (re.compile(r"\b(?:days?|time)\s+off\b|\bvacation\b|\bholidays?\b"
+                r"|\bpaid absence\b|\bPAA\b", re.I),
+     [("National Agreement", "79"),     # Vacation Time Off
+      ("National Agreement", "95"),     # Holidays Designated
+      ("National Agreement", "104")]),  # Payment Schedules, the hours table
+]
+
+
+def floor_sections(question):
+    """The (source, section) keys this question must not go without."""
+    wanted = []
+    for pattern, keys in ANSWER_FLOORS:
+        if pattern.search(question or ""):
+            wanted.extend(k for k in keys if k not in wanted)
+    return wanted
+
+
+def apply_floor(question, chunks):
+    """Add any floor section the search missed, as its opening chunk."""
+    have = {(c.get("source"), m.group(1))
+            for c in chunks
+            for m in [SECTION_KEY.search(c.get("citation") or "")] if m}
+    missing = [k for k in floor_sections(question) if k not in have]
+    if not missing:
+        return chunks
+
+    index = read_index()["sections"]
+    out = list(chunks)
+    for key in missing:
+        ids = index.get(key)
+        if not ids:
+            log(f"Floor wanted {key} and the index has no such section")
+            continue
+        try:
+            doc = db.collection(COLLECTION).document(ids[0]).get()
+        except Exception as e:
+            log(f"Could not add floor section {key}: {e}")
+            continue
+        if not doc.exists:
+            continue
+        extra = doc.to_dict()
+        extra.pop("embedding", None)
+        extra.setdefault("id", doc.id)
+        out.append(extra)
+        log(f"Floor added {key[1]} -- the search did not return it")
+    return out
+
+
 def retrieve(question, k=NEIGHBORS, plant=None):
     """Nearest chunks from Firestore's native vector search."""
     mine = LOCAL_AGREEMENTS.get((plant or "").strip().lower())
@@ -931,7 +992,7 @@ def retrieve(question, k=NEIGHBORS, plant=None):
         out.append(d)
         if len(out) >= k:
             break
-    return out
+    return apply_floor(question, out)
 
 
 # A member who taps ES wants the answer in Spanish; the interface labels
