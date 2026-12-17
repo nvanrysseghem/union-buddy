@@ -478,3 +478,47 @@ def test_the_whole_report_runs_without_touching_the_api(capsys):
     assert "NOT complete every time" in out
     assert code == 1
     assert "THIN" in out and "DROPPED" in out, out[-600:]
+
+
+def test_rows_without_a_citation_are_uncited_not_dropped():
+    """The two halves of DROPPED need different fixes.
+
+    Rows absent means the member lost the content. Rows present with no
+    citation means they got the figures and cannot see where they came
+    from. Reporting both as DROPPED sent the 17 December read toward
+    "the prompt is skipping sections" when some of it was only a
+    missing citation.
+    """
+    probe, _ = load_phrasing()
+    lost = {"reached": True, "cited": False, "rows": 4, "carried": 0}
+    uncited = {"reached": True, "cited": False, "rows": 4, "carried": 4}
+    assert probe.label(lost) == "DROPPED"
+    assert probe.label(uncited) == "UNCITED"
+    # state_of is the core classifier and stays as it was: both are
+    # failures, and neither is ok.
+    assert probe.state_of(lost) == "DROPPED"
+    assert probe.state_of(uncited) == "DROPPED"
+
+
+def test_the_summary_and_the_run_lines_use_the_same_classifier(capsys):
+    """They disagreed once: run lines said UNCITED, the summary DROPPED."""
+    probe, real = load_phrasing()
+    chunks = [chunk("79", "Vacation text."),
+              chunk("95", "Holidays listed."),
+              chunk("104", HOURS_TABLE)]
+    # rows carried, citation missing
+    answer = "Vacation (79). Holidays (95). The schedule:\n\n" + HOURS_TABLE
+    was = (real.retrieve, real.follow_references, real.generate_answer,
+           real.available_books)
+    real.retrieve = lambda *a, **k: list(chunks)
+    real.follow_references = lambda c: c
+    real.generate_answer = lambda *a, **k: answer
+    real.available_books = lambda _p: ["National Agreement"]
+    try:
+        probe.main_(["--runs", "1", "--only", "time off"])
+    finally:
+        (real.retrieve, real.follow_references, real.generate_answer,
+         real.available_books) = was
+    out = capsys.readouterr().out
+    assert "UNCITED" in out
+    assert "x DROPPED" not in out, "summary still calls an UNCITED run DROPPED"

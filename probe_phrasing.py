@@ -150,6 +150,21 @@ def inspect(question, k, runs):
     return out
 
 
+def label(section):
+    """state_of, refined for the report.
+
+    DROPPED covers two different situations and the difference decides
+    who fixes it. If the section's rows are nowhere in the answer, the
+    member lost the content. If the rows ARE there and only the
+    citation is missing, the member got the figures and cannot see
+    where they came from -- a smaller fault, and a different one.
+    """
+    state = state_of(section)
+    if state == "DROPPED" and section["carried"]:
+        return "UNCITED"
+    return state
+
+
 def state_of(section):
     """One word for what happened to one section in one run."""
     if not section["reached"]:
@@ -196,7 +211,7 @@ def main_(argv=None):
                 continue
 
             total += 1
-            per = {num: state_of(run["sections"][num]) for num, _t in WANTED}
+            per = {num: label(run["sections"][num]) for num, _t in WANTED}
             ok = set(per.values()) == {"ok"}
             complete += ok
             states.append("ok" if ok else "FAIL")
@@ -205,18 +220,23 @@ def main_(argv=None):
                 if state != "ok":
                     worst.setdefault(num, []).append(state)
 
-            detail = "  ".join(
-                f"({num}) {per[num]}"
-                + ("" if run["sections"][num]["rows"] == 0 else
-                   f" {run['sections'][num]['carried']}"
-                   f"/{run['sections'][num]['rows']} rows")
-                for num, _t in WANTED)
+            def shape(num):
+                sec = run["sections"][num]
+                if not sec["rows"]:
+                    return f"({num}) {per[num]}"
+                return (f"({num}) {per[num]} "
+                        f"{sec['carried']}/{sec['rows']} rows")
+
+            detail = "  ".join(shape(num) for num, _t in WANTED)
             mark = "ok  " if ok else "FAIL"
             print(f"  {mark} {question[:50]:52} run {i}  {detail}")
             if not ok:
                 failures.append((question, i, detail))
             if args.show:
-                print("       " + run["answer"][:400].replace("\n", "\n       "))
+                shown = run["answer"].replace("\n", "\n       ")
+                print("       " + "-" * 60)
+                print("       " + shown)
+                print("       " + "-" * 60)
 
         if len(set(s for s in states if s != "ERR")) > 1:
             print(f"       UNSTABLE across runs: {', '.join(states)}")
@@ -234,6 +254,7 @@ def main_(argv=None):
             print(f"    ({num}) {title:22} {said}")
         print("\n    LOST     never reached context -- retrieval or the floor")
         print("    DROPPED  was in context, answer never cited it -- prompt")
+        print("    UNCITED  rows reached the answer, the citation did not")
         print("    THIN     cited, but table rows went missing -- "
               "prompt or restore_tables")
 
