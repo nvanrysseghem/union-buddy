@@ -37,7 +37,12 @@ fi
 script=eval.py
 filter=yes
 needs_key=yes
+# Saved before any branch shifts it away: the guard below has to judge
+# the MODE word, not whatever argument the mode went on to take.
+first="${1:-}"
+matched=no
 if [ "${1:-}" = "probe" ]; then
+  matched=yes
   # Unfiltered. The probe prints one state line per question -- THIN,
   # refused, answered, and what reached the answer -- and none of them
   # matched a filter pattern, so the terminal showed ten question
@@ -47,24 +52,43 @@ if [ "${1:-}" = "probe" ]; then
   filter=no
   shift
 elif [ "${1:-}" = "phrasing" ]; then
+  matched=yes
   # Same reason as probe: its output is one state line per run, and
   # the filter matches none of them.
   script=probe_phrasing.py
   filter=no
   shift
 elif [ "${1:-}" = "section" ]; then
+  matched=yes
   # Reads chunks.json off disk: no key, no Firestore, no spend.
   script=show_section.py
   filter=no
   needs_key=no
   shift
 elif [ "${1:-}" = "context" ]; then
+  matched=yes
   # The whole point of this one is the full text. Filtering it would
   # throw away everything it exists to show.
   script=show_context.py
   filter=no
   shift
 fi
+
+# A bare word that is not a mode used to fall through to eval.py as an
+# argument. On 17 December "./check phrasing" ran before the phrasing
+# mode had been pulled: argparse rejected the word, the error went to
+# stderr, and the eval's output filter ate it. The terminal showed a
+# banner, a blank line, and a prompt -- which reads exactly like a
+# probe that found nothing.
+case "$first" in
+  ""|-*) ;;
+  *) [ "$matched" = yes ] && : || {
+     echo "./check: no mode called '$first'." >&2
+     echo "Modes: probe, phrasing, section, context, tests." >&2
+     echo "Flags for the eval start with -- (e.g. ./check --answers)." >&2
+     echo "If you expected '$first' to exist, you may need: git pull" >&2
+     exit 2; } ;;
+esac
 
 if [ "$needs_key" = yes ] && [ -z "${OPENAI_API_KEY:-}" ]; then
   printf 'fetching the API key... '
