@@ -74,11 +74,59 @@ def show_sections(args, pat):
     return 0
 
 
+def show_orphans(args):
+    """Chunks too small to answer anything, grouped by section.
+
+    (95) Holidays Designated begins with a 36-character chunk holding
+    the heading "(a)--The holidays are designated as:" and nothing
+    else, because the chunker split the heading from its own table.
+    Retrieval treats that chunk as the section's opening, so anything
+    that fetches "the start of (95)" gets a title. On 17 December that
+    was the floor, and a member asking which holidays they get was
+    told the contract does not say.
+
+    One orphan cost a day. This counts the rest.
+    """
+    small = defaultdict(list)
+    total = 0
+    for c in chunks(args.books):
+        if args.source and args.source.lower() not in c["source"].lower():
+            continue
+        total += 1
+        body = body_of(c)
+        if len(body) <= args.orphans:
+            small[(c["source"], c.get("citation") or "")].append(c)
+
+    if not small:
+        print(f"No chunk is {args.orphans} characters or shorter "
+              f"(of {total}).")
+        return 0
+
+    count = sum(len(v) for v in small.values())
+    print(f"{count} chunk(s) of {total} are {args.orphans} characters or "
+          f"shorter, in {len(small)} section(s).\n")
+    # Worst first: a section whose FIRST chunk is tiny is the dangerous
+    # shape, because that is the one every "opening chunk" fetch gets.
+    for (source, citation), cs in sorted(
+            small.items(), key=lambda kv: -len(kv[1])):
+        trail = citation[len(source):].lstrip(" >") if citation.startswith(
+            source) else citation
+        print(f"=== {source} > {trail}")
+        for c in sorted(cs, key=lambda c: (c.get("page") or 0, c["id"])):
+            body = body_of(c)
+            print(f"  p{c.get('page')}  {len(body):4} chars  {c['id']}")
+            print(f"      {body[:100]!r}")
+        print()
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser(
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("phrase", help="text to look for (case-insensitive)")
+    ap.add_argument("phrase", nargs="?", default="",
+                    help="text to look for (case-insensitive); "
+                         "not needed with --orphans")
     ap.add_argument("--books", type=Path, default=Path("books"))
     ap.add_argument("--source", default=None,
                     help="only search this book (substring of its name)")
@@ -88,6 +136,12 @@ def main():
                     help="match the phrase against section headings instead "
                          "of the text, and print those sections whole-ish. "
                          "For reading a section retrieval refuses to return.")
+    ap.add_argument("--orphans", type=int, nargs="?", const=120,
+                    default=None, metavar="CHARS",
+                    help="ignore the phrase and list chunks this short "
+                         "or shorter (default 120), grouped by section. "
+                         "A section whose first chunk is a bare heading "
+                         "makes every 'opening chunk' fetch useless.")
     ap.add_argument("--sections", type=int, default=8,
                     help="how many sections to show (default 8)")
     ap.add_argument("--snippets", type=int, default=1,
@@ -99,6 +153,12 @@ def main():
                          re.IGNORECASE)
     except re.error as e:
         sys.exit(f"Bad regex: {e}")
+
+    if args.orphans is not None:
+        return show_orphans(args)
+
+    if not args.phrase:
+        sys.exit("Give a phrase to search for, or use --orphans.")
 
     if args.citation:
         return show_sections(args, pat)
