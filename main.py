@@ -625,6 +625,12 @@ BARE_SECTION_REF = re.compile(r"\bSection\s+(\d{1,3})\b")
 
 MAX_FOLLOWED = int(os.environ.get("MAX_FOLLOWED_REFS", "3"))
 
+# How many sections a followed chunk may itself point at. Smaller than
+# MAX_FOLLOWED on purpose: the first hop is what the question reached,
+# the second is what that reached, and the fan-out multiplies. Set it
+# to 0 to turn the second hop off.
+MAX_SECOND_HOP = int(os.environ.get("MAX_SECOND_HOP", "2"))
+
 # A section is often more than one chunk, and the chunk that opens it is
 # often the one that says least. (79) Vacation Time Off is three: the
 # first is about summer vacation replacements and scheduling, and the
@@ -757,22 +763,26 @@ def follow_references(chunks):
         if key in index and index[key][0] not in seen_ids:
             wanted.append(key)
 
-    for c in chunks:
-        src = c.get("source")
-        text = c.get("text") or ""
-        for group in INTERNAL_REF.findall(text):
-            for num in REF_NUMBER.findall(group):
-                want((src, num))
+    def collect(source_chunks):
+        """Queue every section the given chunks point at."""
+        for c in source_chunks:
+            src = c.get("source")
+            text = c.get("text") or ""
+            for group in INTERNAL_REF.findall(text):
+                for num in REF_NUMBER.findall(group):
+                    want((src, num))
 
-        # The article/section books. A named article wins; a bare
-        # "Section 9" is read as this chunk's own article, and only when
-        # the chunk sits in one.
-        here = article_section_of(c)
-        for a1, s1, s2, a2 in ARTICLE_SECTION_REF.findall(text):
-            want((src, (a1 or a2).upper(), s1 or s2))
-        if here:
-            for num in BARE_SECTION_REF.findall(text):
-                want((src, here[1], num))
+            # The article/section books. A named article wins; a bare
+            # "Section 9" is read as this chunk's own article, and only
+            # when the chunk sits in one.
+            here = article_section_of(c)
+            for a1, s1, s2, a2 in ARTICLE_SECTION_REF.findall(text):
+                want((src, (a1 or a2).upper(), s1 or s2))
+            if here:
+                for num in BARE_SECTION_REF.findall(text):
+                    want((src, here[1], num))
+
+    collect(chunks)
 
     # Published connections, after the ones the text states. A section can
     # appear in both lists; it is only fetched once either way.
@@ -906,8 +916,39 @@ def follow_references(chunks):
     # away never arrived and the answer cited a section it could not
     # quote. A section search landed in is evidence; a section named in
     # passing is a guess, and the guess should not outbid the evidence.
+    before_expansion = len(chunks)
     expand(finishing, PARTIAL_CHARS)
     expand(following, FOLLOW_CHARS)
+
+    # The second hop.
+    #
+    # The route to a schedule is often two steps, not one. On
+    # 18 December "How much group life insurance do I have?" retrieved
+    # six chunks and followed nine, and among the nine was Section 1,
+    # Group Life Insurance (p.38), whose text says the amounts are
+    # "determined from the Schedule of Benefits set forth in Article
+    # II., Section 9". The schedule never arrived, and the eval had
+    # carried that question as a known gap for days.
+    #
+    # The reason was not the pattern -- ARTICLE_SECTION_REF has
+    # matched "Article II., Section 9" for some time, and the index
+    # builds the matching three-part key. It was that the scan above
+    # runs ONCE, over the chunks this function was handed. A chunk it
+    # fetches is never read for references of its own, so a pointer
+    # that arrives by following is a dead end however well it parses.
+    #
+    # One extra hop, with its own small cap, and no third. A contract
+    # is dense with cross-references and each hop multiplies them;
+    # two steps is what a member does by hand when the section they
+    # landed on says "see the schedule in Section 9", and it is where
+    # the cost stops being worth it.
+    if MAX_SECOND_HOP:
+        fresh = chunks[before_expansion:]
+        mark = len(wanted)
+        collect(fresh)
+        second = wanted[mark:mark + MAX_SECOND_HOP]
+        if second:
+            expand([(k, "second-hop") for k in second], FOLLOW_CHARS)
     return chunks
 
 

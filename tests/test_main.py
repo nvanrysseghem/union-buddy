@@ -2133,3 +2133,89 @@ def test_a_real_chunk_boundary_still_flushes():
     out = chunker.group(paragraphs, target_tokens=400, overlap_tokens=60)
     assert len(out) > 1, (
         f"three oversized paragraphs collapsed into {len(out)} chunk(s)")
+
+
+# ---------------------------------------------------------------------
+# Two hops. The group life schedule.
+# ---------------------------------------------------------------------
+
+ARTICLE_II = ("Exhibit B (Health Care) > "
+              "Article II. GROUP LIFE AND DISABILITY INSURANCE")
+
+GROUP_LIFE_DOCS = {
+    # What the search actually lands on: a nearby section that points
+    # at Section 1 rather than at the schedule.
+    "eb-00052": {
+        "source": "Exhibit B (Health Care)", "page": 52,
+        "citation": f"{ARTICLE_II} > (3) Amount of Insurance",
+        "text": "The amount of insurance is as provided in Section 1 of "
+                "Article II."},
+    # One hop: the pointer chunk. Its own text names the schedule.
+    "eb-00038": {
+        "source": "Exhibit B (Health Care)", "page": 38,
+        "citation": f"{ARTICLE_II} > Section 1. Group Life Insurance",
+        "text": "Employees and retirees prior to age 65 will have group "
+                "life insurance in amounts determined from the Schedule "
+                "of Benefits set forth in Article II., Section 9."},
+    # Two hops: what the member came for.
+    "eb-00149": {
+        "source": "Exhibit B (Health Care)", "page": 105,
+        "citation": f"{ARTICLE_II} > Section 9. Schedule of Benefits",
+        "text": "| Base Hourly Rate | Life Insurance |\n| --- | --- |\n"
+                "| $30.00 and over | $67,000 |"},
+}
+
+
+def _group_life(main):
+    main.db = fake_db(FakeCollection(docs=GROUP_LIFE_DOCS))
+    main._index_cache.update(at=0, sources=[], sections={})
+    return main
+
+
+def test_a_pointer_reached_by_following_is_followed_in_turn():
+    """The group life schedule, carried as a known gap for days.
+
+    "How much group life insurance do I have?" retrieved six chunks and
+    followed nine. Among the nine was Section 1, Group Life Insurance
+    (p.38), whose text says the amounts are "determined from the
+    Schedule of Benefits set forth in Article II., Section 9". The
+    schedule never arrived.
+
+    Not the pattern: ARTICLE_SECTION_REF has matched that wording for
+    some time and the index builds the matching three-part key. The
+    scan simply ran once, over the chunks the function was handed, so
+    a chunk it fetched was never read for references of its own and a
+    pointer that arrived by following was a dead end.
+    """
+    main = _group_life(load_main())
+    out = main.follow_references([dict(GROUP_LIFE_DOCS["eb-00052"],
+                                       id="eb-00052")])
+    pages = [c.get("page") for c in out]
+    assert 38 in pages, f"the one-hop pointer is missing: {pages}"
+    assert 105 in pages, (
+        f"the schedule two hops away never arrived: {pages}")
+    assert "67,000" in " ".join(c.get("text") or "" for c in out)
+
+
+def test_the_second_hop_can_be_switched_off():
+    """MAX_SECOND_HOP=0 restores the old one-pass behaviour exactly."""
+    main = _group_life(load_main())
+    was = main.MAX_SECOND_HOP
+    main.MAX_SECOND_HOP = 0
+    try:
+        out = main.follow_references([dict(GROUP_LIFE_DOCS["eb-00052"],
+                                           id="eb-00052")])
+    finally:
+        main.MAX_SECOND_HOP = was
+    pages = [c.get("page") for c in out]
+    assert 38 in pages, "the first hop should still happen"
+    assert 105 not in pages, f"second hop should be off: {pages}"
+
+
+def test_the_second_hop_does_not_refetch_what_is_already_in_hand():
+    """A section reached on the first hop must not be fetched twice."""
+    main = _group_life(load_main())
+    out = main.follow_references([dict(GROUP_LIFE_DOCS["eb-00052"],
+                                       id="eb-00052")])
+    ids = [c.get("id") for c in out]
+    assert len(ids) == len(set(ids)), ids
