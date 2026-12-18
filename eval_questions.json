@@ -114,9 +114,8 @@
       "q": "How much group life insurance do I have?",
       "expect_source": "Exhibit B (Health Care)",
       "expect_citation": "Section 9. Schedule of Benefits",
-      "_why": "Section 1 only points here: amounts are 'determined from the Schedule of Benefits set forth in Article II., Section 9'. The table of amounts is under Section 9, which is where a member would flip to.",
-      "expect_page": 105,
-      "known_gap": "The schedule is 5,260 characters of rate rows, so it embeds poorly against a plain-language question. The route to it is the pointer in Section 1 -- 'the Schedule of Benefits set forth in Article II., Section 9' -- and follow_references only matches 'Section (N)', the National Agreement's style. Expected to pass once following handles Article/Section references in Exhibit B, Pension and Savings."
+      "_why": "Section 1 only points here: amounts are 'determined from the Schedule of Benefits set forth in Article II., Section 9'. The table of amounts is under Section 9, which is where a member would flip to. Two hops from the search: nothing lands on Section 1 either, so a nearby section points at Section 1 and Section 1 points at the schedule. Green since 18 December, when follow_references began reading the chunks it fetches.",
+      "expect_page": 105
     },
     {
       "q": "What is the survivor income benefit?",
