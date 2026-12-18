@@ -1354,9 +1354,64 @@ def short_citation(chunk):
     return f"{book} \u2014 {section}{page}" if book else f"{section}{page}"
 
 
-def build_context(chunks):
-    return "\n\n".join(
+def section_titles(chunks, keys):
+    """Display names for the floor's keys, taken from the excerpts.
+
+    Read off the citations rather than written down beside
+    ANSWER_FLOORS, so a renegotiated contract that retitles a section
+    cannot leave a stale name here contradicting the excerpt below it.
+    """
+    titles = {}
+    for c in chunks:
+        number = SECTION_KEY.search(c.get("citation") or "")
+        if not number:
+            continue
+        key = (c.get("source"), number.group(1))
+        if key not in keys or key in titles:
+            continue
+        last = ((c.get("citation") or "").split(">")[-1]).strip()
+        titles[key] = last or f"({number.group(1)})"
+    return [titles[k] for k in keys if k in titles]
+
+
+def build_context(chunks, required=()):
+    """The excerpts, and -- when the floor fired -- what they are for.
+
+    On 17 December the three sections a time-off question needs were
+    all in context on all thirty asks, and (79) Vacation Time Off was
+    missing from the answer on eleven of them. Not for want of being
+    retrieved: the model simply did not use it.
+
+    (95) and (104) were cured in code, because a table can be put back
+    into an answer that dropped it. (79) is prose and carries the
+    sentence that makes the rest usable -- the leave "will not exceed
+    the number of hours represented by the employee's vacation payment
+    rounded out to periods of full weeks", which is what turns the 160
+    hours in (104) into four weeks off. There is no table to restore
+    and no honest way to staple a paragraph onto the end of an answer,
+    so this one has to be asked for.
+
+    It is asked for HERE, next to the excerpts, and not in PROMPT.
+    Rule 9 already spends 613 words asking the model to use what it
+    was given and was ignored eleven times in thirty; a short line
+    against the material it names is a different request from a long
+    one two thousand words earlier. Whether that is true is a
+    measurement, which is what ./check phrasing is for.
+    """
+    body = "\n\n".join(
         f"[{short_citation(c)}]\n{c.get('text', '')}" for c in chunks)
+    named = section_titles(chunks, list(required))
+    if len(named) < 2:
+        # One section is just the question's subject; the instruction
+        # only means something when the answer has to span several.
+        return body
+    return (f"{body}\n\n"
+            f"[What this question spans]\n"
+            f"This question is answered by all of these together, and "
+            f"each is above: {'; '.join(named)}. Cover every one of them, "
+            f"and cite each where you use it. If one of them does not "
+            f"apply to the member, say so in a line rather than leaving "
+            f"it out silently.")
 
 
 def prompt_fields(today, context, question, language, books="", history=""):
@@ -1598,7 +1653,8 @@ def generate_answer(question, chunks, language="en", books=None, history=None):
             "role": "user",
             "content": PROMPT.format(**prompt_fields(
                 today=datetime.now(PLANT_TZ).strftime("%A, %d %B %Y"),
-                context=build_context(chunks),
+                context=build_context(chunks,
+                                      required=floor_sections(question)),
                 question=question,
                 language=language,
                 books=", ".join(books) if books else "",

@@ -1984,3 +1984,85 @@ def test_generate_answer_passes_the_floor_keys_to_restore():
     c.true("an unrelated question grows no holiday table",
            "Thanksgiving Day" not in plain)
     assert not c.failed, f"{c.title}: {c.failed} check(s) failed"
+
+
+def test_the_context_names_the_sections_a_time_off_answer_must_span():
+    """(79) was in context on all thirty asks and absent from eleven.
+
+    A table can be restored into an answer that dropped it; a
+    paragraph cannot be stapled on honestly. So (79) has to be asked
+    for -- next to the excerpts, where the long version in PROMPT
+    plainly was not working.
+    """
+    c = Checks("the context says what the question spans")
+    chunks = [dict(FLOOR_DOCS["79-0"], id="79-0"),
+              dict(FLOOR_DOCS["95-1"], id="95-1"),
+              dict(FLOOR_DOCS["104-0"], id="104-0")]
+    keys = [("National Agreement", "79"), ("National Agreement", "95"),
+            ("National Agreement", "104")]
+
+    plain = main.build_context(chunks)
+    c.true("without the floor the context is only the excerpts",
+           "What this question spans" not in plain)
+
+    spanning = main.build_context(chunks, required=keys)
+    c.true("with it, the sections are named",
+           "What this question spans" in spanning)
+    for title in ("Vacation Time Off", "Holidays Designated",
+                  "Payment Schedules"):
+        c.true(f"{title} is named", title in spanning)
+    c.true("the excerpts are still all there",
+           "Thanksgiving Day" in spanning)
+
+    # Titles come off the citations, so a retitled section cannot leave
+    # a stale name here contradicting the excerpt underneath it.
+    renamed = [dict(chunks[0],
+                    citation="National Agreement > (79) Vacation Leave")]
+    c.true("a retitled section is named as the excerpt names it",
+           "Vacation Leave" in main.build_context(
+               renamed + chunks[1:], required=keys))
+
+    # One section is just the question's subject. The instruction only
+    # means something when the answer has to span several.
+    c.true("a single required section adds no instruction",
+           "What this question spans" not in main.build_context(
+               [chunks[0]], required=[keys[0]]))
+    assert not c.failed, f"{c.title}: {c.failed} check(s) failed"
+
+
+def test_generate_answer_tells_the_model_what_the_question_spans():
+    """The wiring: build_context is called with the floor's keys."""
+    c = Checks("generate_answer passes the floor keys to the context")
+    main.db = fake_db(FakeCollection(docs=FLOOR_DOCS))
+    main._index_cache.update(at=0, sources=[], sections={})
+    seen = {}
+
+    def capture(**kw):
+        seen["prompt"] = kw["messages"][0]["content"]
+
+        class R:
+            choices = [type("C", (), {"message": type(
+                "M", (), {"content": "An answer. _Unofficial_"})()})()]
+        return R()
+
+    was = main.openai
+    main.openai = type("O", (), {"chat": type("C", (), {
+        "completions": type("X", (), {"create": staticmethod(capture)})()})()})()
+    try:
+        main.generate_answer("what days off do I have available?",
+                             [dict(FLOOR_DOCS["79-0"], id="79-0"),
+                              dict(FLOOR_DOCS["95-1"], id="95-1")])
+        c.true("the model is told what the question spans",
+               "What this question spans" in seen.get("prompt", ""))
+
+        # Both calls have to run while the capture is installed. The
+        # first version of this test restored main.openai before the
+        # second one, so it re-read the FIRST prompt and reported the
+        # unrelated question as failing.
+        main.generate_answer("how do I bid on a job?",
+                             [dict(FLOOR_DOCS["79-0"], id="79-0")])
+        c.true("an unrelated question gets no such line",
+               "What this question spans" not in seen.get("prompt", ""))
+    finally:
+        main.openai = was
+    assert not c.failed, f"{c.title}: {c.failed} check(s) failed"
