@@ -75,48 +75,82 @@ def show_sections(args, pat):
 
 
 def show_orphans(args):
-    """Chunks too small to answer anything, grouped by section.
+    """Chunks too small to answer anything, grouped by where they sit.
 
-    (95) Holidays Designated begins with a 36-character chunk holding
+    (95) Holidays Designated began with a 36-character chunk holding
     the heading "(a)--The holidays are designated as:" and nothing
     else, because the chunker split the heading from its own table.
-    Retrieval treats that chunk as the section's opening, so anything
-    that fetches "the start of (95)" gets a title. On 17 December that
-    was the floor, and a member asking which holidays they get was
-    told the contract does not say.
+    Anything that fetches "the start of (95)" therefore got a title.
+    On 17 December that was the floor, and a member asking which
+    holidays they get was told the contract does not say.
 
-    One orphan cost a day. This counts the rest.
+    Where the short chunk sits is the whole question, so this sorts
+    them:
+
+      LEADS   first chunk of a section that has more. The (95) shape.
+              Every opening-chunk fetch in the codebase gets this and
+              nothing else, so these are the dangerous ones.
+      ALONE   the section is nothing but this. Retrieval can match it
+              and come back with a heading; there is no rest to get.
+      inside  short chunk later in a section -- a signature block, a
+              stray line. Wasteful, not dangerous. Counted, not listed.
     """
-    small = defaultdict(list)
-    total = 0
+    by_section = defaultdict(list)
     for c in chunks(args.books):
         if args.source and args.source.lower() not in c["source"].lower():
             continue
-        total += 1
-        body = body_of(c)
-        if len(body) <= args.orphans:
-            small[(c["source"], c.get("citation") or "")].append(c)
+        by_section[(c["source"], c.get("citation") or "")].append(c)
 
-    if not small:
+    leads, alone, inside = [], [], 0
+    total = sum(len(v) for v in by_section.values())
+    for (source, citation), cs in by_section.items():
+        # Chunk ids are zero-padded and sequential, so sorting them
+        # puts the section back in document order.
+        ordered = sorted(cs, key=lambda c: c["id"])
+        for position, c in enumerate(ordered):
+            if len(body_of(c)) > args.orphans:
+                continue
+            if len(ordered) == 1:
+                alone.append((source, citation, c))
+            elif position == 0:
+                leads.append((source, citation, c, len(ordered)))
+            else:
+                inside += 1
+
+    short = len(leads) + len(alone) + inside
+    if not short:
         print(f"No chunk is {args.orphans} characters or shorter "
               f"(of {total}).")
         return 0
 
-    count = sum(len(v) for v in small.values())
-    print(f"{count} chunk(s) of {total} are {args.orphans} characters or "
-          f"shorter, in {len(small)} section(s).\n")
-    # Worst first: a section whose FIRST chunk is tiny is the dangerous
-    # shape, because that is the one every "opening chunk" fetch gets.
-    for (source, citation), cs in sorted(
-            small.items(), key=lambda kv: -len(kv[1])):
-        trail = citation[len(source):].lstrip(" >") if citation.startswith(
-            source) else citation
-        print(f"=== {source} > {trail}")
-        for c in sorted(cs, key=lambda c: (c.get("page") or 0, c["id"])):
-            body = body_of(c)
-            print(f"  p{c.get('page')}  {len(body):4} chars  {c['id']}")
-            print(f"      {body[:100]!r}")
-        print()
+    def trail(source, citation):
+        return (citation[len(source):].lstrip(" >")
+                if citation.startswith(source) else citation) or source
+
+    print(f"{short} chunk(s) of {total} are {args.orphans} characters or "
+          f"shorter.\n")
+
+    print(f"LEADS -- {len(leads)} section(s) whose FIRST chunk is this "
+          f"short.\nEvery 'opening chunk' fetch gets a fragment and "
+          f"stops. This is the (95) bug.\n")
+    for source, citation, c, parts in sorted(
+            leads, key=lambda x: (x[0], x[1])):
+        print(f"  {source} > {trail(source, citation)}")
+        print(f"    p{c.get('page')}  {len(body_of(c)):4} chars  "
+              f"of {parts} chunk(s)  {c['id']}")
+        print(f"    {body_of(c)[:90]!r}")
+    print()
+
+    print(f"ALONE -- {len(alone)} section(s) that are nothing but a "
+          f"fragment.\nThere is no rest of the section to reach.\n")
+    for source, citation, c in sorted(alone, key=lambda x: (x[0], x[1])):
+        print(f"  {source} > {trail(source, citation)}")
+        print(f"    p{c.get('page')}  {len(body_of(c)):4} chars  {c['id']}")
+        print(f"    {body_of(c)[:90]!r}")
+    print()
+
+    print(f"inside -- {inside} short chunk(s) later in a section "
+          f"(signatures, stray lines). Wasteful, not dangerous.")
     return 0
 
 
