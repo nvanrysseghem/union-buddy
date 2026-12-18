@@ -2066,3 +2066,70 @@ def test_generate_answer_tells_the_model_what_the_question_spans():
     finally:
         main.openai = was
     assert not c.failed, f"{c.title}: {c.failed} check(s) failed"
+
+
+# ---------------------------------------------------------------------
+# The chunker, and the orphan opening chunk
+# ---------------------------------------------------------------------
+
+HOLIDAY_HEADING = "(a)--The holidays are designated as:"
+HOLIDAY_TABLE = ("| Date | Holiday |\n| --- | --- |\n"
+                 + "\n".join(f"| December {d}, 2026 | Christmas Period |"
+                             for d in range(1, 90)))
+
+
+def test_a_heading_is_not_emitted_as_its_own_opening_chunk():
+    """How (95) came to start with 36 characters.
+
+    The heading paragraph fits the target, the table after it does
+    not, so the heading was flushed alone -- and then carried into the
+    next chunk as the overlap tail. Every word of the emitted chunk
+    was repeated immediately. It was pure redundancy, except that
+    being FIRST made it the section's opening chunk, so everything
+    fetching "the start of this section" got a title and stopped.
+
+    Six sections across the seven books lead with a fragment this way,
+    three of them in the group life schedule, where the opening chunk
+    is the single word "Dismemberment".
+    """
+    chunker = load_chunker()
+    paragraphs = [(["National Agreement", "HOLIDAY PAY",
+                    "(95) Holidays Designated"], 93, HOLIDAY_HEADING),
+                  (["National Agreement", "HOLIDAY PAY",
+                    "(95) Holidays Designated"], 93, HOLIDAY_TABLE)]
+    out = chunker.group(paragraphs, target_tokens=400, overlap_tokens=60)
+
+    assert out, "the chunker produced nothing"
+    first = out[0]["body"]
+    assert len(first) > len(HOLIDAY_HEADING), (
+        f"the first chunk is still the bare heading ({len(first)} chars): "
+        f"{first[:60]!r}")
+    assert "December 1, 2026" in first, (
+        "the opening chunk must carry the table that heading introduces")
+
+
+def test_nothing_is_lost_when_the_orphan_flush_is_skipped():
+    """Skipping a flush must not drop a paragraph."""
+    chunker = load_chunker()
+    path = ["Book", "SECTION"]
+    paragraphs = [(path, 1, HOLIDAY_HEADING), (path, 1, HOLIDAY_TABLE)]
+    out = chunker.group(paragraphs, target_tokens=400, overlap_tokens=60)
+    joined = "\n".join(c["body"] for c in out)
+    assert HOLIDAY_HEADING in joined
+    for day in (1, 45, 89):
+        assert f"December {day}, 2026" in joined, f"lost row {day}"
+
+
+def test_a_real_chunk_boundary_still_flushes():
+    """The fix must not weld a long document into one chunk.
+
+    Once a paragraph too big for the overlap is in hand, the tail can
+    no longer be the whole chunk, and the flush has to happen.
+    """
+    chunker = load_chunker()
+    path = ["Book", "SECTION"]
+    big = "A paragraph of real content. " * 80          # ~2300 chars
+    paragraphs = [(path, 1, big), (path, 1, big), (path, 1, big)]
+    out = chunker.group(paragraphs, target_tokens=400, overlap_tokens=60)
+    assert len(out) > 1, (
+        f"three oversized paragraphs collapsed into {len(out)} chunk(s)")

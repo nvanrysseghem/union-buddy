@@ -134,14 +134,38 @@ def group(paragraphs, target_tokens: int, overlap_tokens: int):
 
         prospective = sum(len(p) for p in current) + len(para)
         if current and prospective > target:
-            flush()
-            # carry the tail of the previous chunk for context
+            # Work the tail out before deciding to flush, because
+            # whether the flush is worth doing depends on it.
             tail, size = [], 0
             for p in reversed(current):
                 if size + len(p) > overlap:
                     break
                 tail.insert(0, p)
                 size += len(p)
+
+            # If the tail is the whole of `current`, every word of the
+            # chunk about to be emitted is also about to be repeated at
+            # the top of the next one. The chunk is pure redundancy,
+            # and worse than redundant: it becomes the section's
+            # OPENING chunk, so everything that fetches "the start of
+            # this section" gets it and stops.
+            #
+            # That is how (95) Holidays Designated came to begin with
+            # 36 characters reading "(a)--The holidays are designated
+            # as:" while the table of every holiday from 2023 to 2028
+            # sat in the chunk behind it. The heading paragraph fitted
+            # the chunk, the table did not, so the heading was flushed
+            # alone and then carried forward as overlap. On
+            # 17 December the floor fetched that opening chunk and a
+            # member asking which holidays they get was told the
+            # contract does not say.
+            #
+            # Six sections across the seven books lead with a fragment
+            # this way, three of them in Exhibit B's group life
+            # schedule, where the opening chunk is the single word
+            # "Dismemberment" and the rates are five chunks behind it.
+            if len(tail) < len(current):
+                flush()
             current = tail
             current_page = page
 
