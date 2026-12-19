@@ -342,6 +342,90 @@ def load():
     ], "episodes": []}
 
 
+def pending(data):
+    """Episodes written but not yet released to members."""
+    return [e for e in data.get("episodes", [])
+            if e.get("reviewed") is not True]
+
+
+def markers_left(entry):
+    """Bullets still carrying a [CHECK], with their timestamps."""
+    return [b for b in entry.get("bullets", [])
+            if "CHECK" in (b.get("point") or "")]
+
+
+def approve(video_id):
+    """Flip reviewed to true -- the one step the tool can safely do.
+
+    Added on 18 December. The drafting half of this was automated and
+    the releasing half was "edit the JSON by hand", which is the step
+    that actually went wrong: the markers came out, reviewed stayed
+    false, and nothing reached members with no sign of why.
+
+    The split is deliberate. Deleting a [CHECK] means "I listened to
+    the recording and this is right", and no program can do that, so
+    this refuses while any marker is left rather than stripping them.
+    What it does is the fiddly bit -- find the entry, set one boolean,
+    write valid JSON back -- which is mechanics, not judgement.
+    """
+    data = load()
+    waiting = pending(data)
+    if not video_id:
+        if not waiting:
+            print("Nothing is waiting for review.")
+            return 0
+        print("Drafts waiting for review:\n")
+        for e in waiting:
+            left = len(markers_left(e))
+            print(f"  {e.get('id')}  {e.get('title', '(untitled)')}")
+            print(f"    {len(e.get('bullets', []))} bullet(s), "
+                  f"{left} still marked [CHECK]")
+        print("\nApprove one with:  python3 draft_episode.py approve <id>")
+        return 0
+
+    video_id = video_id.rsplit("/", 1)[-1].rsplit("=", 1)[-1]
+    for entry in data.get("episodes", []):
+        if entry.get("id") == video_id:
+            break
+    else:
+        print(f"No episode {video_id} in {OUT}.", file=sys.stderr)
+        if waiting:
+            print("Waiting: " + ", ".join(e.get("id", "?") for e in waiting),
+                  file=sys.stderr)
+        return 1
+
+    if entry.get("reviewed") is True:
+        print(f"{video_id} is already approved. Members can see it.")
+        return 0
+
+    left = markers_left(entry)
+    if left:
+        print(f"{len(left)} bullet(s) still marked [CHECK]:\n",
+              file=sys.stderr)
+        for b in left:
+            print(f"  {b.get('at', '--:--')}  {b.get('point', '')}",
+                  file=sys.stderr)
+        print("\nA marker means the recording has not been checked against "
+              "this.", file=sys.stderr)
+        print("Listen, fix what is wrong, delete the marker, then approve.",
+              file=sys.stderr)
+        return 1
+
+    print(f"{entry.get('title', '(untitled)')}  ({video_id})")
+    print("What members will read:\n")
+    for b in entry.get("bullets", []):
+        print(f"  {b.get('at', '--:--')}  {b.get('point', '')}")
+
+    entry["reviewed"] = True
+    OUT.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    print(f"\nApproved. {OUT} updated.")
+    title = entry.get("title") or video_id
+    print("Members see it once you commit and deploy:")
+    print(f"  git add podcast.json && git commit -m 'Podcast: {title}'")
+    print("  gcloud run deploy cloudrun --source . --region us-central1")
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser(
         description=__doc__,
@@ -350,6 +434,10 @@ def main():
     sub.add_parser("list", help="recent episodes from the channel feed")
     d = sub.add_parser("draft", help="draft bullets for one episode")
     d.add_argument("video", help="video id, or a youtube URL")
+    a = sub.add_parser("approve",
+                       help="release a checked draft to members")
+    a.add_argument("video", nargs="?", default="",
+                   help="video id or URL; omit to list what is waiting")
     args = ap.parse_args()
 
     if args.cmd == "list":
@@ -358,6 +446,9 @@ def main():
             mark = "have" if e["id"] in have else "    "
             print(f"  {mark}  {e['published']}  {e['id']}  {e['title']}")
         return 0
+
+    if args.cmd == "approve":
+        return approve(args.video)
 
     vid = args.video
     m = re.search(r"(?:v=|youtu\.be/|/live/)([A-Za-z0-9_-]{11})", vid)
