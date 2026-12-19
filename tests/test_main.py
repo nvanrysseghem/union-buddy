@@ -2401,3 +2401,183 @@ def test_marked_points_are_preferred_over_the_opening_ones():
     assert "The plant is being idled." in out
     # and the wording must not claim an order it did not use
     assert "first" not in out.lower().split("watch the episode")[0]
+
+
+# ---------------------------------------------------------------------
+# draft_episode.py: the editing pass
+#
+# Added 19 December, after the three episodes on file turned out to be
+# padded to exactly fifteen points each -- 45 windows, 45 sets of three,
+# the old prompt's "at most 3" read as a quota every single time.
+#
+# The windows each see ten minutes. This pass is the first thing in the
+# script that sees the episode, which makes it the only place repetition
+# can be removed, and also the only place something could be invented.
+# These tests are mostly about the second half of that.
+# ---------------------------------------------------------------------
+
+def load_drafter():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "draft_episode", str(ROOT / "draft_episode.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def fake_complete(drafter, payload=None, boom=None):
+    """Stand in for the model. Returns payload, or raises boom."""
+    import json as _json
+
+    def complete(_messages):
+        if boom:
+            raise boom
+        content = _json.dumps(payload)
+
+        class R:
+            choices = [type("C", (), {"message": type(
+                "M", (), {"content": content})()})()]
+        return R()
+    drafter.complete = complete
+    return drafter
+
+
+WINDOWED = [
+    {"at": "1:42", "point": "The plant is idled for one week."},
+    {"at": "7:14", "point": "The committee is talking to management."},
+    {"at": "8:46", "point": "A speaker thanked the volunteers."},
+    {"at": "11:49", "point": "Michael Spencer [CHECK] asked about the shift."},
+]
+
+
+def test_a_point_from_a_timestamp_no_window_reported_is_dropped():
+    """The fabrication guard.
+
+    This pass is handed text and asked to choose, and a model asked to
+    choose will sometimes improve a sentence into one the recording
+    does not support. An invented point cannot carry a real timestamp,
+    so the timestamps are the cheap way to catch it.
+    """
+    d = load_drafter()
+    fake_complete(d, {"bullets": [
+        {"at": "1:42", "point": "The plant is idled for one week."},
+        {"at": "33:00", "point": "A second shift is being added."}]})
+    out = d.distil(WINDOWED, "Plant Conditions")
+    assert [b["at"] for b in out] == ["1:42"]
+    assert "second shift" not in " ".join(b["point"] for b in out)
+
+
+def test_an_edit_that_drops_a_check_marker_keeps_the_original_wording():
+    """The marker guard.
+
+    "Michael Spencer [CHECK] asked about the shift" tidied into
+    "Michael Spencer asked about the shift" is the exact edit that
+    publishes a machine's guess at a name as a fact, with nothing left
+    to tell the reviewer to listen for it.
+    """
+    d = load_drafter()
+    fake_complete(d, {"bullets": [
+        {"at": "11:49", "point": "Michael Spencer asked about the shift."}]})
+    out = d.distil(WINDOWED, "Plant Conditions")
+    assert out[0]["point"] == "Michael Spencer [CHECK] asked about the shift."
+
+
+def test_an_edit_that_keeps_the_marker_may_still_shorten():
+    d = load_drafter()
+    fake_complete(d, {"bullets": [
+        {"at": "11:49", "point": "Michael Spencer [CHECK] asked the manager "
+                                 "about the shift."}]})
+    out = d.distil(WINDOWED, "Plant Conditions")
+    assert out[0]["point"].endswith("about the shift.")
+    assert "the manager" in out[0]["point"]
+
+
+def test_the_draft_survives_the_editor_failing():
+    """A drafting run must not lose its work because one call broke."""
+    d = load_drafter()
+    fake_complete(d, boom=RuntimeError("503"))
+    out = d.distil(WINDOWED, "Plant Conditions")
+    assert out == WINDOWED
+
+
+def test_an_editor_that_returns_nothing_usable_is_ignored():
+    """Better fifteen padded points than none at all."""
+    d = load_drafter()
+    fake_complete(d, {"bullets": [{"at": "99:99", "point": "Invented."}]})
+    assert d.distil(WINDOWED, "Plant Conditions") == WINDOWED
+
+
+def test_the_kept_points_come_back_in_time_order():
+    d = load_drafter()
+    fake_complete(d, {"bullets": [
+        {"at": "11:49", "point": "Michael Spencer [CHECK] asked."},
+        {"at": "1:42", "point": "The plant is idled for one week.",
+         "key": True}]})
+    out = d.distil(WINDOWED, "Plant Conditions")
+    assert [b["at"] for b in out] == ["1:42", "11:49"]
+    assert out[0].get("key") is True
+    assert "key" not in out[1]
+
+
+def test_one_point_is_left_alone():
+    """Nothing to dedupe, nothing to rank, no reason to spend a call."""
+    d = load_drafter()
+    called = []
+    d.complete = lambda m: called.append(m)
+    one = [{"at": "1:42", "point": "The plant is idled."}]
+    assert d.distil(one, "x") == one
+    assert not called
+
+
+def test_a_model_that_refuses_a_temperature_still_drafts():
+    """Pinning is worth having and not worth dying for."""
+    d = load_drafter()
+    tries = []
+
+    class FakeOpenAI:
+        class chat:
+            class completions:
+                @staticmethod
+                def create(**kw):
+                    tries.append(kw)
+                    if "temperature" in kw:
+                        raise ValueError(
+                            "Unsupported value: 'temperature' is not "
+                            "supported with this model")
+
+                    class R:
+                        choices = [type("C", (), {"message": type(
+                            "M", (), {"content": "{}"})()})()]
+                    return R()
+    sys.modules["openai"] = FakeOpenAI
+    try:
+        d.complete([{"role": "user", "content": "x"}])
+        assert len(tries) == 2, tries
+        assert "temperature" in tries[0] and "temperature" not in tries[1]
+        # and the next call must not pay for the same rejection again
+        d.complete([{"role": "user", "content": "y"}])
+        assert len(tries) == 3 and "temperature" not in tries[2]
+    finally:
+        sys.modules.pop("openai", None)
+
+
+def test_a_real_error_is_not_swallowed_as_a_temperature_problem():
+    d = load_drafter()
+    d._no_temperature = False
+
+    class FakeOpenAI:
+        class chat:
+            class completions:
+                @staticmethod
+                def create(**kw):
+                    raise RuntimeError("the model is gone")
+    sys.modules["openai"] = FakeOpenAI
+    try:
+        try:
+            d.complete([{"role": "user", "content": "x"}])
+        except RuntimeError as e:
+            assert "gone" in str(e)
+        else:
+            raise AssertionError("a real failure was swallowed")
+    finally:
+        sys.modules.pop("openai", None)

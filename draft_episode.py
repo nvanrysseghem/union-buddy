@@ -128,10 +128,59 @@ Return JSON only:
  "topics": ["short topic", ...],
  "resolved": [{"heard": "...", "wrote": "...", "listed": true|false}]}
 
-Give at most 3 bullets for this window and at most 2 topics. Most \
-windows of a meeting hold one or two things worth a member's time; \
-give one if that is what is there, or none. "listed" is true only when the garbled form appeared \
-in that entry's known mis-spellings."""
+HOW MANY. An empty list is a good answer and the commonest right one. \
+Most windows of a meeting hold one thing a member needs; a great many \
+hold nothing at all. Report what is there and stop. If you find \
+yourself looking for another point to add, there isn't one, and what \
+you are about to write is talk rather than news. Three from a single \
+window is already a lot and means the window held three separate \
+things a member must act on. At most 2 topics. "listed" is true only \
+when the garbled form appeared in that entry's known mis-spellings."""
+
+
+# The window prompt has asked for restraint since it was written -- in
+# two places, in plain words. Across the three episodes on file it was
+# obeyed exactly zero times: 45 windows, 45 sets of exactly three
+# bullets, which is the old closing line's "at most 3" read as a quota.
+# A ceiling is a target, as the comment above the sign-off fold already
+# warned.
+#
+# So the wording above is the request and this is the guarantee. One
+# pass over every candidate the windows produced, which is the first
+# time anything in this script sees the whole episode: the windows each
+# see a slit and cannot tell that four of them reported the same
+# announcement, or that theirs was the only point in fifty minutes that
+# mattered.
+DISTIL_PROMPT = """You are editing a draft summary of a UAW Local 1700 \
+plant update video, for members.
+
+You get every point five separate readings of the video produced. Each \
+reading saw ten minutes and nothing else, so the draft repeats itself, \
+carries padding, and has no sense of what mattered most. You can see \
+all of it at once. Cut it to what a member needs.
+
+- Keep a point only if a member would know something they need or do \
+something differently for having read it. Most drafts of this kind are \
+about half padding.
+- Where two or more points are the same announcement seen from \
+different windows, keep ONE. Keep the earliest timestamp of them.
+- Keep the wording you are given. You may shorten a point or merge two \
+into one sentence. You may NOT add a fact, a number, a name, a date or \
+a consequence that is not already in the text you were given. You \
+cannot hear the recording; everything you know came from these lines.
+- Keep every [CHECK] marker that is on a point you keep. It means a \
+human has not yet verified that name or number, and removing it would \
+publish a guess as a fact.
+- Keep the "at" exactly as given. Never invent or adjust a timestamp.
+- Order by timestamp, earliest first.
+- Mark "key": true on the points a member who reads only a handful \
+would need -- work lost or added, pay, a deadline, a vote, a closure or \
+layoff, somewhere they have to be. Three at the very most, usually one \
+or two, and none at all if the episode was quiet. These lead the \
+summary and everything else sits behind a second tap.
+
+Return JSON only:
+{"bullets": [{"at": "mm:ss", "point": "...", "key": true|false}]}"""
 
 
 ROSTER = Path(os.environ.get("ROSTER_FILE", "roster.json"))
@@ -274,8 +323,154 @@ def transcript(video_id):
         sys.exit("Install it first:\n"
                  "  pip install youtube-transcript-api --break-system-packages")
     api = YouTubeTranscriptApi()
-    fetched = api.fetch(video_id, languages=["en"])
-    return [{"start": s.start, "text": s.text} for s in fetched]
+
+    # A human-made caption track, when the channel has one, is worth
+    # more than every other fix in this file put together: it is the
+    # machine captions that turn Mecia Reed into "Misha Reed" and
+    # Keely Bell into "Key Bell", and those are the two people a member
+    # in trouble is told to call. Nothing downstream can repair a name
+    # that was never in the text.
+    #
+    # Most channels have no manual track and this quietly falls back,
+    # which is why the caller is told which it got: a reviewer checking
+    # machine captions should be suspicious of every proper noun, and
+    # one checking the uploader's own should not have to be.
+    kind = "automatic"
+    try:
+        listing = api.list(video_id)
+        try:
+            track = listing.find_manually_created_transcript(["en"])
+            kind = "human-made"
+        except Exception:
+            track = listing.find_generated_transcript(["en"])
+        fetched = track.fetch()
+    except Exception:
+        # Older versions of the package, or a listing that will not
+        # load. The plain fetch is what this did before and still works.
+        fetched = api.fetch(video_id, languages=["en"])
+
+    return [{"start": s.start, "text": s.text} for s in fetched], kind
+
+
+TEMPERATURE = float(os.environ.get("SUMMARY_TEMPERATURE", "0"))
+
+# Set once a model refuses the argument, so one window's rejection does
+# not make every later window pay for the same round trip.
+_no_temperature = False
+
+
+def complete(messages):
+    """One chat completion, pinned as far as the model allows.
+
+    Temperature was never set here, so it ran at the default and the
+    same episode summarised twice picked different points -- which is
+    how a summary loses something that mattered last time. Zero is what
+    this job wants: there is nothing creative about reporting what was
+    said at a meeting.
+
+    Some models accept only their default and reject the argument
+    outright. Rather than guess which, try it and carry on without it,
+    once, quietly. A drafting run must not die over a knob.
+    """
+    global _no_temperature
+    # Imported here, as draft() does: the module is loaded by 'list' and
+    # 'approve' too, and neither of those should need the package.
+    import openai
+
+    kwargs = {"model": MODEL, "messages": messages,
+              "response_format": {"type": "json_object"}}
+    if not _no_temperature:
+        try:
+            return openai.chat.completions.create(
+                temperature=TEMPERATURE, **kwargs)
+        except Exception as e:
+            if "temperature" not in str(e).lower():
+                raise
+            _no_temperature = True
+            print("  this model does not take a temperature; drafting "
+                  "at its default, so two runs may differ",
+                  file=sys.stderr)
+    return openai.chat.completions.create(**kwargs)
+
+
+def distil(bullets, title):
+    """Cut the windows' candidates down to the episode's real points.
+
+    Everything the model returns is checked back against what it was
+    given, because this pass is the one place in the script that could
+    quietly invent. It is handed text and asked to choose, and a model
+    asked to choose will sometimes improve a sentence into something
+    the recording does not support.
+
+    Two guards, both cheap:
+
+    A timestamp it did not receive means the point is not from this
+    episode, so the point goes. That catches a fabricated bullet
+    outright, because a made-up point cannot carry a real "at".
+
+    A [CHECK] that went missing means an unverified name was rewritten
+    into a plain claim -- the exact edit that turns "Key Bell [CHECK]"
+    into "Keely Bell" with nothing left to tell the reviewer it was a
+    guess. The original wording is put back for that point.
+    """
+    if len(bullets) < 2:
+        return bullets
+
+    given = {}
+    for b in bullets:
+        given.setdefault((b.get("at") or "").strip(), b)
+
+    lines = "\n".join(
+        f'[{(b.get("at") or "").strip()}] {(b.get("point") or "").strip()}'
+        for b in bullets)
+    try:
+        rsp = complete([
+            {"role": "system", "content": DISTIL_PROMPT},
+            {"role": "user", "content": f"Video: {title}\n\n{lines}"}])
+        kept = json.loads(rsp.choices[0].message.content).get("bullets", [])
+    except Exception as e:
+        print(f"  could not edit the draft down ({type(e).__name__}); "
+              f"keeping all {len(bullets)} points", file=sys.stderr)
+        return bullets
+
+    out, seen = [], set()
+    for b in kept:
+        at = (b.get("at") or "").strip()
+        source = given.get(at)
+        if source is None:
+            print(f"  dropped a point at {at or '??'} -- no window "
+                  f"reported anything there", file=sys.stderr)
+            continue
+        if at in seen:
+            continue
+        seen.add(at)
+        point = (b.get("point") or "").strip()
+        if "CHECK" in (source.get("point") or "") and "CHECK" not in point:
+            print(f"  {at}: the edit dropped a [CHECK]; keeping the "
+                  f"original wording", file=sys.stderr)
+            point = source.get("point")
+        entry = {"at": at, "point": point or source.get("point")}
+        if b.get("key") is True:
+            entry["key"] = True
+        out.append(entry)
+
+    if not out:
+        print("  the edit returned nothing usable; keeping all "
+              f"{len(bullets)} points", file=sys.stderr)
+        return bullets
+
+    out.sort(key=lambda b: _as_seconds(b.get("at")))
+    print(f"  {len(bullets)} point(s) from the windows -> {len(out)} "
+          f"after editing", file=sys.stderr)
+    return out
+
+
+def _as_seconds(at):
+    parts = str(at or "").split(":")
+    try:
+        return sum(int(p) * 60 ** i for i, p in enumerate(reversed(parts)))
+    except ValueError:
+        return 0
 
 
 def stamp(seconds):
@@ -318,33 +513,33 @@ def windows(segments, span=WINDOW):
 
 
 def draft(video_id, title, published):
-    import openai
+    # complete() does the importing now; this stays as the early check
+    # so a missing key fails before the transcript is fetched rather
+    # than after.
     if not os.environ.get("OPENAI_API_KEY"):
         sys.exit("OPENAI_API_KEY is not set in this shell.")
     people, terms = roster(), roster("terms")
     print(f"  roster: {len(people)} name(s), {len(terms)} term(s)",
           file=sys.stderr)
-    segs = transcript(video_id)
+    segs, caption_kind = transcript(video_id)
     parts = windows(segs)
-    print(f"  {len(segs)} caption lines, {stamp(segs[-1]['start'])} long, "
-          f"{len(parts)} window(s)", file=sys.stderr)
+    print(f"  {len(segs)} {caption_kind} caption lines, "
+          f"{stamp(segs[-1]['start'])} long, {len(parts)} window(s)",
+          file=sys.stderr)
 
     bullets, topics, resolved = [], [], []
     for n, part in enumerate(parts, 1):
         lo, hi = stamp(part[0]["start"]), stamp(part[-1]["start"])
         print(f"  window {n}/{len(parts)}  {lo}-{hi}", end="\r",
               file=sys.stderr)
-        rsp = openai.chat.completions.create(
-            model=MODEL,
-            messages=[{"role": "system", "content": PROMPT},
-                      {"role": "user", "content":
-                       f"People at this Local:\n{roster_block(people)}\n\n"
-                       f"Plant terms:\n{terms_block(terms)}\n\n"
-                       f"Video: {title}\n"
-                       f"This window covers {lo} to {hi}.\n\n"
-                       f"{as_text(part)}"}],
-            response_format={"type": "json_object"},
-        )
+        rsp = complete(
+            [{"role": "system", "content": PROMPT},
+             {"role": "user", "content":
+              f"People at this Local:\n{roster_block(people)}\n\n"
+              f"Plant terms:\n{terms_block(terms)}\n\n"
+              f"Video: {title}\n"
+              f"This window covers {lo} to {hi}.\n\n"
+              f"{as_text(part)}"}])
         body = json.loads(rsp.choices[0].message.content)
         for b in body.get("bullets", []):
             # One window cannot see the episode, so it cannot know its
@@ -368,6 +563,16 @@ def draft(video_id, title, published):
             return 0
 
     bullets.sort(key=seconds)
+
+    # The windows have each seen a slit. This is the first time anything
+    # here sees the episode, so it is where repetition and padding can
+    # actually be removed -- and where "which of these matters most" is
+    # a question that can be asked at all.
+    bullets = distil(bullets, title)
+
+    # After the edit, not before: the editor may merge two points into
+    # one sentence, and a number that survives a merge still has to be
+    # one the roster knows.
     cut = check_phones(bullets, people)
     for num in cut:
         print(f"  cut a number not in the roster: {num}", file=sys.stderr)
@@ -387,6 +592,10 @@ def draft(video_id, title, published):
         "bullets": bullets,
         "topics": uniq,
         "resolved": resolved,
+        # Recorded because it changes how hard a reviewer has to look.
+        # Machine captions invent proper nouns; the uploader's own
+        # usually do not.
+        "captions": caption_kind,
     }
 
 
