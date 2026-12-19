@@ -767,6 +767,18 @@ def approve(video_id):
               file=sys.stderr)
         return 1
 
+    # Deleting "[CHECK]" by hand leaves what it was sitting in: a space
+    # before the full stop, or two spaces mid-sentence. The reviewer is
+    # listening to a recording, not proofreading, and "a deep clean of
+    # the bathrooms ." went out to members on 19 December. Tidied here
+    # because this is the last place the text is touched before anyone
+    # reads it.
+    for b in entry.get("bullets", []):
+        point = (b.get("point") or "")
+        point = re.sub(r"[ \t]{2,}", " ", point)
+        point = re.sub(r"\s+([.,;:!?])", r"\1", point)
+        b["point"] = point.strip()
+
     print(f"{entry.get('title', '(untitled)')}  ({video_id})")
     keyed = [b for b in entry.get("bullets", []) if b.get("key") is True]
     if keyed:

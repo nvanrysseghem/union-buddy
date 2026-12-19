@@ -2729,3 +2729,30 @@ class _FakeRsp:
     choices = [type("C", (), {"message": type(
         "M", (), {"content": '{"bullets": [], "topics": [], '
                              '"resolved": []}'})()})()]
+
+
+def test_approving_tidies_what_removing_a_marker_left_behind():
+    """"a deep clean of the bathrooms ." reached members on 19 December.
+
+    Deleting "[CHECK]" by hand leaves the space it sat in. The reviewer
+    is listening to a recording, not proofreading, and this is the last
+    place the text is touched before anyone reads it.
+    """
+    d = load_drafter()
+    import tempfile
+    from pathlib import Path as _P
+    with tempfile.TemporaryDirectory() as tmp:
+        out = _P(tmp) / "podcast.json"
+        out.write_text(json.dumps({"episodes": [{
+            "id": "tidytidytid", "title": "T", "published": "2026-12-19",
+            "reviewed": False, "bullets": [
+                {"at": "1:00", "point": "A deep clean of the bathrooms ."},
+                {"at": "2:00", "point": "Two  spaces mid sentence."},
+                {"at": "3:00", "point": "  Leading and trailing  "}]}]}))
+        d.OUT = out
+        assert d.approve("tidytidytid") == 0
+        got = [b["point"] for b in
+               json.loads(out.read_text())["episodes"][0]["bullets"]]
+    assert got == ["A deep clean of the bathrooms.",
+                   "Two spaces mid sentence.",
+                   "Leading and trailing"], got
