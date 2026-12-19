@@ -2462,7 +2462,7 @@ def test_a_point_from_a_timestamp_no_window_reported_is_dropped():
     fake_complete(d, {"bullets": [
         {"at": "1:42", "point": "The plant is idled for one week."},
         {"at": "33:00", "point": "A second shift is being added."}]})
-    out = d.distil(WINDOWED, "Plant Conditions")
+    out = d.distil(WINDOWED, ["downtime"], "Plant Conditions")[0]
     assert [b["at"] for b in out] == ["1:42"]
     assert "second shift" not in " ".join(b["point"] for b in out)
 
@@ -2478,7 +2478,7 @@ def test_an_edit_that_drops_a_check_marker_keeps_the_original_wording():
     d = load_drafter()
     fake_complete(d, {"bullets": [
         {"at": "11:49", "point": "Michael Spencer asked about the shift."}]})
-    out = d.distil(WINDOWED, "Plant Conditions")
+    out = d.distil(WINDOWED, ["downtime"], "Plant Conditions")[0]
     assert out[0]["point"] == "Michael Spencer [CHECK] asked about the shift."
 
 
@@ -2487,7 +2487,7 @@ def test_an_edit_that_keeps_the_marker_may_still_shorten():
     fake_complete(d, {"bullets": [
         {"at": "11:49", "point": "Michael Spencer [CHECK] asked the manager "
                                  "about the shift."}]})
-    out = d.distil(WINDOWED, "Plant Conditions")
+    out = d.distil(WINDOWED, ["downtime"], "Plant Conditions")[0]
     assert out[0]["point"].endswith("about the shift.")
     assert "the manager" in out[0]["point"]
 
@@ -2496,7 +2496,7 @@ def test_the_draft_survives_the_editor_failing():
     """A drafting run must not lose its work because one call broke."""
     d = load_drafter()
     fake_complete(d, boom=RuntimeError("503"))
-    out = d.distil(WINDOWED, "Plant Conditions")
+    out = d.distil(WINDOWED, ["downtime"], "Plant Conditions")[0]
     assert out == WINDOWED
 
 
@@ -2504,7 +2504,7 @@ def test_an_editor_that_returns_nothing_usable_is_ignored():
     """Better fifteen padded points than none at all."""
     d = load_drafter()
     fake_complete(d, {"bullets": [{"at": "99:99", "point": "Invented."}]})
-    assert d.distil(WINDOWED, "Plant Conditions") == WINDOWED
+    assert d.distil(WINDOWED, ["downtime"], "Plant Conditions")[0] == WINDOWED
 
 
 def test_the_kept_points_come_back_in_time_order():
@@ -2513,7 +2513,7 @@ def test_the_kept_points_come_back_in_time_order():
         {"at": "11:49", "point": "Michael Spencer [CHECK] asked."},
         {"at": "1:42", "point": "The plant is idled for one week.",
          "key": True}]})
-    out = d.distil(WINDOWED, "Plant Conditions")
+    out = d.distil(WINDOWED, ["downtime"], "Plant Conditions")[0]
     assert [b["at"] for b in out] == ["1:42", "11:49"]
     assert out[0].get("key") is True
     assert "key" not in out[1]
@@ -2525,7 +2525,7 @@ def test_one_point_is_left_alone():
     called = []
     d.complete = lambda m: called.append(m)
     one = [{"at": "1:42", "point": "The plant is idled."}]
-    assert d.distil(one, "x") == one
+    assert d.distil(one, ["downtime"], "x") == (one, ["downtime"])
     assert not called
 
 
@@ -2581,3 +2581,89 @@ def test_a_real_error_is_not_swallowed_as_a_temperature_problem():
             raise AssertionError("a real failure was swallowed")
     finally:
         sys.modules.pop("openai", None)
+
+
+def test_the_editor_merges_the_windows_topics():
+    """Thirteen topics for one episode, because each window named its
+    own without seeing the others. Topics are how a member finds an
+    episode by subject, and a list that long is not findable."""
+    d = load_drafter()
+    many = ["one-week plant downtime", "work plan during downtime",
+            "shift and manpower changes", "plants going idle",
+            "bathrooms and hallway cleanup", "FMA layoff release"]
+    fake_complete(d, {"bullets": [
+        {"at": "1:42", "point": "The plant is idled for one week."},
+        {"at": "7:14", "point": "The committee is talking to management."}],
+        "topics": ["downtime", "manpower", "plant conditions"]})
+    _, topics = d.distil(WINDOWED, many, "Plant Conditions")
+    assert topics == ["downtime", "manpower", "plant conditions"]
+
+
+def test_the_windows_topics_survive_an_editor_that_returns_none():
+    d = load_drafter()
+    fake_complete(d, {"bullets": [
+        {"at": "1:42", "point": "The plant is idled for one week."},
+        {"at": "7:14", "point": "The committee is talking to management."}]})
+    _, topics = d.distil(WINDOWED, ["downtime"], "x")
+    assert topics == ["downtime"]
+
+
+def test_a_substitution_that_changed_nothing_is_not_shown():
+    """Nine of thirteen entries were "Dan -> Dan". A reviewer skims a
+    list like that instead of reading it, and the two that matter are
+    somewhere inside."""
+    d = load_drafter()
+    entry = {"resolved": [
+        {"heard": "Dan", "wrote": "Dan", "listed": False},
+        {"heard": "Mr. Mims", "wrote": "Mr. Mims", "listed": False},
+        {"heard": "international", "wrote": "International", "listed": False},
+        {"heard": "Princess", "wrote": "Princess [CHECK]", "listed": False},
+        {"heard": "Jabbron", "wrote": "Jebraun Wilson", "listed": True},
+        {"heard": "Stalantis", "wrote": "Stellantis", "listed": False},
+    ]}
+    kept = [r["heard"] for r in d.substitutions(entry)]
+    assert kept == ["Jabbron", "Stalantis"], kept
+
+
+def test_redrafting_an_approved_episode_is_refused(tmp_path, monkeypatch):
+    """An hour of review, gone to a command that looks like a fetch.
+
+    draft replaces the entry outright. On an approved episode that
+    throws away the corrections, the cleared [CHECK] markers, and the
+    episode's visibility to members -- and nothing about typing
+    'draft <id>' suggests any of that.
+    """
+    d = load_drafter()
+    out = tmp_path / "podcast.json"
+    out.write_text(json.dumps({"episodes": [
+        {"id": "approved123", "title": "October", "reviewed": True,
+         "bullets": [{"at": "1:00", "point": "A checked point."}]},
+        {"id": "draft000000", "title": "Draft", "reviewed": False,
+         "bullets": []}]}))
+    monkeypatch.setattr(d, "OUT", out)
+
+    code = None
+    try:
+        d.main(["draft", "approved123"])
+    except SystemExit as e:
+        code = e.code
+    assert isinstance(code, str) and "already approved" in code
+    assert "--force" in code
+
+    # An unreviewed draft is replaced without ceremony, as before.
+    # Stubbed rather than allowed to run: the first version of this let
+    # it fall through to a real transcript fetch, which made the suite
+    # reach out to youtube.com and take eight seconds to do it.
+    reached = []
+
+    def stop(_video_id):
+        reached.append(True)
+        raise RuntimeError("got past the guard")
+    monkeypatch.setattr(d, "transcript", stop)
+    monkeypatch.setenv("OPENAI_API_KEY", "x")
+    try:
+        d.main(["draft", "draft000000", "--title", "Draft",
+                "--published", "2026-12-19"])
+    except RuntimeError:
+        pass
+    assert reached, "an unreviewed draft should not be refused"

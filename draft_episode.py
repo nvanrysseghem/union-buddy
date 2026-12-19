@@ -179,8 +179,16 @@ layoff, somewhere they have to be. Three at the very most, usually one \
 or two, and none at all if the episode was quiet. These lead the \
 summary and everything else sits behind a second tap.
 
+Also name what the episode was about, as 3 to 6 short topics. These \
+are how a member finds the episode later by subject, so use the words \
+they would use -- "layoffs", "vacation", "skilled trades" -- not a \
+heading you have invented for it. Each window named its own topics \
+without seeing the others, so you will be given a long and repetitive \
+list; merge it.
+
 Return JSON only:
-{"bullets": [{"at": "mm:ss", "point": "...", "key": true|false}]}"""
+{"bullets": [{"at": "mm:ss", "point": "...", "key": true|false}],
+ "topics": ["short topic", ...]}"""
 
 
 ROSTER = Path(os.environ.get("ROSTER_FILE", "roster.json"))
@@ -393,7 +401,26 @@ def complete(messages):
     return openai.chat.completions.create(**kwargs)
 
 
-def distil(bullets, title):
+def substitutions(entry):
+    """The name decisions a reviewer actually has to make.
+
+    The model reports every proper noun it considered, and mostly it
+    left them alone: one draft listed thirteen, of which "Dan -> Dan",
+    "Mr. Mims -> Mr. Mims" and "FMA -> FMA" were nine. A list that long
+    gets skimmed, and the two real judgement calls are somewhere inside
+    it.
+
+    A trailing [CHECK] is not a change either. The marker is already on
+    the bullet, which is where it does its work.
+    """
+    def bare(x):
+        return re.sub(r"\s*\[CHECK\]\s*$", "", str(x or "")).strip()
+
+    return [r for r in entry.get("resolved", [])
+            if bare(r.get("heard")).lower() != bare(r.get("wrote")).lower()]
+
+
+def distil(bullets, topics, title):
     """Cut the windows' candidates down to the episode's real points.
 
     Everything the model returns is checked back against what it was
@@ -414,7 +441,7 @@ def distil(bullets, title):
     guess. The original wording is put back for that point.
     """
     if len(bullets) < 2:
-        return bullets
+        return bullets, topics
 
     given = {}
     for b in bullets:
@@ -423,15 +450,19 @@ def distil(bullets, title):
     lines = "\n".join(
         f'[{(b.get("at") or "").strip()}] {(b.get("point") or "").strip()}'
         for b in bullets)
+    asked = (f"Video: {title}\n\n{lines}\n\n"
+             f"Topics the windows named: {'; '.join(topics)}")
     try:
         rsp = complete([
             {"role": "system", "content": DISTIL_PROMPT},
-            {"role": "user", "content": f"Video: {title}\n\n{lines}"}])
-        kept = json.loads(rsp.choices[0].message.content).get("bullets", [])
+            {"role": "user", "content": asked}])
+        body = json.loads(rsp.choices[0].message.content)
+        kept = body.get("bullets", [])
+        merged = [t for t in body.get("topics", []) if str(t).strip()]
     except Exception as e:
         print(f"  could not edit the draft down ({type(e).__name__}); "
               f"keeping all {len(bullets)} points", file=sys.stderr)
-        return bullets
+        return bullets, topics
 
     out, seen = [], set()
     for b in kept:
@@ -457,12 +488,14 @@ def distil(bullets, title):
     if not out:
         print("  the edit returned nothing usable; keeping all "
               f"{len(bullets)} points", file=sys.stderr)
-        return bullets
+        return bullets, topics
 
     out.sort(key=lambda b: _as_seconds(b.get("at")))
     print(f"  {len(bullets)} point(s) from the windows -> {len(out)} "
           f"after editing", file=sys.stderr)
-    return out
+    if len(merged) != len(topics):
+        print(f"  {len(topics)} topic(s) -> {len(merged)}", file=sys.stderr)
+    return out, (merged or topics)
 
 
 def _as_seconds(at):
@@ -568,7 +601,7 @@ def draft(video_id, title, published):
     # here sees the episode, so it is where repetition and padding can
     # actually be removed -- and where "which of these matters most" is
     # a question that can be asked at all.
-    bullets = distil(bullets, title)
+    bullets, topics = distil(bullets, topics, title)
 
     # After the edit, not before: the editor may merge two points into
     # one sentence, and a number that survives a merge still has to be
@@ -709,7 +742,7 @@ def approve(video_id):
     return 0
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser(
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -722,11 +755,14 @@ def main():
     d.add_argument("--published", default="",
                    help="skip the channel feed and use this date "
                         "(YYYY-MM-DD); needs --title too")
+    d.add_argument("--force", action="store_true",
+                   help="re-draft an episode that is already approved, "
+                        "throwing away the review")
     a = sub.add_parser("approve",
                        help="release a checked draft to members")
     a.add_argument("video", nargs="?", default="",
                    help="video id or URL; omit to list what is waiting")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
 
     if args.cmd == "list":
         have = {e["id"] for e in load().get("episodes", [])}
@@ -737,6 +773,27 @@ def main():
 
     if args.cmd == "approve":
         return approve(args.video)
+
+    # Re-drafting replaces the entry outright, review and all. An hour
+    # of listening against a recording, corrections typed in by hand
+    # and every [CHECK] cleared, gone to a command that looks like it
+    # only fetches something. It is the obvious way to lose that work,
+    # and the obvious thing to do about it is ask first.
+    if args.cmd == "draft":
+        want = args.video.rsplit("/", 1)[-1].rsplit("=", 1)[-1]
+        for e in load().get("episodes", []):
+            if e.get("id") == want and e.get("reviewed") is True \
+                    and not args.force:
+                sys.exit(
+                    f"{want} is already approved and members can see it:\n"
+                    f"  {e.get('title', '(untitled)')} "
+                    f"({len(e.get('bullets', []))} points)\n"
+                    f"\nRe-drafting replaces it with a fresh unreviewed "
+                    f"draft, so the corrections\nand the cleared [CHECK] "
+                    f"markers go with it, and members stop seeing the\n"
+                    f"episode until it is reviewed again.\n"
+                    f"\nIf that is what you want:\n"
+                    f"  python3 draft_episode.py draft {want} --force")
 
     vid = args.video
     m = re.search(r"(?:v=|youtu\.be/|/live/)([A-Za-z0-9_-]{11})", vid)
@@ -769,8 +826,17 @@ def main():
     print(f"topics: {', '.join(entry['topics'])}\n")
     for b in entry["bullets"]:
         print(f"  {b.get('at', '?'):>6}  {b.get('point', '')}")
-    guesses = [r for r in entry.get("resolved", []) if not r.get("listed")]
-    listed = [r for r in entry.get("resolved", []) if r.get("listed")]
+    # "Mr. Mims -> Mr. Mims", "Dan -> Dan", "FMA -> FMA", "international
+    # -> International". The model reports every proper noun it
+    # considered, and most of those it left alone. Thirteen entries of
+    # which nine changed nothing is a list a reviewer skims instead of
+    # reads, and the two that matter are in there somewhere.
+    #
+    # A trailing [CHECK] is not a change either: the marker is already
+    # on the bullet, which is where it does its work.
+    real = substitutions(entry)
+    guesses = [r for r in real if not r.get("listed")]
+    listed = [r for r in real if r.get("listed")]
     if listed:
         print("  names the roster knew:")
         for r in listed:
