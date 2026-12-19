@@ -19,115 +19,77 @@
       "title": "Plant Conditions",
       "published": "2026-12-18",
       "url": "https://www.youtube.com/watch?v=MMr8mHYnLVo",
-      "reviewed": true,
+      "reviewed": false,
       "bullets": [
         {
-          "at": "1:42",
-          "point": "The plant is said to be idled for one week, scheduled for the week of the 4th to the 11th, and the speaker calls it a layoff. "
+          "at": "01:42",
+          "point": "The plant is scheduled for one week down, the week of the 4th to the 11th, as a layoff. [CHECK]",
+          "key": true
         },
         {
-          "at": "7:14",
-          "point": "The committee is talking with management to find out what will happen during that week, including who is working. "
+          "at": "12:13",
+          "point": "Mike Spencer said the plant is not losing the shift as of today, and there will be some reduction in bill numbers but nothing overly major. [CHECK]",
+          "key": true
         },
         {
-          "at": "8:46",
-          "point": "The speaker says the recent transportation secretary visit and the Trump video do not change what happened, and he wants support for the membership and for jobs to come back from Mexico. "
-        },
-        {
-          "at": "10:00",
-          "point": "The speaker says Canadian auto workers fought to get their plant back online, and the local is not going to sit still and let the company close this plant ."
-        },
-        {
-          "at": "11:49",
-          "point": "Michael Spencer says he went into the plant at 7 a.m. and asked the plant manager if the plant was losing the shift, seeing major reductions, or looking at downtime. He says the answer was no as of today, but there will be some reduction in bill numbers, nothing major ."
-        },
-        {
-          "at": "16:10",
-          "point": "Management is said to be looking at no Saturdays and no weekend work for the year, with everything based on 40 hours right now. The speaker also says skilled trades changes are being talked about, with a meeting tomorrow ."
-        },
-        {
-          "at": "21:58",
-          "point": "Training that had been set up got pulled back after layoff talk. The talks are still going on, with the table meeting set for Friday and Monday before Christmas break. "
-        },
-        {
-          "at": "24:13",
-          "point": "Members are being told to come to work, stop smoking and drinking on the property, and stop the other conduct that is getting people put out. "
-        },
-        {
-          "at": "28:53",
-          "point": "Don't take pictures of yourself or the product in the plant, they are checking social media, and that can get someone put out of the plant. "
-        },
-        {
-          "at": "31:38",
-          "point": "Talk with international about Mexico and Hemi engine work. The concern is Hemi production is not where it should be, and work should be built here in the United States rather than sent over there. "
+          "at": "22:18",
+          "point": "The company is going back to the table Friday and Monday, and the holiday days are still tentatively on paper, but the line is stopping every day because there are not enough transmissions. [CHECK]",
+          "key": true
         },
         {
           "at": "32:35",
-          "point": "The union is sending a request for information to the company on dual source so it can get a written commitment beyond the contract. The point raised is that if there is a reduction in the plant, vehicles built in Mexico are supposed to cease, not just overflow. "
+          "point": "International is sending a request for information to the company on the Mexico dual-source issue, to get a written commitment beyond the contract. [CHECK]"
         },
         {
-          "at": "35:02",
-          "point": "Mike says trades for next week will not all get to work because the trades are not showing up to do the projects. Contractors will be in the building doing the work, and he says the local has fought against that. "
+          "at": "35:25",
+          "point": "Mike said the trades will not all get to work next week for the holiday week, and contractors will be in the building doing their work. [CHECK]"
         },
         {
-          "at": "42:45",
-          "point": "EAP reps were told to keep letting people know the EAP is there, and members were urged to use those benefits for help and resources. "
+          "at": "39:21",
+          "point": "The stewards are working to get more information from supervisors before HR gets involved, and there is selective enforcement of rules at the plant. [CHECK]"
         },
         {
           "at": "47:43",
-          "point": "The crosswalk at the post office gate will keep getting checked after somebody was badly injured there, and the main hallway smell issue was brought to Dan for cleanup. "
+          "point": "Plant business on the crosswalk at the post office gate. A badly injured person is why people are being sent across with the trucks, and the crosswalk will keep getting checked in and out."
         },
         {
-          "at": "48:22",
-          "point": "Ice machines in Subway were cleaned, the apartment ice machines are on the list, and the running hot water in the restrooms, hallway furniture, hallway painting, parking lot cleaning, and deep cleaning the bathrooms are all on the to-do list. "
+          "at": "48:10",
+          "point": "Main hallway smells are being looked at. Mr. Mims and Dan were told, and maintenance is supposed to clean it out. The ice machines in Subway and the apartments are on the list, along with hot water in the restrooms, hallway furniture, painting, parking lot cleaning, and a deep clean of the bathrooms [CHECK]."
+        },
+        {
+          "at": "49:28",
+          "point": "When people are FMA laid out, they need to be released by a member of management. Telling a team leader is not enough if management says they did not let the person go."
         }
       ],
       "topics": [
-        "plant downtime and layoff",
-        "jobs, product, and Mexico",
-        "plant job security and possible cuts",
-        "hours, overtime, and weekend work",
-        "layoff talks and work rules",
-        "shop conduct and social media",
-        "Mexico and Hemi engine work",
-        "Trades work and contractors",
-        "EAP and holiday hardship",
-        "Plant cleaning and safety fixes"
+        "one-week plant downtime",
+        "work plan during downtime",
+        "shift and manpower changes",
+        "overtime and weekend work",
+        "plants going idle",
+        "contract talks and holiday schedule",
+        "shop floor conduct and social media",
+        "Mexico dual-source",
+        "holiday week trades work",
+        "stewards and discipline",
+        "plant conditions",
+        "bathrooms and hallway cleanup",
+        "FMA layoff release"
       ],
       "resolved": [
+        {
+          "heard": "nse plants",
+          "wrote": "NSE plants",
+          "listed": false
+        },
         {
           "heard": "Stalantis",
           "wrote": "Stellantis",
           "listed": false
         },
         {
-          "heard": "Antonio Felosis",
-          "wrote": "Antonio Felosis",
-          "listed": false
-        },
-        {
-          "heard": "Carlos",
-          "wrote": "Carlos",
-          "listed": false
-        },
-        {
           "heard": "SHA",
           "wrote": "SHAP",
-          "listed": false
-        },
-        {
-          "heard": "Eric",
-          "wrote": "Eric Watters",
-          "listed": false
-        },
-        {
-          "heard": "Diamond Chrysler",
-          "wrote": "Daimler Chrysler",
-          "listed": false
-        },
-        {
-          "heard": "serverish",
-          "wrote": "severance",
           "listed": false
         },
         {
@@ -136,23 +98,18 @@
           "listed": false
         },
         {
-          "heard": "CAW",
-          "wrote": "CAW",
+          "heard": "senate manager",
+          "wrote": "senate manager",
           "listed": false
         },
         {
           "heard": "Mike",
-          "wrote": "Michael Spencer",
+          "wrote": "Mike Spencer",
           "listed": true
         },
         {
           "heard": "Jamal",
           "wrote": "Jamil Mims",
-          "listed": false
-        },
-        {
-          "heard": "Ron",
-          "wrote": "Ron",
           "listed": false
         },
         {
@@ -161,61 +118,42 @@
           "listed": true
         },
         {
-          "heard": "SHA",
-          "wrote": "SHAP",
+          "heard": "international",
+          "wrote": "International",
           "listed": false
         },
         {
-          "heard": "Stannis",
-          "wrote": "Stellantis",
-          "listed": false
-        },
-        {
-          "heard": "Mike Spencer",
-          "wrote": "Michael Spencer",
-          "listed": true
-        },
-        {
-          "heard": "Jamal",
-          "wrote": "Jamil Mims",
-          "listed": false
-        },
-        {
-          "heard": "Eric",
-          "wrote": "Eric Watters",
-          "listed": false
-        },
-        {
-          "heard": "Ricky",
-          "wrote": "Ricky Odum",
-          "listed": false
-        },
-        {
-          "heard": "Jabbrron",
-          "wrote": "Jebraun Wilson",
+          "heard": "Mike",
+          "wrote": "Mike Hudson",
           "listed": false
         },
         {
           "heard": "Mr. Mims",
-          "wrote": "Jamil Mims",
+          "wrote": "Mr. Mims",
+          "listed": false
+        },
+        {
+          "heard": "Dan",
+          "wrote": "Dan",
           "listed": false
         },
         {
           "heard": "Princess",
-          "wrote": "Princess Mincey",
+          "wrote": "Princess [CHECK]",
           "listed": false
         },
         {
           "heard": "Blake",
-          "wrote": "Blake",
+          "wrote": "Blake [CHECK]",
           "listed": false
         },
         {
-          "heard": "FMA lay out",
-          "wrote": "FMLA out",
+          "heard": "FMA",
+          "wrote": "FMA",
           "listed": false
         }
-      ]
+      ],
+      "captions": "automatic"
     },
     {
       "id": "hnk3j2V6aXQ",
