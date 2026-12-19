@@ -78,6 +78,13 @@
           </a>
         </li>
 
+        <li class="nav-item">
+          <a href="#" id="nav-updates">
+            <i class="fa-solid fa-microphone-lines"></i>
+            <span>Plant updates</span>
+          </a>
+        </li>
+
         <li class="nav-item has-submenu">
           <a href="#" class="menu-toggle" role="button" aria-expanded="false">
             <i class="fa-solid fa-book"></i>
@@ -181,6 +188,20 @@
            then overwrote, so this copy went on naming three books for weeks
            after there were seven. One copy, in one place. -->
       <div class="chat-area" id="chat"></div>
+
+      <!-- Summaries of the Local's videos. A separate view because a
+           member browsing what was said last month is doing something
+           different from asking a question, and the chat scroll is a
+           poor place to go back through. The chat still answers about
+           any episode; this is for reading rather than asking. -->
+      <section class="shelf" id="updates" hidden>
+        <header class="shelf-head">
+          <h2 class="shelf-title">Plant updates</h2>
+          <p class="shelf-sub">What was said at the Local, summarised.
+            Not the Local speaking, and not contract language.</p>
+        </header>
+        <div class="shelf-body" id="updates-body"></div>
+      </section>
 
       <!-- Member chat room -->
       <section class="room" id="room" hidden>
@@ -286,5 +307,6 @@
   <!-- Script -->
   <script src="script.js?v=20261209e"></script>
   <script type="module" src="room.js?v=20261215c"></script>
+  <script type="module" src="updates.js?v=20261219a"></script>
 </body>
 </html>

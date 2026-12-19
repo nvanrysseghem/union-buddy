@@ -2081,7 +2081,12 @@ def podcast():
             "published": e.get("published"),
             "url": e.get("url"),
             "topics": e.get("topics") or [],
-            "bullets": [{"at": b.get("at"), "point": b.get("point")}
+            # "key" rides along so the screen can lead with the points
+            # that matter, the same way the chat answer does. Without it
+            # the two surfaces would disagree about what an episode is
+            # mostly about, which is worse than either choice alone.
+            "bullets": [{"at": b.get("at"), "point": b.get("point"),
+                         "key": b.get("key") is True}
                         for b in (e.get("bullets") or [])],
         } for e in eps],
         "kind": "plant_info",

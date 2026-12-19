@@ -1426,3 +1426,173 @@ summary.source:focus-visible {
   opacity: 0.6;
   margin-bottom: 0.4rem;
 }
+
+/* ---------------------------------------------------------------- shelf --
+   Plant update summaries, as a thing to read rather than a thing to ask.
+
+   The reading surface is --page, like the books, and the type is --book:
+   these are minutes of people talking, closer to a page of the contract
+   than to the chat UI around them. The shell stays --shop-deep so the
+   view sits in the app rather than looking like a different site.
+
+   One borrowed signal: the left rule in union red is the same mark the
+   chat puts on a plant-information answer. It means the same thing in
+   both places -- stored text, no citation behind it -- and a member who
+   has learned it once should not have to learn it again. */
+.shelf {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  background: var(--shop-deep);
+}
+
+.shelf-head {
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid var(--shop-line);
+}
+.shelf-title {
+  margin: 0;
+  font-family: var(--ui);
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--on-shop);
+}
+.shelf-sub {
+  margin: 3px 0 0;
+  max-width: 34rem;
+  font-size: .78rem;
+  line-height: 1.45;
+  color: var(--steel-dim);
+}
+
+.shelf-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px var(--gutter) 28px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.shelf-item {
+  max-width: 44rem;
+  margin: 0 auto 12px;
+  background: var(--page);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+/* The whole header is the control. A date and a title with a separate
+   little chevron to one side is two targets for one intention, and the
+   smaller of them is the one a thumb misses. */
+.shelf-open {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas: "when count" "name name";
+  gap: 2px 12px;
+  width: 100%;
+  padding: 14px 16px;
+  background: none;
+  border: 0;
+  border-left: 3px solid var(--union);
+  text-align: left;
+  font-family: var(--ui);
+  cursor: pointer;
+}
+.shelf-open:hover { background: var(--page-edge); }
+.shelf-open:focus-visible {
+  outline: 2px solid var(--union-ink);
+  outline-offset: -2px;
+}
+.shelf-when {
+  grid-area: when;
+  font-size: .74rem;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--note);
+}
+.shelf-count {
+  grid-area: count;
+  align-self: center;
+  font-size: .74rem;
+  color: var(--note);
+  white-space: nowrap;
+}
+.shelf-name {
+  grid-area: name;
+  font-family: var(--book);
+  font-size: 1.12rem;
+  line-height: 1.3;
+  color: var(--ink);
+}
+.shelf-open[aria-expanded="true"] { background: var(--page-edge); }
+
+.shelf-panel {
+  padding: 2px 16px 16px;
+  border-left: 3px solid var(--union);
+}
+.shelf-points {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.shelf-point {
+  display: flex;
+  gap: 10px;
+  padding: 9px 0;
+  border-top: 1px solid var(--page-edge);
+  font-family: var(--book);
+  font-size: .97rem;
+  line-height: 1.5;
+  color: var(--ink);
+}
+/* Fixed width so the sentences start on one line down the left, which is
+   what makes a list of fifteen scannable rather than ragged. */
+.shelf-at,
+.shelf-at-plain {
+  flex: none;
+  width: 3.4rem;
+  font-family: var(--ui);
+  font-size: .8rem;
+  padding-top: .15rem;
+  font-variant-numeric: tabular-nums;
+}
+.shelf-at { color: var(--union-ink); }
+.shelf-at-plain { color: var(--note); }
+.shelf-said { min-width: 0; }
+
+.shelf-more,
+.shelf-watch {
+  display: inline-block;
+  margin-top: 12px;
+  padding: 8px 13px;
+  border: 1px solid var(--page-edge);
+  border-radius: var(--radius);
+  background: none;
+  font-family: var(--ui);
+  font-size: .8rem;
+  color: var(--ink-soft);
+  text-decoration: none;
+  cursor: pointer;
+}
+.shelf-more:hover,
+.shelf-watch:hover { background: var(--page-edge); }
+.shelf-watch { margin-left: 8px; }
+
+.shelf-note {
+  max-width: 44rem;
+  margin: 14px auto 0;
+  font-family: var(--ui);
+  font-size: .78rem;
+  line-height: 1.5;
+  color: var(--steel-dim);
+}
+
+@media (min-width: 768px) {
+  /* 9.5rem, because "18 December 2026" wrapped at 7.5 and a date
+     broken over two lines drags the title off the baseline. */
+  .shelf-open { grid-template-columns: 9.5rem 1fr auto;
+                grid-template-areas: "when name count";
+                align-items: baseline; gap: 0 16px; }
+  .shelf-when { padding-top: .2rem; }
+}
