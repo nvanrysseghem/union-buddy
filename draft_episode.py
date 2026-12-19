@@ -237,6 +237,52 @@ def roster_block(people):
     return "\n".join(out)
 
 
+def shared_first_names(people):
+    """First names more than one person at this Local answers to.
+
+    "Mike" is not a garbled name the roster can repair -- it is a
+    correct one belonging to Michael Spencer, Mike Hudson and Michael
+    Suchota. On 19 December one episode said "Mike" twice and meant
+    the President the first time and the Division 6 committeeman the
+    second; the draft guessed both, and happened to get both right.
+
+    Aliasing the bare form to either of them would be worse than
+    useless: every later "Mike" would come out as that person, with
+    the [CHECK] removed, which is a wrong attribution printed as a
+    fact. So the names are collected and the model is told to treat
+    them as ambiguous by construction.
+    """
+    seen = {}
+    for p in people:
+        forms = [p.get("name", "")] + list(p.get("aliases") or [])
+        for form in forms:
+            first = str(form).strip().split(" ")[0]
+            if len(first) < 2:
+                continue
+            seen.setdefault(first.lower(), set()).add(p.get("name"))
+    out = {}
+    for first, names in seen.items():
+        if len(names) > 1:
+            out[first] = sorted(n for n in names if n)
+    return out
+
+
+def ambiguous_block(people):
+    shared = shared_first_names(people)
+    if not shared:
+        return ""
+    lines = [f"- \"{first.title()}\" could be: " + ", ".join(names)
+             for first, names in sorted(shared.items())]
+    return ("\n\nFIRST NAMES THAT BELONG TO MORE THAN ONE PERSON HERE. "
+            "If the\ntranscript gives only one of these and no surname, you "
+            "do NOT know\nwhich person is meant. Say the first name as "
+            "heard, mark it [CHECK],\nand list the candidates in "
+            "\"resolved\". Use a full name only when the\nspeaker gave "
+            "one, or when what is being discussed makes it certain --\n"
+            "and mark it [CHECK] even then.\n"
+            + "\n".join(lines))
+
+
 def check_phones(bullets, people):
     """A number reaches a member only if the roster has those digits.
 
@@ -568,7 +614,8 @@ def draft(video_id, title, published):
         rsp = complete(
             [{"role": "system", "content": PROMPT},
              {"role": "user", "content":
-              f"People at this Local:\n{roster_block(people)}\n\n"
+              f"People at this Local:\n{roster_block(people)}"
+              f"{ambiguous_block(people)}\n\n"
               f"Plant terms:\n{terms_block(terms)}\n\n"
               f"Video: {title}\n"
               f"This window covers {lo} to {hi}.\n\n"
