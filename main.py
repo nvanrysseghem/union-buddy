@@ -479,6 +479,48 @@ PODCAST_RE = re.compile(
     r"|episode\s+summary"
     r")\b", re.IGNORECASE)
 
+# Asking for the shelf rather than a book: which episodes exist.
+PODCAST_LIST_RE = re.compile(
+    r"\b("
+    r"(?:other|past|previous|older|earlier|all|every|which|what)\s+"
+    r"(?:the\s+)?(?:podcast\s+)?episodes?"
+    r"|episode\s+list|list\s+(?:of\s+)?episodes?"
+    r"|what\s+(?:else|other)\s+is\s+there"
+    r")\b", re.IGNORECASE)
+
+# Asking for the whole of one episode rather than the opening points.
+#
+# Deliberately loose. The first version wanted "all of the points" and
+# missed "give me all of the latest podcast", which is how a person
+# actually says it. The two failures are not symmetrical: matching too
+# eagerly shows a member more of an episode than they asked for, and
+# matching too little strands them with five bullets and no way
+# through. The list check runs before this one, so "all episodes" is
+# still the shelf rather than one long episode.
+PODCAST_ALL_RE = re.compile(
+    r"\b(all|everything|every|rest|whole|full|complete|entire"
+    r"|more\s+(?:points?|detail))\b", re.IGNORECASE)
+
+MONTHS = ("january february march april may june july august september "
+          "october november december").split()
+
+# How many points a summary leads with. Fifteen bullets is a wall on a
+# phone, and the member who wants all fifteen can say so -- which is the
+# same bargain the rest of the app makes.
+SHORT_BULLETS = int(os.environ.get("PODCAST_SHORT_BULLETS", "5"))
+
+# Words too common to tell two episodes apart. Every episode is about
+# the plant, the union, the local and the members, so matching on those
+# would hand back whichever happened to say "plant" most.
+PODCAST_STOP = frozenset("""
+a an and are as at be been but by can did do does for from get got had
+has have he her him his how i if in is it its me my no not of on or our
+out say said she so than that the their them then there these they this
+to up was we were what when where which who will with would you your
+about does episode podcast plant local union member members meeting
+said says speaker told talk talked
+""".split())
+
 
 def seconds(stamp):
     """"32:36" -> 1956, so a timestamp can be tapped.
@@ -511,42 +553,188 @@ def at_link(url, stamp):
     return f"[{stamp}]({url}{joiner}t={secs}s)"
 
 
-def podcast_answer(limit=1):
-    """The newest reviewed episode, as bullets a member can scan.
+def podcast_words(text):
+    """Content words of a question or a summary, for matching."""
+    return {w for w in re.findall(r"[a-z0-9']{3,}", (text or "").lower())
+            if w not in PODCAST_STOP}
+
+
+def episode_matches(question, episodes):
+    """Episodes ranked by how much of the question they actually answer.
+
+    Scored against the bullet text, not the topics list. The drafter
+    writes topics and they read like a model's notes to itself --
+    "2028 and accountability", "medical/attendance, transfers, and job
+    cuts" -- so a member's word lands in them only by luck. The bullets
+    are what the member will read, which makes them the honest thing to
+    search, and the title and topics are worth a point on top.
+
+    Returns [(score, episode)] best first, nothing scoring zero.
+    """
+    asked = podcast_words(question)
+    if not asked:
+        return []
+    ranked = []
+    for e in episodes:
+        body = " ".join(
+            [(b.get("point") or "") for b in e.get("bullets") or []]
+            + [e.get("title") or ""] + list(e.get("topics") or []))
+        hits = asked & podcast_words(body)
+        if not hits:
+            continue
+        # A word in the title or topics says what the episode is ABOUT;
+        # the same word buried in one bullet says only that it came up.
+        heading = podcast_words(
+            (e.get("title") or "") + " " + " ".join(e.get("topics") or []))
+        score = len(hits) + len(hits & heading)
+        ranked.append((score, e))
+    ranked.sort(key=lambda se: (-se[0], se[1].get("published") or ""))
+    return ranked
+
+
+def episode_for_month(question, episodes):
+    """"the October one", "December 17" -> that episode."""
+    low = (question or "").lower()
+    for e in episodes:
+        when = e.get("published") or ""
+        parts = when.split("-")
+        if len(parts) != 3:
+            continue
+        year, month, day = parts
+        name = MONTHS[int(month) - 1] if month.isdigit() and \
+            1 <= int(month) <= 12 else ""
+        if not name or name not in low:
+            continue
+        # A month alone is enough when only one episode falls in it;
+        # when two do, the day has to decide, and without one we would
+        # be guessing which of them the member meant.
+        same = [x for x in episodes
+                if (x.get("published") or "")[:7] == when[:7]]
+        if len(same) == 1:
+            return e
+        if re.search(rf"\b{int(day)}(?:st|nd|rd|th)?\b", low):
+            return e
+    return None
+
+
+def episode_block(e, full=False):
+    """One episode as a member reads it. Short by default."""
+    out = []
+    when = e.get("published")
+    title = e.get("title") or "Plant update"
+    out.append(f"**{title}**" + (f" \u2014 {when}" if when else ""))
+
+    url = e.get("url")
+    bullets = [b for b in (e.get("bullets") or [])
+               if (b.get("point") or "").strip()]
+
+    # A human can mark the points that matter; until someone has, the
+    # opening ones stand in and the wording says so rather than
+    # implying a judgement nobody made.
+    keyed = [b for b in bullets if b.get("key") is True]
+    if full or len(bullets) <= SHORT_BULLETS:
+        shown, rest, picked = bullets, 0, False
+    elif keyed:
+        shown = keyed[:SHORT_BULLETS]
+        rest, picked = len(bullets) - len(shown), True
+    else:
+        shown = bullets[:SHORT_BULLETS]
+        rest, picked = len(bullets) - len(shown), False
+
+    lines = []
+    for b in shown:
+        point = (b.get("point") or "").strip()
+        stamp = at_link(url, (b.get("at") or "").strip())
+        lines.append(f"- {stamp} \u2014 {point}" if stamp else f"- {point}")
+    if lines:
+        out.append("\n".join(lines))
+
+    if rest:
+        which = "The points" if picked else f"The first {len(shown)}"
+        out.append(f"{which} of {len(bullets)}. Ask for the rest and "
+                   f"I'll give you the whole episode.")
+    if url:
+        out.append(f"[Watch the episode]({url})")
+    return out
+
+
+def episode_list_answer(episodes):
+    """The shelf: what there is to ask for."""
+    out = ["**Local 1700 podcast \u2014 summaries on file**"]
+    lines = []
+    for e in episodes:
+        when = e.get("published") or ""
+        title = e.get("title") or "Plant update"
+        url = e.get("url")
+        name = f"[{title}]({url})" if url else title
+        count = len([b for b in (e.get("bullets") or [])
+                     if (b.get("point") or "").strip()])
+        lines.append(f"- {when} \u2014 {name} ({count} points)")
+    out.append("\n".join(lines))
+    out.append("Ask about any of them by name, by month, or by what you "
+               "want to know \u2014 \"what did the podcast say about "
+               "benefits?\" works.")
+    return out
+
+
+def podcast_answer(limit=1, question=""):
+    """What the Local said, picked to match what was asked.
 
     Unreviewed drafts are not an answer, so when nothing has been checked
     this says so and points at the channel rather than inventing a
     summary or staying silent.
+
+    Until 19 December this served the newest episode and nothing else,
+    whatever the question. That was fine while October was the only one
+    on file and wrong the moment there were three: a member asking what
+    was said about benefits got the conditions episode because it was a
+    day newer, and the episode they wanted was unreachable from the only
+    surface they had.
     """
-    eps = reviewed_episodes(limit=limit)
+    eps = reviewed_episodes()
     if not eps:
         return ("I don't have a summary of the Local's podcast yet. The "
                 "episodes are on the Local 1700 YouTube channel \u2014 a "
                 "summary shows up here once someone at the Local has "
                 "checked it against the recording.")
 
+    tail = ("That's a summary of what was said at the Local, not "
+            "contract language, so it carries no citation.")
+
+    if question and PODCAST_LIST_RE.search(question):
+        return "\n\n".join(episode_list_answer(eps) + [tail])
+
+    full = bool(question and PODCAST_ALL_RE.search(question))
+
+    chosen = None
+    if question:
+        chosen = episode_for_month(question, eps)
+        if not chosen:
+            ranked = episode_matches(question, eps)
+            # Two points is the floor: one shared word is a coincidence
+            # in summaries that all discuss the same plant. Below it the
+            # newest episode is the better answer, and it is what a
+            # member who asked nothing specific expects anyway.
+            if ranked and ranked[0][0] >= 2:
+                chosen = ranked[0][1]
+
     blocks = []
-    for e in eps:
-        when = e.get("published")
-        title = e.get("title") or "Plant update"
-        blocks.append(f"**{title}**" + (f" \u2014 {when}" if when else ""))
+    if chosen:
+        blocks += episode_block(chosen, full=full)
+        others = [e for e in eps if e is not chosen]
+        if others:
+            blocks.append(f"{len(others)} other episode"
+                          f"{'s' if len(others) > 1 else ''} on file \u2014 "
+                          f"ask for the list.")
+    else:
+        for e in eps[:max(1, limit)]:
+            blocks += episode_block(e, full=full)
+        if len(eps) > 1:
+            blocks.append(f"{len(eps) - 1} earlier episode"
+                          f"{'s' if len(eps) > 2 else ''} on file \u2014 "
+                          f"ask for the list.")
 
-        url = e.get("url")
-        lines = []
-        for b in e.get("bullets") or []:
-            point = (b.get("point") or "").strip()
-            if not point:
-                continue
-            stamp = at_link(url, (b.get("at") or "").strip())
-            lines.append(f"- {stamp} \u2014 {point}" if stamp
-                         else f"- {point}")
-        if lines:
-            blocks.append("\n".join(lines))
-        if url:
-            blocks.append(f"[Watch the episode]({url})")
-
-    blocks.append("That's a summary of what was said at the Local, not "
-                  "contract language, so it carries no citation.")
+    blocks.append(tail)
     return "\n\n".join(blocks)
 
 
@@ -1744,9 +1932,9 @@ def chat():
                 "kind": "plant_info",
             })
 
-        if PODCAST_RE.search(user_query):
+        if PODCAST_RE.search(user_query) or PODCAST_LIST_RE.search(user_query):
             return jsonify({
-                "answer": podcast_answer(),
+                "answer": podcast_answer(question=user_query),
                 "citations": [],
                 "kind": "plant_info",
             })

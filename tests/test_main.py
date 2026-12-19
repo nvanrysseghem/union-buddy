@@ -2247,3 +2247,157 @@ def test_the_summary_model_has_not_drifted_from_the_answer_model():
         f"draft_episode.py drafts with {drafter.MODEL!r} while main.py "
         f"answers with {main.ANSWER_MODEL!r}. If that is deliberate, "
         f"update this test; if not, one of them is stale.")
+
+
+# ---------------------------------------------------------------------
+# Choosing an episode. Until 19 December there was nothing to choose.
+# ---------------------------------------------------------------------
+
+PODCAST_THREE = {"episodes": [
+    {"id": "cond", "title": "Plant Conditions", "published": "2026-12-18",
+     "url": "https://www.youtube.com/watch?v=cond", "reviewed": True,
+     "topics": ["layoff week", "skilled trades"],
+     "bullets": [{"at": f"{i}:00",
+                  "point": f"Point {i} on the idled week and the layoff."}
+                 for i in range(1, 8)]},
+    {"id": "ben", "title": "Plant Benefits", "published": "2026-12-17",
+     "url": "https://www.youtube.com/watch?v=ben", "reviewed": True,
+     "topics": ["benefits", "dental", "vision"],
+     "bullets": [
+         {"at": "0:55", "point": "Dental coverage and in-network dentists."},
+         {"at": "4:30", "point": "Vision benefits and the frame allowance."}]},
+    {"id": "oct", "title": "October 2026 Plant Updates",
+     "published": "2026-10-09", "reviewed": True,
+     "url": "https://www.youtube.com/watch?v=oct",
+     "topics": ["EAP", "attendance"],
+     "bullets": [{"at": "1:13", "point": "EAP reps are confidential."}]},
+    {"id": "draft", "title": "Not Yet Checked", "published": "2026-12-19",
+     "url": "https://www.youtube.com/watch?v=draft", "reviewed": False,
+     "topics": ["benefits"], "bullets": [{"at": "0:10", "point": "A draft."}]},
+]}
+
+
+def _podcast(main, data=None):
+    main.load_podcast = lambda: data or PODCAST_THREE
+    return main
+
+
+def test_a_subject_picks_its_episode_not_the_newest():
+    """The reason any of this exists.
+
+    Three episodes on file and podcast_answer served whichever was
+    newest, so "what did the podcast say about benefits?" returned the
+    conditions episode because it was published a day later. The
+    benefits episode was on the member's only surface and unreachable
+    from it.
+    """
+    main = _podcast(load_main())
+    out = main.podcast_answer(question="what did the podcast say about "
+                                       "benefits?")
+    assert "Plant Benefits" in out
+    assert "Dental coverage" in out
+    assert "idled week" not in out
+
+
+def test_with_nothing_specific_asked_the_newest_still_wins():
+    main = _podcast(load_main())
+    out = main.podcast_answer(question="What was on the latest podcast?")
+    assert out.startswith("**Plant Conditions**")
+
+
+def test_one_shared_word_is_not_a_match():
+    """Every episode is about the plant. Matching on that picks noise."""
+    main = _podcast(load_main())
+    out = main.podcast_answer(question="what was on the plant podcast?")
+    assert out.startswith("**Plant Conditions**"), out[:80]
+
+
+def test_a_month_picks_its_episode():
+    main = _podcast(load_main())
+    out = main.podcast_answer(question="what was on the october podcast?")
+    assert "October 2026 Plant Updates" in out
+    assert "EAP reps" in out
+
+
+def test_a_long_episode_is_shortened_and_says_so():
+    main = _podcast(load_main())
+    out = main.podcast_answer(question="What was on the latest podcast?")
+    assert out.count("\n- ") == main.SHORT_BULLETS
+    assert f"first {main.SHORT_BULLETS} of 7" in out
+    assert "Ask for the rest" in out
+
+
+def test_a_short_episode_is_not_padded_with_a_promise():
+    """Two bullets is the whole thing; offering 'the rest' is a lie."""
+    main = _podcast(load_main())
+    out = main.podcast_answer(question="podcast about dental")
+    assert "Ask for the rest" not in out
+    assert out.count("\n- ") == 2
+
+
+def test_asking_for_the_rest_gives_the_whole_episode():
+    main = _podcast(load_main())
+    for q in ("give me all of the latest podcast",
+              "podcast, all of it",
+              "show me the rest of the podcast"):
+        out = main.podcast_answer(question=q)
+        assert out.count("\n- ") == 7, f"{q!r} gave {out.count(chr(10) + '- ')}"
+        assert "Ask for the rest" not in out
+
+
+def test_the_list_is_the_shelf_not_one_long_episode():
+    """'all episodes' must not be read as 'all of this episode'."""
+    main = _podcast(load_main())
+    for q in ("what other podcast episodes are there?",
+              "all podcast episodes", "list of episodes"):
+        out = main.podcast_answer(question=q)
+        assert "summaries on file" in out, q
+        for title in ("Plant Conditions", "Plant Benefits",
+                      "October 2026 Plant Updates"):
+            assert title in out, f"{title} missing from {q!r}"
+
+
+def test_a_draft_is_in_no_answer_anywhere():
+    """The review gate holds on every new path, not just the old one."""
+    main = _podcast(load_main())
+    for q in ("What was on the latest podcast?", "all podcast episodes",
+              "what did the podcast say about benefits?"):
+        out = main.podcast_answer(question=q)
+        assert "Not Yet Checked" not in out, q
+        assert "A draft." not in out, q
+
+
+def test_an_episode_answer_says_it_is_not_the_contract():
+    main = _podcast(load_main())
+    for q in ("What was on the latest podcast?", "all podcast episodes",
+              "podcast about benefits"):
+        assert "carries no citation" in main.podcast_answer(question=q), q
+
+
+def test_contract_questions_do_not_route_to_the_podcast():
+    """PODCAST_LIST_RE widened the routing. It must not widen the net."""
+    main = load_main()
+    for q in ("what benefits do I get?", "how much vacation do I have?",
+              "what days off do i have available?",
+              "am I entitled to dental?", "what are my episodes of absence"):
+        assert not (main.PODCAST_RE.search(q)
+                    or main.PODCAST_LIST_RE.search(q)), q
+
+
+def test_marked_points_are_preferred_over_the_opening_ones():
+    """A human can say which points matter; until then order stands in."""
+    main = load_main()
+    data = {"episodes": [{
+        "id": "k", "title": "Marked", "published": "2026-12-18",
+        "url": "u", "reviewed": True, "topics": [],
+        "bullets": [{"at": "0:10", "point": "Housekeeping one."},
+                    {"at": "0:20", "point": "Housekeeping two."},
+                    {"at": "0:30", "point": "Housekeeping three."},
+                    {"at": "0:40", "point": "Housekeeping four."},
+                    {"at": "0:50", "point": "Housekeeping five."},
+                    {"at": "9:00", "point": "The plant is being idled.",
+                     "key": True}]}]}
+    out = _podcast(main, data).podcast_answer(question="latest podcast")
+    assert "The plant is being idled." in out
+    # and the wording must not claim an order it did not use
+    assert "first" not in out.lower().split("watch the episode")[0]
