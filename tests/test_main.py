@@ -2219,3 +2219,31 @@ def test_the_second_hop_does_not_refetch_what_is_already_in_hand():
                                        id="eb-00052")])
     ids = [c.get("id") for c in out]
     assert len(ids) == len(set(ids)), ids
+
+
+def test_the_summary_model_has_not_drifted_from_the_answer_model():
+    """Both files name a model. Only one of them is exercised daily.
+
+    gpt-5-mini was deprecated on 11 December 2026. main.py was fixed
+    that day; draft_episode.py was not, because nothing in it runs on a
+    schedule and nothing in it is covered by the eval. The breakage sat
+    there for eight days and surfaced as a 404 traceback at midnight,
+    with two new episodes waiting to go out.
+
+    The eval would never have caught it -- it does not draft episodes.
+    This is the cheapest thing that would have.
+
+    If a summary ever genuinely wants a different model from the
+    answers, change both the default and this test. The point is that
+    divergence should be a decision, not an oversight.
+    """
+    import importlib.util
+    main = load_main()
+    spec = importlib.util.spec_from_file_location(
+        "draft_episode", str(ROOT / "draft_episode.py"))
+    drafter = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(drafter)
+    assert drafter.MODEL == main.ANSWER_MODEL, (
+        f"draft_episode.py drafts with {drafter.MODEL!r} while main.py "
+        f"answers with {main.ANSWER_MODEL!r}. If that is deliberate, "
+        f"update this test; if not, one of them is stale.")

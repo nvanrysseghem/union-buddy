@@ -35,7 +35,19 @@ from pathlib import Path
 CHANNEL_ID = os.environ.get("PODCAST_CHANNEL_ID", "UCoThotQSRp2nwCThT8vYxig")
 FEED = f"https://www.youtube.com/feeds/videos.xml?channel_id={CHANNEL_ID}"
 OUT = Path(os.environ.get("PODCAST_FILE", "podcast.json"))
-MODEL = os.environ.get("SUMMARY_MODEL", "gpt-5-mini")
+# Kept in step with main.py's ANSWER_MODEL deliberately, and there is a
+# test that fails if they drift apart.
+#
+# gpt-5-mini was deprecated on 11 December 2026. main.py was fixed that
+# day and this file was not, because nothing here runs on a schedule and
+# nothing here is covered by the eval -- so the breakage waited eight
+# days for someone to draft an episode, and surfaced as a 404 traceback
+# at midnight with two new episodes to get out.
+#
+# If a summary ever genuinely wants a different model from the answers,
+# change it and change the test with it. The test exists so that is a
+# decision rather than an oversight.
+MODEL = os.environ.get("SUMMARY_MODEL", "gpt-5.4-mini")
 
 # What the summary may and may not do. The rules are narrow on purpose:
 # the input is machine-made text of real, named people talking about their
