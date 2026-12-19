@@ -116,8 +116,15 @@ good, and the reviewer must be the one to accept it.
 Report every substitution you made in "resolved", including the ones \
 you were confident about.
 
+Mark a bullet "key": true when a member who read only a handful of \
+points from this episode would need that one -- work being lost or \
+added, pay, a deadline, a vote, a closure or layoff, somewhere they \
+have to be. Housekeeping, thanks, reminders of standing arrangements \
+and anything a member could miss without cost are not key. Most \
+windows hold no key point at all. Never mark more than one.
+
 Return JSON only:
-{"bullets": [{"at": "mm:ss", "point": "..."}],
+{"bullets": [{"at": "mm:ss", "point": "...", "key": true|false}],
  "topics": ["short topic", ...],
  "resolved": [{"heard": "...", "wrote": "...", "listed": true|false}]}
 
@@ -339,7 +346,16 @@ def draft(video_id, title, published):
             response_format={"type": "json_object"},
         )
         body = json.loads(rsp.choices[0].message.content)
-        bullets += body.get("bullets", [])
+        for b in body.get("bullets", []):
+            # One window cannot see the episode, so it cannot know its
+            # point is the most important thing in fifty minutes -- it
+            # only knows the point matters. Keep the flag as a bool and
+            # drop it when false, so podcast.json stays readable and a
+            # human editing it sees "key": true only where something
+            # claims to be key.
+            if b.pop("key", False) is True:
+                b["key"] = True
+            bullets.append(b)
         topics += body.get("topics", [])
         resolved += body.get("resolved", [])
     print(file=sys.stderr)
@@ -463,9 +479,16 @@ def approve(video_id):
         return 1
 
     print(f"{entry.get('title', '(untitled)')}  ({video_id})")
+    keyed = [b for b in entry.get("bullets", []) if b.get("key") is True]
+    if keyed:
+        print(f"\nThe {len(keyed)} point(s) marked key lead the summary. "
+              f"Everything else\nis behind \"ask for the rest\", so a "
+              f"point that matters and is not\nmarked will be missed by "
+              f"most members.\n")
     print("What members will read:\n")
     for b in entry.get("bullets", []):
-        print(f"  {b.get('at', '--:--')}  {b.get('point', '')}")
+        mark = "KEY " if b.get("key") is True else "    "
+        print(f"  {mark}{b.get('at', '--:--')}  {b.get('point', '')}")
 
     entry["reviewed"] = True
     OUT.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")

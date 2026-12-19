@@ -149,3 +149,143 @@ def test_an_ordinary_answer_is_not_dressed_as_plant_information(page):
     page.wait_for_selector(".message.assistant .message-text", timeout=8000)
     page.wait_for_timeout(600)
     assert page.locator(".message.assistant.plant-info").count() == 0
+
+
+# ---------------------------------------------------------------------
+# The shelf: every reviewed episode, as something to read through.
+#
+# Added 19 December. The server has served /podcast since the feature
+# was built and nothing had ever called it -- October and the December
+# episodes were all on file, all reviewed, and none of them reachable by
+# a member except the newest. A server test cannot see that: the
+# endpoint was correct the whole time. Only driving the page can.
+# ---------------------------------------------------------------------
+
+SHELF = {"episodes": [
+    {"title": "Plant Conditions", "published": "2026-12-18",
+     "url": "https://www.youtube.com/watch?v=cond", "topics": [],
+     "bullets": [
+         {"at": "1:42", "point": "The plant is idled for one week.",
+          "key": True},
+         {"at": "7:14", "point": "The committee is talking to management.",
+          "key": False},
+         {"at": "16:10", "point": "No Saturdays for the rest of the year.",
+          "key": False}]},
+    {"title": "Plant Benefits", "published": "2026-12-17",
+     "url": "https://www.youtube.com/watch?v=ben", "topics": [],
+     "bullets": [{"at": "0:55", "point": "Dental coverage.", "key": False}]},
+]}
+
+
+@pytest.fixture
+def shelf(page):
+    page.route("**/podcast", lambda route: route.fulfill(
+        status=200, content_type="application/json", body=json.dumps(SHELF)))
+    page.click("#nav-updates")
+    page.wait_for_selector(".shelf-item")
+    return page
+
+
+def test_the_shelf_opens_and_takes_the_chat_off_screen(shelf):
+    assert shelf.locator("#updates").is_visible()
+    assert shelf.locator(".chat-area").is_hidden()
+    assert shelf.locator(".chat-input-area").is_hidden()
+
+
+def test_every_episode_is_listed_newest_first(shelf):
+    names = shelf.locator(".shelf-name").all_text_contents()
+    assert names == ["Plant Conditions", "Plant Benefits"], names
+
+
+def test_an_episode_starts_closed_and_opens_on_tap(shelf):
+    head = shelf.locator(".shelf-open").first
+    assert head.get_attribute("aria-expanded") == "false"
+    assert shelf.locator(".shelf-panel").first.is_hidden()
+    head.click()
+    assert head.get_attribute("aria-expanded") == "true"
+    assert shelf.locator(".shelf-panel").first.is_visible()
+
+
+def test_a_marked_point_leads_and_the_rest_are_behind_a_tap(shelf):
+    shelf.locator(".shelf-open").first.click()
+    panel = shelf.locator(".shelf-item").first
+    assert panel.locator(".shelf-point").count() == 1
+    assert "idled for one week" in panel.inner_text()
+    assert "No Saturdays" not in panel.inner_text()
+
+    panel.locator(".shelf-more").click()
+    assert panel.locator(".shelf-point").count() == 3
+    assert "No Saturdays" in panel.inner_text()
+    # The control is gone once there is nothing left behind it.
+    assert panel.locator(".shelf-more").count() == 0
+
+
+def test_a_timestamp_lands_on_its_moment_and_keeps_the_app_open(shelf):
+    shelf.locator(".shelf-open").first.click()
+    at = shelf.locator(".shelf-at").first
+    assert at.get_attribute("href") == \
+        "https://www.youtube.com/watch?v=cond&t=102s"
+    assert at.get_attribute("target") == "_blank"
+    assert at.get_attribute("rel") == "noopener noreferrer"
+
+
+def test_an_episode_with_nothing_held_back_offers_no_more_button(shelf):
+    shelf.locator(".shelf-open").nth(1).click()
+    second = shelf.locator(".shelf-item").nth(1)
+    assert second.locator(".shelf-point").count() == 1
+    assert second.locator(".shelf-more").count() == 0
+
+
+def test_the_shelf_says_it_is_not_the_contract(shelf):
+    assert "carry no citation" in shelf.locator("#updates-body").inner_text()
+
+
+def test_the_lit_nav_entry_follows_the_view(shelf):
+    active = shelf.locator(".nav-menu .nav-item.active")
+    assert active.count() == 1
+    assert "Plant updates" in active.inner_text()
+    shelf.click("#nav-contract")
+    active = shelf.locator(".nav-menu .nav-item.active")
+    assert active.count() == 1
+    assert "Contract benefits" in active.inner_text()
+
+
+def test_leaving_the_shelf_puts_the_chat_back(shelf):
+    shelf.click("#nav-contract")
+    assert shelf.locator("#updates").is_hidden()
+    assert shelf.locator(".chat-area").is_visible()
+
+
+def test_the_member_chat_and_the_shelf_are_never_both_on_screen(shelf):
+    """Open the room by hand, because room.js cannot run here.
+
+    room.js imports Firebase from a CDN this sandbox blocks, so its
+    listeners never attach and #room is hidden no matter what is
+    clicked. The first version of this test clicked #nav-room and
+    asserted #room was hidden afterwards -- which passed whatever the
+    code did, including with the hiding deleted. Showing the section
+    directly is the only way to prove the shelf puts it away.
+    """
+    shelf.evaluate("document.getElementById('room').hidden = false")
+    assert shelf.locator("#room").is_visible()
+    shelf.click("#nav-updates")
+    assert shelf.locator("#room").is_hidden()
+    assert shelf.locator("#updates").is_visible()
+
+
+def test_a_failed_load_says_so_and_still_points_at_the_channel(page):
+    page.route("**/podcast", lambda route: route.fulfill(status=503))
+    page.click("#nav-updates")
+    page.wait_for_selector(".shelf-note")
+    said = page.locator("#updates-body").inner_text()
+    assert "Could not load" in said
+    assert "YouTube" in said
+
+
+def test_nothing_on_file_is_said_plainly(page):
+    page.route("**/podcast", lambda route: route.fulfill(
+        status=200, content_type="application/json",
+        body=json.dumps({"episodes": []})))
+    page.click("#nav-updates")
+    page.wait_for_selector(".shelf-note")
+    assert "No summaries yet" in page.locator("#updates-body").inner_text()
