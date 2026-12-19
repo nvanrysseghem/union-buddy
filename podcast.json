@@ -19,34 +19,34 @@
       "title": "Plant Conditions",
       "published": "2026-12-18",
       "url": "https://www.youtube.com/watch?v=MMr8mHYnLVo",
-      "reviewed": false,
+      "reviewed": true,
       "bullets": [
         {
           "at": "01:42",
-          "point": "The plant is scheduled for one week down, the week of the 4th to the 11th, as a layoff. [CHECK]",
+          "point": "The plant is scheduled for one week down, the week of the 4th to the 11th, as a layoff. ",
           "key": true
         },
         {
           "at": "12:13",
-          "point": "Mike Spencer said the plant is not losing the shift as of today, and there will be some reduction in bill numbers but nothing overly major. [CHECK]",
+          "point": "Mike Spencer said the plant is not losing the shift as of today, and there will be some reduction in bill numbers but nothing overly major. ",
           "key": true
         },
         {
           "at": "22:18",
-          "point": "The company is going back to the table Friday and Monday, and the holiday days are still tentatively on paper, but the line is stopping every day because there are not enough transmissions. [CHECK]",
+          "point": "The company is going back to the table Friday and Monday, and the holiday days are still tentatively on paper, but the line is stopping every day because there are not enough transmissions. ",
           "key": true
         },
         {
           "at": "32:35",
-          "point": "International is sending a request for information to the company on the Mexico dual-source issue, to get a written commitment beyond the contract. [CHECK]"
+          "point": "International is sending a request for information to the company on the Mexico dual-source issue, to get a written commitment beyond the contract. "
         },
         {
           "at": "35:25",
-          "point": "Mike said the trades will not all get to work next week for the holiday week, and contractors will be in the building doing their work. [CHECK]"
+          "point": "Mike said the trades will not all get to work next week for the holiday week, and contractors will be in the building doing their work. "
         },
         {
           "at": "39:21",
-          "point": "The stewards are working to get more information from supervisors before HR gets involved, and there is selective enforcement of rules at the plant. [CHECK]"
+          "point": "The stewards are working to get more information from supervisors before HR gets involved, and there is selective enforcement of rules at the plant. "
         },
         {
           "at": "47:43",
@@ -54,7 +54,7 @@
         },
         {
           "at": "48:10",
-          "point": "Main hallway smells are being looked at. Mr. Mims and Dan were told, and maintenance is supposed to clean it out. The ice machines in Subway and the apartments are on the list, along with hot water in the restrooms, hallway furniture, painting, parking lot cleaning, and a deep clean of the bathrooms [CHECK]."
+          "point": "Main hallway smells are being looked at. Mr. Mims and Dan were told, and maintenance is supposed to clean it out. The ice machines in Subway and the apartments are on the list, along with hot water in the restrooms, hallway furniture, painting, parking lot cleaning, and a deep clean of the bathrooms ."
         },
         {
           "at": "49:28",
@@ -139,12 +139,12 @@
         },
         {
           "heard": "Princess",
-          "wrote": "Princess [CHECK]",
+          "wrote": "Princess ",
           "listed": false
         },
         {
           "heard": "Blake",
-          "wrote": "Blake [CHECK]",
+          "wrote": "Blake ",
           "listed": false
         },
         {
@@ -283,7 +283,7 @@
         },
         {
           "heard": "Merrill Lynch 401",
-          "wrote": "Merrill Lynch 401",
+          "wrote": "Merrill Lynch 401k",
           "listed": false
         },
         {
