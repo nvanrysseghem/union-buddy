@@ -28,6 +28,8 @@ import json
 import os
 import re
 import sys
+import time
+import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -205,12 +207,49 @@ def check_phones(bullets, people):
     return cut
 
 
+FEED_TRIES = int(os.environ.get("FEED_TRIES", "4"))
+
+
 def feed_episodes(limit=15):
-    """Titles, ids and dates from the channel's RSS. No API key needed."""
+    """Titles, ids and dates from the channel's RSS. No API key needed.
+
+    Retried, because YouTube's feed 503s. On 19 December it served
+    `list` happily and then refused four drafting attempts in a row,
+    twenty minutes apart, and the only output was a urllib traceback
+    ten frames deep that says nothing about what to do next.
+
+    Nothing here is YouTube's fault exactly -- a public feed owes
+    nobody uptime -- but a transient 503 should cost a few seconds of
+    waiting, not an evening.
+    """
     ns = {"a": "http://www.w3.org/2005/Atom",
           "yt": "http://www.youtube.com/xml/schemas/2015"}
-    with urllib.request.urlopen(FEED, timeout=30) as r:
-        root = ET.fromstring(r.read())
+    last = None
+    for attempt in range(FEED_TRIES):
+        try:
+            with urllib.request.urlopen(FEED, timeout=30) as r:
+                root = ET.fromstring(r.read())
+            break
+        except (urllib.error.HTTPError, urllib.error.URLError,
+                TimeoutError) as e:
+            last = e
+            reason = getattr(e, "code", None) or getattr(e, "reason", e)
+            if attempt + 1 < FEED_TRIES:
+                wait = 2 ** attempt
+                print(f"  channel feed: {reason} -- retrying in {wait}s "
+                      f"({attempt + 2} of {FEED_TRIES})", file=sys.stderr)
+                time.sleep(wait)
+    else:
+        sys.exit(
+            f"The channel feed is not answering ({last}).\n"
+            "That is YouTube's end, not yours, and it is usually brief.\n"
+            "\n"
+            "Wait a few minutes and try again, or skip the feed entirely "
+            "if you\nalready know the title and date from an earlier "
+            "'list':\n"
+            "\n"
+            "  python3 draft_episode.py draft <id> \\\n"
+            "      --title 'Plant Benefits' --published 2026-12-17")
     out = []
     for e in root.findall("a:entry", ns)[:limit]:
         out.append({
@@ -446,6 +485,11 @@ def main():
     sub.add_parser("list", help="recent episodes from the channel feed")
     d = sub.add_parser("draft", help="draft bullets for one episode")
     d.add_argument("video", help="video id, or a youtube URL")
+    d.add_argument("--title", default="",
+                   help="skip the channel feed and use this title")
+    d.add_argument("--published", default="",
+                   help="skip the channel feed and use this date "
+                        "(YYYY-MM-DD); needs --title too")
     a = sub.add_parser("approve",
                        help="release a checked draft to members")
     a.add_argument("video", nargs="?", default="",
@@ -467,9 +511,18 @@ def main():
     if m:
         vid = m.group(1)
 
-    meta = next((e for e in feed_episodes(50) if e["id"] == vid), None)
-    if not meta:
-        sys.exit(f"{vid} is not in the channel feed. Check the id.")
+    # The feed is only ever asked for a title and a date. When both are
+    # given there is nothing to ask it for, which is the way through a
+    # 503 that will not clear: 'list' has already printed them.
+    if args.title and args.published:
+        meta = {"id": vid, "title": args.title,
+                "published": args.published}
+        print("Using the title and date given; skipping the feed.",
+              file=sys.stderr)
+    else:
+        meta = next((e for e in feed_episodes(50) if e["id"] == vid), None)
+        if not meta:
+            sys.exit(f"{vid} is not in the channel feed. Check the id.")
 
     print(f"Drafting {meta['title']!r}...", file=sys.stderr)
     entry = draft(vid, meta["title"], meta["published"])
