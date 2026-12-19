@@ -15,6 +15,402 @@
   ],
   "episodes": [
     {
+      "id": "MMr8mHYnLVo",
+      "title": "Plant Conditions",
+      "published": "2026-12-18",
+      "url": "https://www.youtube.com/watch?v=MMr8mHYnLVo",
+      "reviewed": false,
+      "bullets": [
+        {
+          "at": "1:42",
+          "point": "The plant is said to be idled for one week, scheduled for the week of the 4th to the 11th, and the speaker calls it a layoff. "
+        },
+        {
+          "at": "7:14",
+          "point": "The committee is talking with management to find out what will happen during that week, including who is working. "
+        },
+        {
+          "at": "8:46",
+          "point": "The speaker says the recent transportation secretary visit and the Trump video do not change what happened, and he wants support for the membership and for jobs to come back from Mexico. "
+        },
+        {
+          "at": "10:00",
+          "point": "The speaker says Canadian auto workers fought to get their plant back online, and the local is not going to sit still and let the company close this plant ."
+        },
+        {
+          "at": "11:49",
+          "point": "Michael Spencer says he went into the plant at 7 a.m. and asked the plant manager if the plant was losing the shift, seeing major reductions, or looking at downtime. He says the answer was no as of today, but there will be some reduction in bill numbers, nothing major ."
+        },
+        {
+          "at": "16:10",
+          "point": "Management is said to be looking at no Saturdays and no weekend work for the year, with everything based on 40 hours right now. The speaker also says skilled trades changes are being talked about, with a meeting tomorrow ."
+        },
+        {
+          "at": "21:58",
+          "point": "Training that had been set up got pulled back after layoff talk. The talks are still going on, with the table meeting set for Friday and Monday before Christmas break. "
+        },
+        {
+          "at": "24:13",
+          "point": "Members are being told to come to work, stop smoking and drinking on the property, and stop the other conduct that is getting people put out. "
+        },
+        {
+          "at": "28:53",
+          "point": "Don't take pictures of yourself or the product in the plant, they are checking social media, and that can get someone put out of the plant. "
+        },
+        {
+          "at": "31:38",
+          "point": "Talk with international about Mexico and Hemi engine work. The concern is Hemi production is not where it should be, and work should be built here in the United States rather than sent over there. "
+        },
+        {
+          "at": "32:35",
+          "point": "The union is sending a request for information to the company on dual source so it can get a written commitment beyond the contract. The point raised is that if there is a reduction in the plant, vehicles built in Mexico are supposed to cease, not just overflow. "
+        },
+        {
+          "at": "35:02",
+          "point": "Mike says trades for next week will not all get to work because the trades are not showing up to do the projects. Contractors will be in the building doing the work, and he says the local has fought against that. "
+        },
+        {
+          "at": "42:45",
+          "point": "EAP reps were told to keep letting people know the EAP is there, and members were urged to use those benefits for help and resources. "
+        },
+        {
+          "at": "47:43",
+          "point": "The crosswalk at the post office gate will keep getting checked after somebody was badly injured there, and the main hallway smell issue was brought to Dan for cleanup. "
+        },
+        {
+          "at": "48:22",
+          "point": "Ice machines in Subway were cleaned, the apartment ice machines are on the list, and the running hot water in the restrooms, hallway furniture, hallway painting, parking lot cleaning, and deep cleaning the bathrooms are all on the to-do list. "
+        }
+      ],
+      "topics": [
+        "plant downtime and layoff",
+        "jobs, product, and Mexico",
+        "plant job security and possible cuts",
+        "hours, overtime, and weekend work",
+        "layoff talks and work rules",
+        "shop conduct and social media",
+        "Mexico and Hemi engine work",
+        "Trades work and contractors",
+        "EAP and holiday hardship",
+        "Plant cleaning and safety fixes"
+      ],
+      "resolved": [
+        {
+          "heard": "Stalantis",
+          "wrote": "Stellantis",
+          "listed": false
+        },
+        {
+          "heard": "Antonio Felosis",
+          "wrote": "Antonio Felosis",
+          "listed": false
+        },
+        {
+          "heard": "Carlos",
+          "wrote": "Carlos",
+          "listed": false
+        },
+        {
+          "heard": "SHA",
+          "wrote": "SHAP",
+          "listed": false
+        },
+        {
+          "heard": "Eric",
+          "wrote": "Eric Watters",
+          "listed": false
+        },
+        {
+          "heard": "Diamond Chrysler",
+          "wrote": "Daimler Chrysler",
+          "listed": false
+        },
+        {
+          "heard": "serverish",
+          "wrote": "severance",
+          "listed": false
+        },
+        {
+          "heard": "Salatis",
+          "wrote": "Stellantis",
+          "listed": false
+        },
+        {
+          "heard": "CAW",
+          "wrote": "CAW",
+          "listed": false
+        },
+        {
+          "heard": "Mike",
+          "wrote": "Michael Spencer",
+          "listed": true
+        },
+        {
+          "heard": "Jamal",
+          "wrote": "Jamil Mims",
+          "listed": false
+        },
+        {
+          "heard": "Ron",
+          "wrote": "Ron",
+          "listed": false
+        },
+        {
+          "heard": "Jabbron",
+          "wrote": "Jebraun Wilson",
+          "listed": true
+        },
+        {
+          "heard": "SHA",
+          "wrote": "SHAP",
+          "listed": false
+        },
+        {
+          "heard": "Stannis",
+          "wrote": "Stellantis",
+          "listed": false
+        },
+        {
+          "heard": "Mike Spencer",
+          "wrote": "Michael Spencer",
+          "listed": true
+        },
+        {
+          "heard": "Jamal",
+          "wrote": "Jamil Mims",
+          "listed": false
+        },
+        {
+          "heard": "Eric",
+          "wrote": "Eric Watters",
+          "listed": false
+        },
+        {
+          "heard": "Ricky",
+          "wrote": "Ricky Odum",
+          "listed": false
+        },
+        {
+          "heard": "Jabbrron",
+          "wrote": "Jebraun Wilson",
+          "listed": false
+        },
+        {
+          "heard": "Mr. Mims",
+          "wrote": "Jamil Mims",
+          "listed": false
+        },
+        {
+          "heard": "Princess",
+          "wrote": "Princess Mincey",
+          "listed": false
+        },
+        {
+          "heard": "Blake",
+          "wrote": "Blake",
+          "listed": false
+        },
+        {
+          "heard": "FMA lay out",
+          "wrote": "FMLA out",
+          "listed": false
+        }
+      ]
+    },
+    {
+      "id": "hnk3j2V6aXQ",
+      "title": "Plant Benefits",
+      "published": "2026-12-17",
+      "url": "https://www.youtube.com/watch?v=hnk3j2V6aXQ",
+      "reviewed": false,
+      "bullets": [
+        {
+          "at": "01:12",
+          "point": "Attendance needs checking every day, especially with the new software the company is putting in. Check pay too, and get with a supervisor or steward right away if something is wrong."
+        },
+        {
+          "at": "04:20",
+          "point": "The state moved from MiWAM to MiUI on November 9th . Marvin no longer exists, claims cannot be certified by phone, and weekly certification is now required. People need to use the Michigan UIA website, set up an appointment or webinar if needed, and full-time claims go through Stellantis while part-time TPT workers file their own claim with an EIN and personal information ."
+        },
+        {
+          "at": "08:14",
+          "point": "If unemployment is denied, the benefit office can help with sub pay. Sub pay covers the gap up to 80 percent of a 40-hour week after unemployment, and the local says the unemployment office should be called first before calling them."
+        },
+        {
+          "at": "10:00",
+          "point": "Tamika says if unemployment is denied, the denial still has to be sent in through the kiosk or the process, and SUB pays the difference up to 80 percent."
+        },
+        {
+          "at": "10:35",
+          "point": "IPR cutoff and turn-in rules were laid out: traditional pension people can turn it in to HR through December 23, then online by email through December 31 at 11:59 p.m., and it will not be accepted if it is time stamped on January 1. "
+        },
+        {
+          "at": "14:11",
+          "point": "Beneficiary updates were stressed for life insurance and Merrill Lynch 401. A beneficiary should be named, minors should go through a trust, and divorce or death means the form needs to be changed. "
+        },
+        {
+          "at": "20:03",
+          "point": "January benefit meetings may be done through an online system instead of a fixed appointment time. Members may get a letter in the mail with a scheduled time, but online certification can be done any time that week. "
+        },
+        {
+          "at": "21:57",
+          "point": "The local says it will post more information on the website as it gets it and send updates about the January process. "
+        },
+        {
+          "at": "22:27",
+          "point": "EAP team says marijuana is showing up as a plant problem, especially with members getting caught in the parking lot or on company property, and it is costing people their jobs. "
+        },
+        {
+          "at": "31:05",
+          "point": "EAP staff said their signs and QR codes are out, and their info is in most bathrooms and on union boards. They said they are there to help people avoid losing their jobs over marijuana. "
+        },
+        {
+          "at": "31:37",
+          "point": "The discussion moved to bullying and anxiety in the plant. EAP staff said they are seeing a lot of bullying, stress, and people feeling overwhelmed, and that they try to reach out early or tell the member to come see them. "
+        },
+        {
+          "at": "38:46",
+          "point": "EAP staff said this time of year brings more loneliness, suicide risk, and seasonal depression. They said the 988 number is posted around the plant and that their phones are on 24 hours a day. "
+        },
+        {
+          "at": "43:06",
+          "point": "Keely Bell gives her cell number and says it is on 24 hours a day. "
+        },
+        {
+          "at": "43:27",
+          "point": "Mecia Reed gives her phone number and email. "
+        },
+        {
+          "at": "48:15",
+          "point": "Holiday gala is set for Wednesday, December 30, from 5:00 to 11:00 p.m.; members need badge and ID, guests need ID, guest registration deadline is December 22 at 4:00 p.m., and member QR code sign-up deadline is December 23 at 8:00 a.m. "
+        }
+      ],
+      "topics": [
+        "attendance and benefits",
+        "layoff unemployment and sub pay",
+        "unemployment and SUB",
+        "IPR and beneficiary updates",
+        "benefits certification process",
+        "marijuana and discipline",
+        "EAP help for bullying and anxiety",
+        "Seasonal depression and suicide support",
+        "EAP and benefits contacts",
+        "Holiday gala sign-up deadlines"
+      ],
+      "resolved": [
+        {
+          "heard": "Letitia Hearns",
+          "wrote": "Latiska Hearn",
+          "listed": false
+        },
+        {
+          "heard": "Theresa Brown",
+          "wrote": "Theresa Brown",
+          "listed": true
+        },
+        {
+          "heard": "Tamika Booker",
+          "wrote": "Tamika Booker",
+          "listed": false
+        },
+        {
+          "heard": "Misha Reed",
+          "wrote": "Mecia Reed",
+          "listed": false
+        },
+        {
+          "heard": "Killy Bell",
+          "wrote": "Keely Bell",
+          "listed": false
+        },
+        {
+          "heard": "Stelantis",
+          "wrote": "Stellantis",
+          "listed": false
+        },
+        {
+          "heard": "sub",
+          "wrote": "SUB",
+          "listed": true
+        },
+        {
+          "heard": "IPRs",
+          "wrote": "IPR",
+          "listed": false
+        },
+        {
+          "heard": "HR",
+          "wrote": "HR",
+          "listed": false
+        },
+        {
+          "heard": "Merrill Lynch 401",
+          "wrote": "Merrill Lynch 401",
+          "listed": false
+        },
+        {
+          "heard": "Mike",
+          "wrote": "Michael Spencer",
+          "listed": true
+        },
+        {
+          "heard": "Key",
+          "wrote": "Keely Bell",
+          "listed": false
+        },
+        {
+          "heard": "Katie",
+          "wrote": "Keely Bell",
+          "listed": false
+        },
+        {
+          "heard": "Me, she",
+          "wrote": "Mecia Reed",
+          "listed": false
+        },
+        {
+          "heard": "Stelantis",
+          "wrote": "Stellantis",
+          "listed": false
+        },
+        {
+          "heard": "Misha",
+          "wrote": "Mecia Reed",
+          "listed": false
+        },
+        {
+          "heard": "Keyly",
+          "wrote": "Keely Bell",
+          "listed": false
+        },
+        {
+          "heard": "EAP",
+          "wrote": "EAP",
+          "listed": true
+        },
+        {
+          "heard": "988",
+          "wrote": "988",
+          "listed": false
+        },
+        {
+          "heard": "Keely Bell",
+          "wrote": "Keely Bell",
+          "listed": true
+        },
+        {
+          "heard": "Misha Reed",
+          "wrote": "Mecia Reed",
+          "listed": true
+        },
+        {
+          "heard": "Janet",
+          "wrote": "Jennifer",
+          "listed": false
+        }
+      ]
+    },
+    {
       "id": "cp4kGfNyujs",
       "title": "October 2026 Plant Updates",
       "published": "2026-10-09",
