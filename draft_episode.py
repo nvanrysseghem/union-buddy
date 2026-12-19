@@ -824,8 +824,22 @@ def main(argv=None):
 
     print(f"\n{entry['title']}  ({entry['published']})")
     print(f"topics: {', '.join(entry['topics'])}\n")
+    keyed = [b for b in entry["bullets"] if b.get("key") is True]
     for b in entry["bullets"]:
-        print(f"  {b.get('at', '?'):>6}  {b.get('point', '')}")
+        # KEY here, not only at approve time. These are the points that
+        # lead the summary on both surfaces -- everything else sits
+        # behind a second tap -- so which three they are is a judgement
+        # to check now, while the recording is still open, rather than
+        # to discover later.
+        mark = "KEY" if b.get("key") is True else "   "
+        print(f"  {mark} {b.get('at', '?'):>6}  {b.get('point', '')}")
+    if keyed:
+        print(f"\n  {len(keyed)} point(s) marked KEY lead the summary; "
+              f"the other {len(entry['bullets']) - len(keyed)} sit behind "
+              f"\"show all\".")
+    else:
+        print(f"\n  Nothing marked KEY, so the first "
+              f"{min(5, len(entry['bullets']))} points lead by time order.")
     # "Mr. Mims -> Mr. Mims", "Dan -> Dan", "FMA -> FMA", "international
     # -> International". The model reports every proper noun it
     # considered, and most of those it left alone. Thirteen entries of
