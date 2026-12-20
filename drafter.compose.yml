@@ -1,0 +1,64 @@
+# The episode drafter, as a container for the homelab Pi.
+#
+# Why it is not on Cloud Run: YouTube blocks transcript requests from
+# cloud provider IPs. The job built on 19 December ran perfectly and
+# failed every episode with RequestBlocked, which is not a bug anything
+# here can fix -- it is a statement about where this code may run. The
+# Pi is on a residential connection, so it simply works.
+#
+# It wakes, drafts anything the channel has that Firestore does not, and
+# sleeps. No cron, because it does not need one: the job only ever
+# drafts ids Firestore has never seen, so running it again when nothing
+# is new does nothing at all. An idempotent job can be stupid about
+# timing, which is one less thing to get wrong.
+#
+#   docker compose -f drafter.compose.yml up -d --build
+#   docker compose -f drafter.compose.yml logs -f
+#
+# Nothing it writes is visible to a member. Every entry goes in with
+# reviewed false and the site serves only reviewed episodes, so the
+# worst an unattended week can do is leave you some reading.
+
+services:
+  drafter:
+    build: .
+    container_name: union-buddy-drafter
+    restart: unless-stopped
+    env_file: .env.drafter
+    environment:
+      # Where the service account key is mounted, below.
+      GOOGLE_APPLICATION_CREDENTIALS: /secrets/firestore.json
+
+      # One episode per wake, every six hours. The channel has a dozen
+      # episodes nobody has ever summarised, and at four a day the
+      # backlog lands at about the rate a person reads it. Raise
+      # AUTO_MAX_EPISODES once the backlog is gone and it only ever
+      # has a new episode to do.
+      AUTO_MAX_EPISODES: "1"
+      DRAFT_EVERY: "21600"
+    volumes:
+      # Read-only, and the file never enters the repo -- .gitignore
+      # has it. Create it with:
+      #   gcloud iam service-accounts create episode-drafter
+      #   gcloud projects add-iam-policy-binding <PROJECT> \
+      #     --member serviceAccount:episode-drafter@<PROJECT>.iam.gserviceaccount.com \
+      #     --role roles/datastore.user
+      #   gcloud iam service-accounts keys create secrets/firestore.json \
+      #     --iam-account episode-drafter@<PROJECT>.iam.gserviceaccount.com
+      #
+      # roles/datastore.user and nothing else. This container drafts;
+      # it has no business reading the contract chunks or touching
+      # anything else in the project, and a key on a machine in a house
+      # should be able to do as little as the job allows.
+      - ./secrets:/secrets:ro
+
+    # `|| true` so one bad week -- a livestream with no captions, a feed
+    # outage -- does not kill the container and leave the schedule
+    # silently dead. The failure is in `docker logs`, and the next wake
+    # tries again.
+    command: >
+      sh -c 'while true; do
+               date -u +"%Y-%m-%dT%H:%M:%SZ --- waking";
+               python3 draft_episode.py auto || true;
+               sleep "$$DRAFT_EVERY";
+             done'
