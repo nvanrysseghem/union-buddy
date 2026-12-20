@@ -35,7 +35,7 @@ echo
 # tested -- the deprecated-model bug sat in this file for eight days
 # precisely because nothing exercised it.
 echo "Building and creating the job..."
-gcloud run jobs deploy "$JOB" \
+gcloud run jobs deploy "$JOB" --quiet \
   --source . \
   --region "$REGION" \
   --command python3 \
@@ -46,18 +46,29 @@ gcloud run jobs deploy "$JOB" \
   ${SERVICE_ACCOUNT:+--service-account "$SERVICE_ACCOUNT"}
 
 echo
+# Before anything that might ask. A gcloud command whose stderr is
+# redirected can prompt invisibly -- "API not enabled. Enable?" waiting
+# on an answer nobody can see -- and the script looks hung. That is
+# what happened the first time this was run.
+echo "Making sure Cloud Scheduler is on (slow the first time)..."
+gcloud services enable cloudscheduler.googleapis.com --quiet
+
+echo
 echo "Pointing a schedule at it..."
 SA="${SERVICE_ACCOUNT:-$(gcloud projects describe "$PROJECT" \
   --format='value(projectNumber)')-compute@developer.gserviceaccount.com}"
 URI="https://${REGION}-run.googleapis.com/apis/run.googleapis.com/v1/namespaces/${PROJECT}/jobs/${JOB}:run"
 
+# "does it exist yet" -- a non-zero answer is the normal first run, so
+# it must not trip set -e. stderr stays visible: a hidden prompt here
+# is what made this look hung the first time it was used.
 if gcloud scheduler jobs describe "${JOB}-schedule" \
-     --location "$REGION" >/dev/null 2>&1; then
-  gcloud scheduler jobs update http "${JOB}-schedule" \
+     --location "$REGION" --quiet >/dev/null; then
+  gcloud scheduler jobs update http "${JOB}-schedule" --quiet \
     --location "$REGION" --schedule "$WHEN" --uri "$URI" \
     --http-method POST --oauth-service-account-email "$SA"
 else
-  gcloud scheduler jobs create http "${JOB}-schedule" \
+  gcloud scheduler jobs create http "${JOB}-schedule" --quiet \
     --location "$REGION" --schedule "$WHEN" --uri "$URI" \
     --http-method POST --oauth-service-account-email "$SA"
 fi
