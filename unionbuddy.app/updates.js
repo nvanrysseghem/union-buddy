@@ -21,6 +21,8 @@ const VIEW = document.getElementById('updates');
 // should not be shown a different five.
 const SHORT = 5;
 
+const CHANNEL = 'https://youtube.com/@uawlocal-1700';
+
 let loaded = null;   // the fetch promise, so switching views twice is one call
 
 /* ---------- small helpers ------------------------------------------------ */
@@ -170,6 +172,21 @@ function renderAll(episodes) {
     'language, so they carry no citation. For anything that turns on the ' +
     'exact words, watch the episode or ask your committeeperson.';
   BODY.appendChild(foot);
+
+  // The channel link, and the fact that the chat can answer about any of
+  // these. Both used to live on a rail entry that this screen replaced,
+  // and dropping that entry would otherwise have taken them with it --
+  // the asking especially, which is worth knowing because it works for
+  // the books too.
+  const more = el('p', 'shelf-note');
+  more.append('Older episodes, and the recordings themselves, are on the ');
+  const chan = el('a', 'shelf-channel', 'Local 1700 YouTube channel');
+  chan.href = CHANNEL;
+  chan.target = '_blank';
+  chan.rel = 'noopener noreferrer';
+  more.append(chan, '. You can also ask in the chat \u2014 try "what did '
+                    + 'the podcast say about benefits?"');
+  BODY.appendChild(more);
 }
 
 function load() {
@@ -202,7 +219,8 @@ export function showUpdates(on) {
   if (on) document.getElementById('room')?.setAttribute('hidden', '');
   if (!on) return;
 
-  BODY.replaceChildren(el('p', 'shelf-note', 'Loading summaries…'));
+  BODY.replaceChildren(
+    el('p', 'shelf-note shelf-loading', 'Loading summaries…'));
   load().then(renderAll).catch(() => {
     BODY.replaceChildren(el('p', 'shelf-note',
       'Could not load the summaries just now. Check your signal and ' +

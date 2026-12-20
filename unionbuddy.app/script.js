@@ -36,15 +36,12 @@ document.addEventListener('DOMContentLoaded', () => {
   // index.html, then add an entry here under that key.
   const PLANT_CHANNELS = {
     'sterling-heights': [
-      // The only rail entry that does not leave the site. Tapping it asks
-      // the question for the member, so the answer arrives in the chat
-      // with room to read it and a tappable timestamp per point; the link
-      // to the episode itself rides along inside that answer. A rail is
-      // too narrow for eleven bullets, and a member who learns they can
-      // simply ask has learned something that works for the books too.
-      { name: 'Local 1700 podcast', kind: 'podcast', label: 'Summary',
-        ask: 'What was on the latest podcast?',
-        url: 'https://youtube.com/@uawlocal-1700' },
+      // The podcast used to sit here, asking the chat for the latest
+      // episode. "Plant updates" in the nav does that job and more --
+      // every episode rather than the newest, openable and readable --
+      // so two doors to one room was all this had become. The chat
+      // still answers about any episode when asked.
+      //
       // No host label: "uaw1700.com" beside "Local 1700 website" tells a
       // member nothing the name hasn't, and it was squeezing the name into
       // an ellipsis. A host label earns its place only where the
@@ -1025,27 +1022,19 @@ document.addEventListener('DOMContentLoaded', () => {
     [...mine, ...UNION_LINKS].forEach(ch => {
       const youtube = ch.kind === 'youtube';
       const truck = ch.kind === 'truck';
-      const podcast = ch.kind === 'podcast';
 
-      // An entry that stays on the site is a button, not a link: it does
-      // not navigate, so it must not look or behave as though it will.
-      const a = document.createElement(podcast ? 'button' : 'a');
+      // Every channel entry leaves the site. There used to be a
+      // 'podcast' kind that rendered a button and put a question in
+      // the chat instead; the nav's "Plant updates" replaced it, and
+      // the branch went with the entry rather than waiting around for
+      // a second plant that might want one.
+      const a = document.createElement('a');
       a.className = 'rail-item channel';
-      if (podcast) {
-        a.type = 'button';
-        a.addEventListener('click', () => {
-          if (!input) return;
-          input.value = ch.ask;
-          handleFormSubmit();
-          if (window.innerWidth <= 768) closeSidebar();
-        });
-      } else {
-        a.href = ch.url;
-        a.target = '_blank';
-        a.rel = 'noopener noreferrer';
-      }
+      a.href = ch.url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
       a.innerHTML =
-        (youtube || podcast ? '<i class="fa-brands fa-youtube"></i>'
+        (youtube ? '<i class="fa-brands fa-youtube"></i>'
          : truck ? '<i class="fa-solid fa-truck"></i>'
                  : '<i class="fa-solid fa-arrow-up-right-from-square"></i>') +
         '<span class="rail-title"></span><span class="rail-when"></span>';

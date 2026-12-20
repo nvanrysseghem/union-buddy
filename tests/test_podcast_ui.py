@@ -88,26 +88,24 @@ def page(site):
         browser.close()
 
 
-def entry(page):
-    return page.locator("#local-channels .rail-item",
-                        has_text="Local 1700 podcast")
+def ask_about_the_podcast(page):
+    """Put a podcast question in the chat and wait for the answer.
 
-
-def test_the_podcast_entry_is_a_button_not_a_link(page):
-    """It stays on the site, so it must not look like it leaves.
-
-    As an <a href> it would also open YouTube on middle-click and show a
-    status-bar URL that is not where the tap goes.
+    This used to be a tap on a rail entry. The entry is gone -- "Plant
+    updates" in the nav does the same job and more, so it was two doors
+    to one room -- but the chat still answers about any episode, and
+    everything below is about that answer rather than about the door.
     """
-    el = entry(page)
-    assert el.count() == 1
-    assert el.evaluate("e => e.tagName") == "BUTTON"
-    assert el.get_attribute("href") is None
+    page.fill("#user-input", "What was on the latest podcast?")
+    page.press("#user-input", "Enter")
+    page.wait_for_selector(".message.assistant .message-text",
+                           timeout=8000)
 
 
-def test_tapping_it_puts_the_summary_in_the_chat(page):
-    entry(page).click()
-    page.wait_for_selector(".message.assistant .message-text li", timeout=8000)
+def test_asking_in_the_chat_puts_the_summary_there(page):
+    ask_about_the_podcast(page)
+    page.wait_for_selector(".message.assistant .message-text li",
+                           timeout=8000)
     points = page.locator(".message.assistant .message-text li")
     assert points.count() == 2
     assert "EAP reps" in points.nth(0).inner_text()
@@ -119,7 +117,7 @@ def test_the_summary_is_marked_as_plant_information(page):
     Without them a summary of what people said sits in the same bubble
     as contract language and reads as though the books said it.
     """
-    entry(page).click()
+    ask_about_the_podcast(page)
     page.wait_for_selector(".message.assistant.plant-info", timeout=8000)
     label = page.evaluate(
         "() => getComputedStyle("
@@ -128,14 +126,26 @@ def test_the_summary_is_marked_as_plant_information(page):
     assert "Plant information" in label, label
 
 
-def test_a_timestamp_lands_on_its_moment_and_keeps_the_app_open(page):
-    entry(page).click()
+def test_a_timestamp_in_the_chat_lands_on_its_moment(page):
+    ask_about_the_podcast(page)
     page.wait_for_selector(".message.assistant .message-text a", timeout=8000)
     first = page.locator(".message.assistant .message-text a").first
     assert first.get_attribute("href").endswith("&t=73s")
     # Followed in place this takes the conversation with it.
     assert first.get_attribute("target") == "_blank"
     assert "noopener" in (first.get_attribute("rel") or "")
+
+
+def test_the_rail_no_longer_offers_the_podcast(page):
+    """Two doors to one room. The nav entry is the better door."""
+    page.wait_for_selector("#local-channels .rail-item")
+    titles = page.locator("#local-channels .rail-title").all_text_contents()
+    assert not any("podcast" in t.lower() for t in titles), titles
+    # And every remaining channel entry really does leave the site.
+    for i in range(page.locator("#local-channels .rail-item").count()):
+        item = page.locator("#local-channels .rail-item").nth(i)
+        assert item.evaluate("e => e.tagName") == "A"
+        assert item.get_attribute("href")
 
 
 def test_an_ordinary_answer_is_not_dressed_as_plant_information(page):
@@ -276,7 +286,10 @@ def test_the_member_chat_and_the_shelf_are_never_both_on_screen(shelf):
 def test_a_failed_load_says_so_and_still_points_at_the_channel(page):
     page.route("**/podcast", lambda route: route.fulfill(status=503))
     page.click("#nav-updates")
-    page.wait_for_selector(".shelf-note")
+    # Not ".shelf-note": the loading placeholder is one too, so waiting
+    # on the class reads whichever arrives first and the test passes or
+    # fails on how quick the fetch was.
+    page.wait_for_selector(".shelf-note:not(.shelf-loading)")
     said = page.locator("#updates-body").inner_text()
     assert "Could not load" in said
     assert "YouTube" in said
@@ -287,5 +300,5 @@ def test_nothing_on_file_is_said_plainly(page):
         status=200, content_type="application/json",
         body=json.dumps({"episodes": []})))
     page.click("#nav-updates")
-    page.wait_for_selector(".shelf-note")
+    page.wait_for_selector(".shelf-note:not(.shelf-loading)")
     assert "No summaries yet" in page.locator("#updates-body").inner_text()

@@ -2667,3 +2667,92 @@ def test_redrafting_an_approved_episode_is_refused(tmp_path, monkeypatch):
     except RuntimeError:
         pass
     assert reached, "an unreviewed draft should not be refused"
+
+
+def test_a_first_name_two_people_share_is_called_out_as_ambiguous():
+    """"Mike" is not a garbled name the roster can repair.
+
+    One episode said it twice and meant the President the first time
+    and the Division 6 committeeman the second. Aliasing the bare form
+    to either would make every later "Mike" come out as that person
+    with the [CHECK] removed -- a wrong attribution printed as fact.
+    """
+    d = load_drafter()
+    people = [
+        {"name": "Michael Spencer", "role": "President",
+         "aliases": ["Mike Spencer"]},
+        {"name": "Mike Hudson", "role": "Committeeman, Division 6"},
+        {"name": "Michael Suchota", "aliases": ["Mike Suchota"]},
+        {"name": "Latiska Hearn", "role": "Attendance counselor"},
+    ]
+    shared = d.shared_first_names(people)
+    assert set(shared) == {"mike", "michael"}, shared
+    assert shared["mike"] == ["Michael Spencer", "Michael Suchota",
+                              "Mike Hudson"]
+    # Someone whose first name is their own is not an ambiguity.
+    assert "latiska" not in shared
+
+    block = d.ambiguous_block(people)
+    assert "Mike" in block and "Mike Hudson" in block
+    assert "[CHECK]" in block
+    assert "Latiska" not in block
+
+
+def test_a_roster_with_no_shared_first_names_adds_nothing():
+    """The block is sent with every window; an empty one is noise."""
+    d = load_drafter()
+    people = [{"name": "Latiska Hearn"}, {"name": "Mecia Reed"}]
+    assert d.shared_first_names(people) == {}
+    assert d.ambiguous_block(people) == ""
+
+
+def test_the_ambiguity_block_reaches_the_model():
+    """Wiring: computed and never sent is the same as not computed."""
+    d = load_drafter()
+    sent = []
+    d.complete = lambda messages: sent.append(messages) or _FakeRsp()
+    d.transcript = lambda _v: ([{"start": 0.0, "text": "Mike said hello."}],
+                               "automatic")
+    d.roster = lambda which="people": (
+        [{"name": "Michael Spencer", "aliases": ["Mike Spencer"]},
+         {"name": "Mike Hudson"}] if which == "people" else [])
+    import os as _os
+    _os.environ["OPENAI_API_KEY"] = "x"
+    d.draft("vvvvvvvvvvv", "Plant Conditions", "2026-12-18")
+    assert sent, "no window was sent"
+    asked = sent[0][1]["content"]
+    assert "MORE THAN ONE PERSON" in asked
+    assert "Mike Hudson" in asked
+
+
+class _FakeRsp:
+    choices = [type("C", (), {"message": type(
+        "M", (), {"content": '{"bullets": [], "topics": [], '
+                             '"resolved": []}'})()})()]
+
+
+def test_approving_tidies_what_removing_a_marker_left_behind():
+    """"a deep clean of the bathrooms ." reached members on 19 December.
+
+    Deleting "[CHECK]" by hand leaves the space it sat in. The reviewer
+    is listening to a recording, not proofreading, and this is the last
+    place the text is touched before anyone reads it.
+    """
+    d = load_drafter()
+    import tempfile
+    from pathlib import Path as _P
+    with tempfile.TemporaryDirectory() as tmp:
+        out = _P(tmp) / "podcast.json"
+        out.write_text(json.dumps({"episodes": [{
+            "id": "tidytidytid", "title": "T", "published": "2026-12-19",
+            "reviewed": False, "bullets": [
+                {"at": "1:00", "point": "A deep clean of the bathrooms ."},
+                {"at": "2:00", "point": "Two  spaces mid sentence."},
+                {"at": "3:00", "point": "  Leading and trailing  "}]}]}))
+        d.OUT = out
+        assert d.approve("tidytidytid") == 0
+        got = [b["point"] for b in
+               json.loads(out.read_text())["episodes"][0]["bullets"]]
+    assert got == ["A deep clean of the bathrooms.",
+                   "Two spaces mid sentence.",
+                   "Leading and trailing"], got

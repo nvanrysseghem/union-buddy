@@ -1596,3 +1596,6 @@ summary.source:focus-visible {
                 align-items: baseline; gap: 0 16px; }
   .shelf-when { padding-top: .2rem; }
 }
+
+.shelf-channel { color: var(--steel); }
+.shelf-channel:hover { color: var(--on-shop); }
