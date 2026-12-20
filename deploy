@@ -29,7 +29,6 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-SERVICE_URL="${UNION_BUDDY_URL:-https://unionbuddy.app}"
 force=no
 dry=no
 for arg in "$@"; do
@@ -40,45 +39,39 @@ for arg in "$@"; do
   esac
 done
 
-echo "Checking what members can see right now..."
-live=""
-if live=$(curl -fsS --max-time 20 "$SERVICE_URL/podcast" 2>/dev/null); then
-  :
-else
-  # Not fatal. The service being unreachable is a reason to look, not a
-  # reason to refuse: a deploy may be the very thing that fixes it.
-  echo "  could not reach $SERVICE_URL/podcast -- skipping the check." >&2
-  echo "  (set UNION_BUDDY_URL if the address has changed)" >&2
-  live=""
-fi
-
-if [ -n "$live" ]; then
-  going=$(printf '%s' "$live" | python3 -c '
-import json, sys
+# This used to check that the deploy would not take an episode off
+# members' phones, because episodes rode inside the image and a deploy
+# at 17:52 on 19 December did exactly that. Episodes live in Firestore
+# now. A deploy cannot touch them, so that check could only ever have
+# fired wrongly, and a guard that cries wolf gets --forced past until
+# it is scenery.
+#
+# What can go wrong instead: podcast.json is the working copy and
+# Firestore is the published one, so a typo fixed in the file and
+# never published leaves git recording a correction members cannot
+# see. Untidy rather than dangerous, and nothing about deploying makes
+# it worse -- so it is said, not enforced.
+if python3 -c "import google.cloud.firestore" 2>/dev/null; then
+  drifted=$(python3 -c '
+import sys
 sys.path.insert(0, ".")
-from draft_episode import would_disappear
+import json
+from draft_episode import unpublished, episode_store
 
-serving = json.load(sys.stdin).get("episodes", [])
 local = json.load(open("podcast.json")).get("episodes", [])
-for line in would_disappear(serving, local):
+published = []
+for doc in episode_store().stream():
+    e = doc.to_dict() or {}
+    e["id"] = doc.id
+    published.append(e)
+for line in unpublished(local, published):
     print(line)
-')
-  if [ -n "$going" ]; then
-    echo >&2
-    echo "This deploy would take episodes off members' phones:" >&2
-    printf '  %s\n' "$going" >&2
-    echo >&2
-    echo "They are visible on the site right now and would stop being." >&2
-    echo "Usually this means a draft is waiting:" >&2
-    echo "    python3 draft_episode.py approve" >&2
-    echo "Or put the reviewed version back:" >&2
-    echo "    git checkout podcast.json" >&2
-    echo "If it is deliberate:  ./deploy --force" >&2
-    [ "$force" = yes ] || exit 1
-    echo >&2
-    echo "--force given; deploying anyway." >&2
-  else
-    echo "  nothing members can see today would disappear."
+' 2>/dev/null) || drifted=""
+  if [ -n "$drifted" ]; then
+    echo "podcast.json differs from what members are reading:"
+    printf '  %s\n' "$drifted"
+    echo "  python3 draft_episode.py publish"
+    echo
   fi
 fi
 
