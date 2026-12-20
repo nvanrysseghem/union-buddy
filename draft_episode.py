@@ -894,9 +894,92 @@ def approve(video_id):
     OUT.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
     print(f"\nApproved. {OUT} updated.")
     title = entry.get("title") or video_id
-    print("Members see it once you commit and deploy:")
+    print()
+    code = publish(video_id)
+    if code != 0:
+        print("\nApproved in the file but NOT published. Members still "
+              "see\nthe previous version. Retry with:", file=sys.stderr)
+        print(f"  python3 draft_episode.py publish {video_id}",
+              file=sys.stderr)
+        return code
+    print("\nWorth committing so the wording has a history:")
     print(f"  git add podcast.json && git commit -m 'Podcast: {title}'")
-    print("  gcloud run deploy cloudrun --source . --region us-central1")
+    return 0
+
+
+def episode_store():
+    """The Firestore collection episodes are served from.
+
+    Imported here rather than at module level: 'list' and 'approve'
+    load this file too, and neither should need the Cloud libraries
+    installed to run.
+    """
+    from google.cloud import firestore
+    return firestore.Client().collection(
+        os.environ.get("EPISODE_COLLECTION", "episodes"))
+
+
+def publish(video_id=""):
+    """Push reviewed episodes from podcast.json into Firestore.
+
+    podcast.json stays the working copy and the history: it is what
+    gets edited against the recording, and git is where the versions
+    of a summary live. Firestore is the published copy -- what members
+    actually read.
+
+    The split keeps the review exactly as it was, in a file, in vim,
+    and takes the deploy out of publishing. Until 19 December a
+    corrected name reached members only after a container build, which
+    is a strange price for a paragraph, and it meant a deploy could
+    take an approved episode away, which one did.
+
+    Only reviewed episodes go. A draft in the file is not a draft in
+    Firestore; nothing unreviewed can be published by accident because
+    nothing unreviewed is sent.
+    """
+    data = load()
+    wanted = [e for e in data.get("episodes", [])
+              if e.get("reviewed") is True
+              and (not video_id or e.get("id") == video_id)]
+    if not wanted:
+        if video_id:
+            print(f"{video_id} is not an approved episode in {OUT}.",
+                  file=sys.stderr)
+            return 1
+        print(f"No approved episodes in {OUT}.", file=sys.stderr)
+        return 1
+
+    try:
+        store = episode_store()
+    except Exception as e:
+        print(f"Could not reach Firestore: {type(e).__name__}: {e}",
+              file=sys.stderr)
+        print("Members keep seeing whatever is already published.",
+              file=sys.stderr)
+        return 1
+
+    sent = 0
+    for e in wanted:
+        doc = dict(e)
+        key = doc.pop("id", None)
+        if not key:
+            print(f"Skipping {e.get('title')!r}: no id to key it on.",
+                  file=sys.stderr)
+            continue
+        try:
+            store.document(key).set(doc)
+        except Exception as err:
+            print(f"Could not publish {e.get('title')!r}: "
+                  f"{type(err).__name__}: {err}", file=sys.stderr)
+            continue
+        sent += 1
+        print(f"  published  {e.get('published', '?')}  "
+              f"{e.get('title', key)}")
+
+    if not sent:
+        return 1
+    print(f"\n{sent} episode(s) live. No deploy needed -- the site reads "
+          f"them\nwithin a minute.")
     return 0
 
 
@@ -916,6 +999,10 @@ def main(argv=None):
     d.add_argument("--force", action="store_true",
                    help="re-draft an episode that is already approved, "
                         "throwing away the review")
+    pub = sub.add_parser("publish",
+                         help="push approved episodes to Firestore")
+    pub.add_argument("video", nargs="?", default="",
+                     help="video id; omit for every approved episode")
     a = sub.add_parser("approve",
                        help="release a checked draft to members")
     a.add_argument("video", nargs="?", default="",
@@ -928,6 +1015,9 @@ def main(argv=None):
             mark = "have" if e["id"] in have else "    "
             print(f"  {mark}  {e['published']}  {e['id']}  {e['title']}")
         return 0
+
+    if args.cmd == "publish":
+        return publish(args.video)
 
     if args.cmd == "approve":
         return approve(args.video)

@@ -448,23 +448,68 @@ def food_truck_answer(plant=None, now=None):
 # drafts; nothing publishes itself.
 
 PODCAST_FILE = os.environ.get("PODCAST_FILE", "podcast.json")
-_podcast_cache = {"mtime": None, "data": None}
+EPISODES = os.environ.get("EPISODE_COLLECTION", "episodes")
+
+# Episodes live in Firestore, not in the image.
+#
+# They were a file until 19 December, which made every summary -- every
+# draft, every correction, every approval -- a commit and a deploy.
+# Tolerable for a person doing it monthly, and wrong for anything on a
+# schedule: a job would have to rebuild and ship the service in order
+# to publish a paragraph. It also meant a deploy could take an approved
+# episode off members' phones, which one did, at 17:52 that evening.
+#
+# Cached for a minute rather than read per request. The shelf and every
+# podcast question come through here, and an episode appearing sixty
+# seconds after approval is a problem nobody has.
+EPISODE_TTL = int(os.environ.get("EPISODE_TTL", "60"))
+_podcast_cache = {"at": 0.0, "data": None}
+
+
+def podcast_from_file():
+    """The file, still read when Firestore has nothing or cannot answer.
+
+    Not dead weight. It is what the shelf falls back to if Firestore is
+    unreachable, and the member-facing cost of that difference is the
+    whole episode list going blank versus going slightly stale.
+    """
+    try:
+        with open(PODCAST_FILE) as fh:
+            return json.load(fh)
+    except (OSError, ValueError) as e:
+        log(f"podcast.json unreadable: {e}")
+        return None
 
 
 def load_podcast():
-    try:
-        mtime = os.path.getmtime(PODCAST_FILE)
-    except OSError:
-        return None
-    if _podcast_cache["mtime"] == mtime:
+    now = time.time()
+    if _podcast_cache["data"] is not None and \
+            now - _podcast_cache["at"] < EPISODE_TTL:
         return _podcast_cache["data"]
+
+    data = None
     try:
-        with open(PODCAST_FILE) as fh:
-            data = json.load(fh)
-    except (OSError, ValueError) as e:
-        print(f"podcast.json unreadable: {e}", file=sys.stderr)
-        return None
-    _podcast_cache.update(mtime=mtime, data=data)
+        docs = list(db.collection(EPISODES).stream(retry=INDEX_RETRY))
+        episodes = []
+        for doc in docs:
+            e = doc.to_dict() or {}
+            e.setdefault("id", doc.id)
+            episodes.append(e)
+        if episodes:
+            episodes.sort(key=lambda e: e.get("published") or "",
+                          reverse=True)
+            data = {"episodes": episodes}
+    except Exception as e:
+        # Falling through to the file rather than failing: a member
+        # asking about the podcast should get last week's answer, not
+        # an error, when Firestore has a bad minute.
+        log(f"Could not read episodes from Firestore: "
+            f"{type(e).__name__}: {e}")
+
+    if data is None:
+        data = podcast_from_file()
+
+    _podcast_cache.update(at=now, data=data)
     return data
 
 
