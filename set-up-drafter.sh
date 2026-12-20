@@ -20,6 +20,10 @@ REGION="${REGION:-us-central1}"
 JOB="${JOB:-episode-drafter}"
 SERVICE_ACCOUNT="${SERVICE_ACCOUNT:-}"
 WHEN="${WHEN:-0 6 * * 1}"          # Mondays at 6am, after a weekend of posting
+# Without this the schedule is read as UTC, which made "Mondays at 6am"
+# mean 1am on a Monday in Michigan. Harmless for a job nobody watches,
+# and still a schedule that said one thing and did another.
+TZ_NAME="${TZ_NAME:-America/Detroit}"
 PROJECT="$(gcloud config get-value project 2>/dev/null)"
 
 if [ -z "$PROJECT" ]; then
@@ -27,7 +31,7 @@ if [ -z "$PROJECT" ]; then
   exit 1
 fi
 echo "Project: $PROJECT   Region: $REGION   Job: $JOB"
-echo "Schedule: $WHEN"
+echo "Schedule: $WHEN  ($TZ_NAME)"
 echo
 
 # The job runs the same image as the site, with a different entrypoint.
@@ -55,6 +59,7 @@ gcloud services enable cloudscheduler.googleapis.com --quiet
 
 echo
 echo "Pointing a schedule at it..."
+echo "(a 'Job not found' on the next line is normal the first time)"
 SA="${SERVICE_ACCOUNT:-$(gcloud projects describe "$PROJECT" \
   --format='value(projectNumber)')-compute@developer.gserviceaccount.com}"
 URI="https://${REGION}-run.googleapis.com/apis/run.googleapis.com/v1/namespaces/${PROJECT}/jobs/${JOB}:run"
@@ -65,12 +70,14 @@ URI="https://${REGION}-run.googleapis.com/apis/run.googleapis.com/v1/namespaces/
 if gcloud scheduler jobs describe "${JOB}-schedule" \
      --location "$REGION" --quiet >/dev/null; then
   gcloud scheduler jobs update http "${JOB}-schedule" --quiet \
-    --location "$REGION" --schedule "$WHEN" --uri "$URI" \
-    --http-method POST --oauth-service-account-email "$SA"
+    --location "$REGION" --schedule "$WHEN" --time-zone "$TZ_NAME" \
+    --uri "$URI" --http-method POST \
+    --oauth-service-account-email "$SA"
 else
   gcloud scheduler jobs create http "${JOB}-schedule" --quiet \
-    --location "$REGION" --schedule "$WHEN" --uri "$URI" \
-    --http-method POST --oauth-service-account-email "$SA"
+    --location "$REGION" --schedule "$WHEN" --time-zone "$TZ_NAME" \
+    --uri "$URI" --http-method POST \
+    --oauth-service-account-email "$SA"
 fi
 
 cat <<'DONE'
