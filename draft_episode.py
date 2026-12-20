@@ -991,9 +991,24 @@ def publish(video_id=""):
 
 
 AUTO_MAX = int(os.environ.get("AUTO_MAX_EPISODES", "2"))
+AUTO_TRIES = int(os.environ.get("AUTO_MAX_TRIES", "6"))
+FAIL_TRIES = int(os.environ.get("AUTO_FAIL_TRIES", "3"))
 
 
-def auto():
+def failure_store():
+    """Where episodes that would not draft are remembered.
+
+    A separate collection from episodes on purpose. 'episodes' is what
+    the site reads and what fetch drains into podcast.json; a failure
+    is neither a draft nor anything a member should ever see, so it
+    has no business sitting in there with them.
+    """
+    from google.cloud import firestore
+    return firestore.Client().collection(
+        os.environ.get("FAILURE_COLLECTION", "episode_failures"))
+
+
+def auto(retry_parked=False):
     """Draft any episode the channel has and Firestore does not.
 
     The scheduled entrypoint. Nothing it writes is ever visible: every
@@ -1011,6 +1026,19 @@ def auto():
     summarised. Catching up two at a time means a backlog arrives at
     the speed a person can actually review it, rather than as twelve
     drafts and a bill. Oldest first, so the backlog comes in order.
+
+    AUTO_MAX counts drafts that worked. It used to count attempts --
+    the queue was sliced before anything was tried -- and on the first
+    unattended run that was a permanent stall: the oldest episode had
+    captions turned off, it spent the budget failing, and it would
+    have done the same thing every six hours forever. AUTO_TRIES is
+    the separate ceiling on attempts, so a wake where the model is
+    down cannot burn through the whole backlog paying for failures.
+
+    FAIL_TRIES sets aside an episode that has failed that many times.
+    Some of them never will draft -- an episode with no captions is
+    not a transient fault -- and retrying them forever means the log
+    is noise and a real new failure is invisible in it.
     """
     try:
         store = episode_store()
@@ -1020,6 +1048,20 @@ def auto():
         return 1
 
     known = {doc.id for doc in store.stream()}
+
+    # Remembering failures is a convenience, not a safety rule, so it
+    # is allowed to be unavailable. Without it the job still drafts --
+    # it just retries the hopeless episodes, which is what it did
+    # before any of this existed.
+    fails = None
+    failures = {}
+    try:
+        fails = failure_store()
+        failures = {doc.id: (doc.to_dict() or {}) for doc in fails.stream()}
+    except Exception as e:
+        print(f"(no failure history: {type(e).__name__}: {e})",
+              file=sys.stderr)
+
     feed = feed_episodes(50)
     fresh = [e for e in feed if e["id"] not in known]
     fresh.sort(key=lambda e: e.get("published") or "")
@@ -1028,34 +1070,77 @@ def auto():
         print("Nothing new on the channel.")
         return 0
 
-    print(f"{len(fresh)} episode(s) with no summary; "
-          f"drafting {min(len(fresh), AUTO_MAX)}.")
+    parked = {} if retry_parked else {
+        vid: f for vid, f in failures.items()
+        if f.get("tries", 0) >= FAIL_TRIES}
+    queue = [e for e in fresh if e["id"] not in parked]
+    held = [e for e in fresh if e["id"] in parked]
+
+    if held:
+        print(f"{len(held)} episode(s) set aside after {FAIL_TRIES} "
+              f"failed attempts:")
+        for e in held:
+            print(f"    {e['published']}  {e['title']}: "
+                  f"{parked[e['id']].get('reason', 'reason not recorded')}")
+        print("  Try them again with:  "
+              "python3 draft_episode.py auto --retry-parked")
+
+    if not queue:
+        print("\nNothing waiting that has not been set aside.")
+        return 0
+
+    print(f"{len(queue)} episode(s) with no summary; "
+          f"drafting up to {min(len(queue), AUTO_MAX)}.")
     done = 0
-    for meta in fresh[:AUTO_MAX]:
+    tried = 0
+    for meta in queue:
+        if done >= AUTO_MAX or tried >= AUTO_TRIES:
+            break
+        tried += 1
         print(f"\n--- {meta['published']}  {meta['title']}")
         try:
             entry = draft(meta["id"], meta["title"], meta["published"])
         except Exception as e:
-            # One bad episode must not stop the rest. A transcript can
-            # be missing, a video can be a livestream with no captions.
-            print(f"  could not draft: {type(e).__name__}: {e}",
-                  file=sys.stderr)
+            # One bad episode must not stop the rest, and must not
+            # spend the budget either. A transcript can be missing, a
+            # video can be a livestream with no captions.
+            reason = f"{type(e).__name__}: {e}".splitlines()[0][:200]
+            print(f"  could not draft: {reason}", file=sys.stderr)
+            if fails is not None:
+                seen = failures.get(meta["id"], {}).get("tries", 0) + 1
+                try:
+                    fails.document(meta["id"]).set({
+                        "tries": seen,
+                        "reason": reason,
+                        "title": meta["title"],
+                        "published": meta["published"],
+                        "last": time.strftime("%Y-%m-%dT%H:%M:%SZ",
+                                              time.gmtime()),
+                    })
+                except Exception:
+                    pass
             continue
         entry["reviewed"] = False
         body = {k: v for k, v in entry.items() if k != "id"}
         store.document(meta["id"]).set(body)
         done += 1
+        if fails is not None and meta["id"] in failures:
+            # It drafted, so whatever was wrong with it is over.
+            try:
+                fails.document(meta["id"]).delete()
+            except Exception:
+                pass
         marked = sum(1 for b in entry.get("bullets", [])
                      if "CHECK" in (b.get("point") or ""))
         print(f"  drafted: {len(entry.get('bullets', []))} point(s), "
               f"{marked} needing a check")
 
-    left = len(fresh) - done
+    left = len(queue) - done
     print(f"\n{done} drafted, not visible to anyone. "
           f"{left} still waiting." if left else
           f"\n{done} drafted, not visible to anyone.")
     print("Review them with:  python3 draft_episode.py fetch")
-    return 0 if done else 1
+    return 0 if done or not tried else 1
 
 
 def fetch():
@@ -1118,8 +1203,11 @@ def main(argv=None):
     d.add_argument("--force", action="store_true",
                    help="re-draft an episode that is already approved, "
                         "throwing away the review")
-    sub.add_parser("auto",
-                   help="draft anything the channel has and we do not")
+    au = sub.add_parser(
+        "auto", help="draft anything the channel has and we do not")
+    au.add_argument("--retry-parked", action="store_true",
+                    help="also try episodes that were set aside after "
+                         "repeated failures")
     sub.add_parser("fetch",
                    help="bring unreviewed drafts into podcast.json")
     pub = sub.add_parser("publish",
@@ -1140,7 +1228,7 @@ def main(argv=None):
         return 0
 
     if args.cmd == "auto":
-        return auto()
+        return auto(args.retry_parked)
 
     if args.cmd == "fetch":
         return fetch()

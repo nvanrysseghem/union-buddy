@@ -3138,8 +3138,33 @@ FEED = [
 ]
 
 
-def _auto(d, store, drafted=None):
+class FailStore:
+    """The episode_failures collection: set, delete and stream."""
+
+    def __init__(self, existing=None):
+        self.rows = dict(existing or {})
+        self.deleted = []
+
+    def stream(self):
+        return [type("D", (), {"id": k, "to_dict": lambda s, b=v: b})()
+                for k, v in self.rows.items()]
+
+    def document(self, key):
+        store = self
+
+        class Doc:
+            def set(self, data):
+                store.rows[key] = data
+
+            def delete(self):
+                store.rows.pop(key, None)
+                store.deleted.append(key)
+        return Doc()
+
+
+def _auto(d, store, drafted=None, fails=None):
     d.episode_store = lambda: store
+    d.failure_store = lambda: fails if fails is not None else FailStore()
     d.feed_episodes = lambda limit=50: list(FEED)
     calls = drafted if drafted is not None else []
 
@@ -3229,6 +3254,133 @@ def test_one_unusable_episode_does_not_stop_the_others():
     d.draft = picky
     assert d.auto() == 0
     assert set(good) == {"newer", "older"}
+
+
+def test_a_hopeless_episode_at_the_front_does_not_stall_the_queue():
+    """The budget counts drafts that worked, not attempts.
+
+    Found in life, on the first unattended run. The Pi woke with
+    AUTO_MAX 1, the oldest unsummarised episode had captions turned
+    off, and the job drafted nothing -- and would have done the same
+    thing every six hours forever, because the queue was sliced before
+    anything was tried.
+
+    The test above it missed this for a week by setting AUTO_MAX to
+    10, a budget wider than the whole feed, so the slice never bit. A
+    test can be true and still never visit the case that matters.
+    """
+    d = load_drafter()
+    store = AutoStore()
+    _auto(d, store)
+    d.AUTO_MAX = 1
+    good = []
+
+    def picky(vid, title, published):
+        if vid == "known":                      # the oldest, tried first
+            raise RuntimeError("TranscriptsDisabled: no captions")
+        good.append(vid)
+        return {"id": vid, "title": title, "published": published,
+                "reviewed": False, "bullets": [], "topics": [],
+                "resolved": []}
+    d.draft = picky
+
+    assert d.auto() == 0
+    assert good == ["older"], good               # moved past the bad one
+    assert list(store.written) == ["older"]
+
+
+def test_an_episode_that_keeps_failing_is_set_aside():
+    """An episode with no captions is not a transient fault.
+
+    Retrying it every wake forever makes the log noise, and a real new
+    failure invisible inside it.
+    """
+    d = load_drafter()
+    store = AutoStore()
+    fails = FailStore({"known": {"tries": 3, "reason": "TranscriptsDisabled"}})
+    _auto(d, store, fails=fails)
+    d.AUTO_MAX = 10
+    d.FAIL_TRIES = 3
+    tried = []
+    was = d.draft
+
+    def watch(vid, title, published):
+        tried.append(vid)
+        return was(vid, title, published)
+    d.draft = watch
+
+    assert d.auto() == 0
+    assert "known" not in tried, tried
+    assert set(tried) == {"newer", "older"}
+
+
+def test_a_failure_is_counted_so_it_can_eventually_be_set_aside():
+    d = load_drafter()
+    store = AutoStore()
+    fails = FailStore({"known": {"tries": 1, "reason": "boom"}})
+    _auto(d, store, fails=fails)
+    d.AUTO_MAX = 10
+    d.FAIL_TRIES = 3
+
+    def picky(vid, title, published):
+        raise RuntimeError("TranscriptsDisabled: no captions")
+    d.draft = picky
+
+    assert d.auto() == 1                    # tried, drafted nothing
+    assert fails.rows["known"]["tries"] == 2
+    assert "TranscriptsDisabled" in fails.rows["known"]["reason"]
+    assert fails.rows["newer"]["tries"] == 1
+
+
+def test_a_draft_that_works_clears_the_failure_record():
+    """Whatever was wrong with it is over; the count must not persist
+    and set aside an episode that now drafts fine."""
+    d = load_drafter()
+    store = AutoStore()
+    fails = FailStore({"known": {"tries": 2, "reason": "a bad night"}})
+    _auto(d, store, fails=fails)
+    d.AUTO_MAX = 10
+    d.FAIL_TRIES = 3
+
+    assert d.auto() == 0
+    assert "known" in store.written
+    assert "known" not in fails.rows
+    assert "known" in fails.deleted
+
+
+def test_retry_parked_tries_the_set_aside_ones_again():
+    """Captions can be turned on later. Setting an episode aside is a
+    default, not a verdict."""
+    d = load_drafter()
+    store = AutoStore()
+    fails = FailStore({"known": {"tries": 9, "reason": "TranscriptsDisabled"}})
+    _auto(d, store, fails=fails)
+    d.AUTO_MAX = 10
+    d.FAIL_TRIES = 3
+
+    assert d.auto(retry_parked=True) == 0
+    assert "known" in store.written
+
+
+def test_attempts_are_capped_so_a_bad_night_is_not_a_bill():
+    """AUTO_MAX counting successes is what unstalls the queue; without
+    a separate ceiling on attempts, a wake where every draft fails
+    after the model has been paid would walk the entire backlog."""
+    d = load_drafter()
+    store = AutoStore()
+    _auto(d, store)
+    d.AUTO_MAX = 10
+    d.AUTO_TRIES = 2
+    d.FAIL_TRIES = 99
+    tried = []
+
+    def picky(vid, title, published):
+        tried.append(vid)
+        raise RuntimeError("the model is down")
+    d.draft = picky
+
+    assert d.auto() == 1
+    assert len(tried) == 2, tried
 
 
 def test_nothing_new_is_not_a_failure():
