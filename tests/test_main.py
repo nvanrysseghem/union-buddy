@@ -2750,6 +2750,7 @@ def test_approving_tidies_what_removing_a_marker_left_behind():
                 {"at": "2:00", "point": "Two  spaces mid sentence."},
                 {"at": "3:00", "point": "  Leading and trailing  "}]}]}))
         d.OUT = out
+        d.publish = lambda _vid="": 0      # Firestore is its own test
         assert d.approve("tidytidytid") == 0
         got = [b["point"] for b in
                json.loads(out.read_text())["episodes"][0]["bullets"]]
@@ -2926,3 +2927,195 @@ def test_a_retitled_episode_is_matched_on_its_url():
     local = [{"title": "October Plant Update", "url": "https://y/o",
               "reviewed": True}]
     assert d.would_disappear(serving, local) == []
+
+
+# ---------------------------------------------------------------------
+# Episodes out of the image and into Firestore
+#
+# They were a file until 19 December, which made every summary a commit
+# and a deploy -- and made it possible for a deploy to take an approved
+# episode off members' phones, which one did.
+# ---------------------------------------------------------------------
+
+EPISODE_DOCS = {
+    "cond": {"title": "Plant Conditions", "published": "2026-12-18",
+             "url": "https://y/cond", "reviewed": True,
+             "bullets": [{"at": "1:42", "point": "The plant is idled."}]},
+    "oct": {"title": "October 2026 Plant Updates", "published": "2026-10-09",
+            "url": "https://y/oct", "reviewed": True,
+            "bullets": [{"at": "1:13", "point": "EAP reps are confidential."}]},
+    "ben": {"title": "Plant Benefits", "published": "2026-12-17",
+            "url": "https://y/ben", "reviewed": True,
+            "bullets": [{"at": "0:55", "point": "Dental coverage."}]},
+}
+
+
+def _fresh(main):
+    main._podcast_cache.update(at=0.0, data=None)
+    return main
+
+
+def test_episodes_come_from_firestore_newest_first():
+    main = _fresh(load_main())
+    main.db = fake_db(FakeCollection(docs=EPISODE_DOCS))
+    got = main.load_podcast()["episodes"]
+    assert [e["title"] for e in got] == [
+        "Plant Conditions", "Plant Benefits", "October 2026 Plant Updates"]
+    # The document id is the video id and the serving code wants it.
+    assert {e["id"] for e in got} == {"cond", "ben", "oct"}
+
+
+def test_a_firestore_that_will_not_answer_falls_back_to_the_file(tmp_path):
+    """Stale beats blank.
+
+    A member asking about the podcast during a bad Firestore minute
+    should get last week's answer, not an empty shelf.
+    """
+    main = _fresh(load_main())
+
+    class Angry:
+        def stream(self, **_kw):
+            raise RuntimeError("503")
+
+    main.db = fake_db(Angry())
+    f = tmp_path / "podcast.json"
+    f.write_text(json.dumps({"episodes": [
+        {"title": "From the file", "published": "2026-10-09",
+         "reviewed": True, "bullets": []}]}))
+    main.PODCAST_FILE = str(f)
+    got = main.load_podcast()
+    assert [e["title"] for e in got["episodes"]] == ["From the file"]
+
+
+def test_an_empty_collection_falls_back_too(tmp_path):
+    """Before the migration runs, Firestore is empty and the file is all
+    there is. A deploy in that window must not blank the shelf."""
+    main = _fresh(load_main())
+    main.db = fake_db(FakeCollection(docs={}))
+    f = tmp_path / "podcast.json"
+    f.write_text(json.dumps({"episodes": [{"title": "From the file",
+                                           "reviewed": True,
+                                           "bullets": []}]}))
+    main.PODCAST_FILE = str(f)
+    assert main.load_podcast()["episodes"][0]["title"] == "From the file"
+
+
+def test_episodes_are_not_re_read_on_every_question():
+    """The shelf and every podcast question come through here."""
+    main = _fresh(load_main())
+    reads = {"n": 0}
+
+    class Counting(FakeCollection):
+        def stream(self, **_kw):
+            reads["n"] += 1
+            return super().stream()
+
+    main.db = fake_db(Counting(docs=EPISODE_DOCS))
+    main.load_podcast()
+    main.load_podcast()
+    main.load_podcast()
+    assert reads["n"] == 1, reads
+
+
+def test_an_approved_episode_shows_up_once_the_cache_expires():
+    main = _fresh(load_main())
+    main.db = fake_db(FakeCollection(docs=EPISODE_DOCS))
+    assert len(main.load_podcast()["episodes"]) == 3
+
+    bigger = dict(EPISODE_DOCS)
+    bigger["new"] = {"title": "Brand New", "published": "2026-12-20",
+                     "reviewed": True, "bullets": []}
+    main.db = fake_db(FakeCollection(docs=bigger))
+    assert len(main.load_podcast()["episodes"]) == 3, "cache should hold"
+
+    main._podcast_cache["at"] = 0.0          # a minute later
+    assert len(main.load_podcast()["episodes"]) == 4
+
+
+# ---------------------------------------------------------------------
+# publish: podcast.json is the working copy, Firestore is what members read
+# ---------------------------------------------------------------------
+
+class FakeStore:
+    def __init__(self, boom=None):
+        self.written = {}
+        self.boom = boom
+
+    def document(self, key):
+        store = self
+
+        class Doc:
+            def set(self, data):
+                if store.boom:
+                    raise store.boom
+                store.written[key] = data
+        return Doc()
+
+
+def _with_file(d, tmp_path, episodes):
+    out = tmp_path / "podcast.json"
+    out.write_text(json.dumps({"episodes": episodes}))
+    d.OUT = out
+    return d
+
+
+def test_only_approved_episodes_are_published(tmp_path):
+    """A draft in the file is not a draft in Firestore.
+
+    Nothing unreviewed can reach members by accident because nothing
+    unreviewed is sent.
+    """
+    d = load_drafter()
+    _with_file(d, tmp_path, [
+        {"id": "aaa", "title": "Approved", "reviewed": True, "bullets": []},
+        {"id": "bbb", "title": "Draft", "reviewed": False, "bullets": []}])
+    store = FakeStore()
+    d.episode_store = lambda: store
+    assert d.publish() == 0
+    assert list(store.written) == ["aaa"]
+    assert store.written["aaa"]["title"] == "Approved"
+    # The id is the document key, not a field repeated inside it.
+    assert "id" not in store.written["aaa"]
+
+
+def test_publishing_one_episode_leaves_the_others_alone(tmp_path):
+    d = load_drafter()
+    _with_file(d, tmp_path, [
+        {"id": "aaa", "title": "One", "reviewed": True, "bullets": []},
+        {"id": "ccc", "title": "Two", "reviewed": True, "bullets": []}])
+    store = FakeStore()
+    d.episode_store = lambda: store
+    assert d.publish("ccc") == 0
+    assert list(store.written) == ["ccc"]
+
+
+def test_publishing_something_unapproved_is_refused(tmp_path):
+    d = load_drafter()
+    _with_file(d, tmp_path, [
+        {"id": "bbb", "title": "Draft", "reviewed": False, "bullets": []}])
+    store = FakeStore()
+    d.episode_store = lambda: store
+    assert d.publish("bbb") == 1
+    assert store.written == {}
+
+
+def test_approve_says_so_when_the_file_is_updated_but_nothing_published(
+        tmp_path, capsys):
+    """The halfway state is real and has to be legible.
+
+    reviewed: true in the file and nothing in Firestore means members
+    still see the old version, and the only way to tell is to be told.
+    """
+    d = load_drafter()
+    _with_file(d, tmp_path, [
+        {"id": "aaa", "title": "A", "reviewed": False,
+         "bullets": [{"at": "1:00", "point": "Clean."}]}])
+    d.episode_store = lambda: FakeStore(boom=RuntimeError("no network"))
+    code = d.approve("aaa")
+    said = capsys.readouterr()
+    assert code != 0
+    assert "NOT published" in said.err
+    assert "publish aaa" in said.err
+    # ... and the file still records the approval, so retrying publishes.
+    assert json.loads((tmp_path / "podcast.json").read_text())[
+        "episodes"][0]["reviewed"] is True

@@ -23,6 +23,12 @@ SEAMS = (
     "embed", "nearest", "retrieve", "condense", "generate_answer",
     "follow_references", "read_index", "restore_tables", "apply_floor",
     "db", "openai",
+    # Added 19 December with the podcast work. The list is not
+    # self-maintaining: a new seam that tests stub and this does not
+    # name leaks exactly as before, and the symptom is the same one it
+    # was written for -- a new test failing in the suite and passing
+    # alone. It cost twenty minutes to rediscover.
+    "load_podcast", "podcast_from_file",
 )
 
 
