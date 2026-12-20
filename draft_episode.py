@@ -283,6 +283,46 @@ def ambiguous_block(people):
             + "\n".join(lines))
 
 
+def apply_roster(bullets, people):
+    """Replace every known mis-spelling with the name it belongs to.
+
+    This was the model's job and the model forgot. On 19 December a
+    summary went live saying "Misha Reed" -- a UAW EAP representative,
+    the person a member in crisis is told to call, under a name that
+    does not exist. "Misha Reed" was already listed in the roster as a
+    known mis-spelling of Mecia Reed, and the prompt says a listed form
+    is corrected silently and left unmarked, so nothing put a [CHECK]
+    on it either. The one safeguard that should have been certain was a
+    request, and the review had no reason to look.
+
+    A listed alias is an exact-match lookup over a table the Local
+    maintains. There is no judgement in it, which makes asking a
+    language model to do it strictly worse than doing it here: the
+    model can decline, and did.
+
+    Whole words only, and case-insensitive, so "Key Bell" becomes
+    "Keely Bell" without touching "Keybell Road" if the plant ever has
+    one. The replacement keeps the roster's capitalisation, because the
+    roster is where the Local spells its own people's names.
+    """
+    fixed = []
+    for person in people:
+        proper = (person.get("name") or "").strip()
+        if not proper:
+            continue
+        for alias in person.get("aliases") or []:
+            alias = str(alias).strip()
+            if not alias or alias.lower() == proper.lower():
+                continue
+            pattern = re.compile(rf"\b{re.escape(alias)}\b", re.IGNORECASE)
+            for b in bullets:
+                point = b.get("point") or ""
+                if pattern.search(point):
+                    b["point"] = pattern.sub(proper, point)
+                    fixed.append((alias, proper))
+    return fixed
+
+
 def check_phones(bullets, people):
     """A number reaches a member only if the roster has those digits.
 
@@ -649,6 +689,12 @@ def draft(video_id, title, published):
     # actually be removed -- and where "which of these matters most" is
     # a question that can be asked at all.
     bullets, topics = distil(bullets, topics, title)
+
+    # After the edit, so a name the editor reworded is still caught, and
+    # before the phone check, so a corrected name sits beside a number
+    # the roster has already agreed to.
+    for alias, proper in apply_roster(bullets, people):
+        print(f"  roster: {alias} -> {proper}", file=sys.stderr)
 
     # After the edit, not before: the editor may merge two points into
     # one sentence, and a number that survives a merge still has to be
