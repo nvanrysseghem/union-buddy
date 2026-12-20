@@ -314,6 +314,24 @@ def apply_roster(bullets, people):
             alias = str(alias).strip()
             if not alias or alias.lower() == proper.lower():
                 continue
+            # The roster keeps two kinds of alias under one key and only
+            # one of them may be substituted.
+            #
+            # "Misha Reed" is a mis-hearing of a name: swapping it in is
+            # the whole point. "the local", "the hall" and "the union
+            # hall" belong to the Local 1700 Hall entry and are there so
+            # a mention of the hall can be given its switchboard number.
+            # They are references, not mis-spellings, and substituting
+            # them turns "the local has opened forms for contract
+            # proposals" into "Local 1700 Hall has opened forms".
+            #
+            # A mis-heard proper noun is written as a proper noun, so an
+            # alias with no capital in it is the other kind. Crude, and
+            # it holds for every entry in the roster today; the clean
+            # version is a separate "misspellings" key, which means
+            # changing the roster and the prompt that reads it.
+            if not any(c.isupper() for c in alias):
+                continue
             pattern = re.compile(rf"\b{re.escape(alias)}\b", re.IGNORECASE)
             for b in bullets:
                 point = b.get("point") or ""

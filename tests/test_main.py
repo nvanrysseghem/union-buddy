@@ -2835,3 +2835,31 @@ class _RosterRsp:
         {"bullets": [{"at": "42:56",
                       "point": "Keely Bell and Misha Reed gave numbers."}],
          "topics": [], "resolved": []})})()})()]
+
+
+def test_a_reference_alias_is_not_treated_as_a_misspelling():
+    """The roster keeps two kinds of alias under one key.
+
+    "Misha Reed" is a mis-heard name and swapping it in is the point.
+    "the local" and "the hall" belong to the Local 1700 Hall entry so
+    a mention of the hall can be given its switchboard number. Running
+    the new correction over the live file caught this before a draft
+    did: it would have turned "the local has opened forms for contract
+    proposals" into "Local 1700 Hall has opened forms".
+    """
+    d = load_drafter()
+    people = [
+        {"name": "Local 1700 Hall", "role": "Union hall switchboard",
+         "aliases": ["the hall", "the local", "the union hall"]},
+        {"name": "Mecia Reed", "aliases": ["Misha Reed"]},
+    ]
+    bullets = [
+        {"at": "18:53", "point": "2028 contract time is coming up, and the "
+                                 "local has opened forms for proposals."},
+        {"at": "42:56", "point": "Misha Reed gave her number."},
+    ]
+    fixed = d.apply_roster(bullets, people)
+    assert bullets[0]["point"].endswith("the local has opened forms for "
+                                        "proposals.")
+    assert bullets[1]["point"] == "Mecia Reed gave her number."
+    assert fixed == [("Misha Reed", "Mecia Reed")]
