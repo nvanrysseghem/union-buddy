@@ -990,6 +990,118 @@ def publish(video_id=""):
     return 0
 
 
+AUTO_MAX = int(os.environ.get("AUTO_MAX_EPISODES", "2"))
+
+
+def auto():
+    """Draft any episode the channel has and Firestore does not.
+
+    The scheduled entrypoint. Nothing it writes is ever visible: every
+    entry goes in with reviewed false, and the serving code only reads
+    reviewed episodes. A machine summary of a union meeting, naming
+    people members will ring, is not something to publish while nobody
+    is looking.
+
+    It only drafts ids Firestore has never seen. That one rule is what
+    makes it safe to run unattended -- it can add, and it has no path
+    by which it can replace. A reviewed episode cannot be clobbered by
+    a job that never touches an id that already exists.
+
+    AUTO_MAX because the channel has a dozen episodes nobody has ever
+    summarised. Catching up two at a time means a backlog arrives at
+    the speed a person can actually review it, rather than as twelve
+    drafts and a bill. Oldest first, so the backlog comes in order.
+    """
+    try:
+        store = episode_store()
+    except Exception as e:
+        print(f"Could not reach Firestore: {type(e).__name__}: {e}",
+              file=sys.stderr)
+        return 1
+
+    known = {doc.id for doc in store.stream()}
+    feed = feed_episodes(50)
+    fresh = [e for e in feed if e["id"] not in known]
+    fresh.sort(key=lambda e: e.get("published") or "")
+
+    if not fresh:
+        print("Nothing new on the channel.")
+        return 0
+
+    print(f"{len(fresh)} episode(s) with no summary; "
+          f"drafting {min(len(fresh), AUTO_MAX)}.")
+    done = 0
+    for meta in fresh[:AUTO_MAX]:
+        print(f"\n--- {meta['published']}  {meta['title']}")
+        try:
+            entry = draft(meta["id"], meta["title"], meta["published"])
+        except Exception as e:
+            # One bad episode must not stop the rest. A transcript can
+            # be missing, a video can be a livestream with no captions.
+            print(f"  could not draft: {type(e).__name__}: {e}",
+                  file=sys.stderr)
+            continue
+        entry["reviewed"] = False
+        body = {k: v for k, v in entry.items() if k != "id"}
+        store.document(meta["id"]).set(body)
+        done += 1
+        marked = sum(1 for b in entry.get("bullets", [])
+                     if "CHECK" in (b.get("point") or ""))
+        print(f"  drafted: {len(entry.get('bullets', []))} point(s), "
+              f"{marked} needing a check")
+
+    left = len(fresh) - done
+    print(f"\n{done} drafted, not visible to anyone. "
+          f"{left} still waiting." if left else
+          f"\n{done} drafted, not visible to anyone.")
+    print("Review them with:  python3 draft_episode.py fetch")
+    return 0 if done else 1
+
+
+def fetch():
+    """Bring unreviewed drafts down into podcast.json to be read.
+
+    The job writes drafts straight to Firestore, which is the right
+    place for them and a bad place to read them. Review happens in a
+    file, in an editor, against a recording -- that has not changed
+    and should not, because it is the part a person does.
+    """
+    try:
+        store = episode_store()
+    except Exception as e:
+        print(f"Could not reach Firestore: {type(e).__name__}: {e}",
+              file=sys.stderr)
+        return 1
+
+    data = load()
+    episodes = data.setdefault("episodes", [])
+    have = {e.get("id") for e in episodes}
+    added = []
+    for doc in store.stream():
+        body = doc.to_dict() or {}
+        if body.get("reviewed") is True or doc.id in have:
+            continue
+        body["id"] = doc.id
+        episodes.append(body)
+        added.append(body)
+
+    if not added:
+        print("No drafts waiting.")
+        return 0
+
+    episodes.sort(key=lambda e: e.get("published") or "", reverse=True)
+    OUT.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    for e in added:
+        marked = sum(1 for b in e.get("bullets", [])
+                     if "CHECK" in (b.get("point") or ""))
+        print(f"  {e.get('published', '?')}  {e.get('title', e['id'])}  "
+              f"({len(e.get('bullets', []))} points, {marked} to check)")
+    print(f"\n{len(added)} draft(s) written into {OUT}.")
+    print("Read them against the recording, clear the markers, then:")
+    print("  python3 draft_episode.py approve")
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(
         description=__doc__,
@@ -1006,6 +1118,10 @@ def main(argv=None):
     d.add_argument("--force", action="store_true",
                    help="re-draft an episode that is already approved, "
                         "throwing away the review")
+    sub.add_parser("auto",
+                   help="draft anything the channel has and we do not")
+    sub.add_parser("fetch",
+                   help="bring unreviewed drafts into podcast.json")
     pub = sub.add_parser("publish",
                          help="push approved episodes to Firestore")
     pub.add_argument("video", nargs="?", default="",
@@ -1022,6 +1138,12 @@ def main(argv=None):
             mark = "have" if e["id"] in have else "    "
             print(f"  {mark}  {e['published']}  {e['id']}  {e['title']}")
         return 0
+
+    if args.cmd == "auto":
+        return auto()
+
+    if args.cmd == "fetch":
+        return fetch()
 
     if args.cmd == "publish":
         return publish(args.video)

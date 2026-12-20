@@ -2,3 +2,8 @@ flask
 google-cloud-firestore
 gunicorn
 openai>=1.3.5
+
+# Only the scheduled drafter uses this; the web service never calls
+# it. It is here because the job runs from the same image, and a job
+# that cannot read a transcript cannot do its one task.
+youtube-transcript-api

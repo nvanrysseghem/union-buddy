@@ -3107,3 +3107,170 @@ def test_approve_says_so_when_the_file_is_updated_but_nothing_published(
     # ... and the file still records the approval, so retrying publishes.
     assert json.loads((tmp_path / "podcast.json").read_text())[
         "episodes"][0]["reviewed"] is True
+
+
+# ---------------------------------------------------------------------
+# The scheduled drafter
+#
+# The first thing in this project that runs with nobody watching, which
+# is the whole reason its safety is one rule rather than several: it
+# only drafts ids Firestore has never seen, so it can add and has no
+# path by which it can replace.
+# ---------------------------------------------------------------------
+
+class AutoStore(FakeStore):
+    def __init__(self, existing=None, boom=None):
+        super().__init__(boom=boom)
+        self.existing = existing or {}
+
+    def stream(self):
+        out = []
+        for key, body in {**self.existing, **self.written}.items():
+            out.append(type("D", (), {"id": key,
+                                      "to_dict": lambda s, b=body: b})())
+        return out
+
+
+FEED = [
+    {"id": "newer", "title": "Plant Conditions", "published": "2026-12-18"},
+    {"id": "older", "title": "Plant Benefits", "published": "2026-12-17"},
+    {"id": "known", "title": "October", "published": "2026-10-09"},
+]
+
+
+def _auto(d, store, drafted=None):
+    d.episode_store = lambda: store
+    d.feed_episodes = lambda limit=50: list(FEED)
+    calls = drafted if drafted is not None else []
+
+    def fake_draft(vid, title, published):
+        calls.append(vid)
+        return {"id": vid, "title": title, "published": published,
+                "reviewed": False, "bullets": [
+                    {"at": "1:00", "point": f"A point [CHECK] for {title}."}],
+                "topics": [], "resolved": []}
+    d.draft = fake_draft
+    return calls
+
+
+def test_the_job_never_touches_an_episode_it_already_knows():
+    """The one rule that makes it safe to run unattended.
+
+    An id Firestore has is never drafted again, so a reviewed episode
+    cannot be clobbered by a job nobody is watching.
+    """
+    d = load_drafter()
+    store = AutoStore(existing={"known": {"title": "October",
+                                          "reviewed": True}})
+    drafted = _auto(d, store)
+    d.AUTO_MAX = 10
+    assert d.auto() == 0
+    assert "known" not in drafted
+    assert set(drafted) == {"newer", "older"}
+    assert store.written["known"] if "known" in store.written else True
+    assert "known" not in store.written
+
+
+def test_everything_the_job_writes_is_invisible():
+    """A machine summary naming people members will ring is not
+    something to publish while nobody is looking.
+
+    draft() is made to hand back reviewed: true here, which it never
+    does in life. The first version of this test let the fake return
+    false and so proved nothing: deleting the line in auto() that
+    forces it left the test green. A fixture must not do the code's
+    job for it.
+    """
+    d = load_drafter()
+    store = AutoStore()
+    _auto(d, store)
+
+    was = d.draft
+
+    def eager(vid, title, published):
+        entry = was(vid, title, published)
+        entry["reviewed"] = True
+        return entry
+    d.draft = eager
+    d.AUTO_MAX = 10
+    d.auto()
+
+    assert store.written
+    for body in store.written.values():
+        assert body.get("reviewed") is False
+
+
+def test_a_backlog_is_taken_oldest_first_and_a_few_at_a_time():
+    """Twelve episodes nobody has summarised arrive at the speed a
+    person can review them, not as twelve drafts and a bill."""
+    d = load_drafter()
+    store = AutoStore()
+    drafted = _auto(d, store)
+    d.AUTO_MAX = 1
+    d.auto()
+    assert drafted == ["known"], drafted          # oldest of the three
+
+
+def test_one_unusable_episode_does_not_stop_the_others():
+    """A livestream with no captions must not strand the backlog."""
+    d = load_drafter()
+    store = AutoStore()
+    _auto(d, store)
+    d.AUTO_MAX = 10
+    good = []
+
+    def picky(vid, title, published):
+        if vid == "known":
+            raise RuntimeError("no transcript")
+        good.append(vid)
+        return {"id": vid, "title": title, "published": published,
+                "reviewed": False, "bullets": [], "topics": [],
+                "resolved": []}
+    d.draft = picky
+    assert d.auto() == 0
+    assert set(good) == {"newer", "older"}
+
+
+def test_nothing_new_is_not_a_failure():
+    d = load_drafter()
+    store = AutoStore(existing={e["id"]: {} for e in FEED})
+    _auto(d, store)
+    assert d.auto() == 0
+
+
+def test_fetch_brings_drafts_down_for_review(tmp_path):
+    d = load_drafter()
+    out = tmp_path / "podcast.json"
+    out.write_text(json.dumps({"episodes": [
+        {"id": "known", "title": "October", "reviewed": True,
+         "published": "2026-10-09", "bullets": []}]}))
+    d.OUT = out
+    d.episode_store = lambda: AutoStore(existing={
+        "known": {"title": "October", "reviewed": True},
+        "fresh": {"title": "Plant Conditions", "published": "2026-12-18",
+                  "reviewed": False,
+                  "bullets": [{"at": "1:00", "point": "A [CHECK] point."}]},
+    })
+    assert d.fetch() == 0
+    got = json.loads(out.read_text())["episodes"]
+    assert [e["id"] for e in got] == ["fresh", "known"]   # newest first
+    assert got[0]["reviewed"] is False
+
+
+def test_fetch_does_not_disturb_what_is_already_in_the_file(tmp_path):
+    """Half-finished review in the file must survive a fetch."""
+    d = load_drafter()
+    out = tmp_path / "podcast.json"
+    out.write_text(json.dumps({"episodes": [
+        {"id": "fresh", "title": "Plant Conditions", "reviewed": False,
+         "published": "2026-12-18",
+         "bullets": [{"at": "1:00", "point": "Half corrected."}]}]}))
+    d.OUT = out
+    d.episode_store = lambda: AutoStore(existing={
+        "fresh": {"title": "Plant Conditions", "published": "2026-12-18",
+                  "reviewed": False,
+                  "bullets": [{"at": "1:00", "point": "A [CHECK] point."}]}})
+    assert d.fetch() == 0
+    got = json.loads(out.read_text())["episodes"]
+    assert len(got) == 1
+    assert got[0]["bullets"][0]["point"] == "Half corrected."
