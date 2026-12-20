@@ -505,6 +505,41 @@ def complete(messages):
     return openai.chat.completions.create(**kwargs)
 
 
+def would_disappear(serving, local):
+    """Episodes members can see now that a deploy would take away.
+
+    Narrower than "are there unreviewed drafts", deliberately. A fresh
+    draft nobody has reviewed is the normal state of things and
+    deploying past it costs nothing -- members do not miss an episode
+    that was never there. The harm is specific, and it happened on
+    19 December: Plant Conditions had been reviewed, approved and live
+    for a day, a re-draft put it back to unreviewed, and a deploy took
+    it off members' phones with nothing anywhere saying so.
+
+    `serving` is what the running service returns from /podcast, which
+    is only ever reviewed episodes. Asking the service rather than
+    tracking what was last deployed means there is no bookkeeping to
+    drift out of step with the truth.
+
+    Keyed on url, falling back to title, because ids are not in the
+    served payload and a url is stable across a re-draft.
+    """
+    here = {}
+    for e in local:
+        here[e.get("url") or e.get("title")] = e
+
+    gone = []
+    for e in serving:
+        key = e.get("url") or e.get("title")
+        title = e.get("title") or key or "(untitled)"
+        mine = here.get(key)
+        if mine is None:
+            gone.append(f"{title} -- no longer in podcast.json")
+        elif mine.get("reviewed") is not True:
+            gone.append(f"{title} -- back to an unreviewed draft")
+    return gone
+
+
 def substitutions(entry):
     """The name decisions a reviewer actually has to make.
 

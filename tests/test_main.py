@@ -2863,3 +2863,66 @@ def test_a_reference_alias_is_not_treated_as_a_misspelling():
                                         "proposals.")
     assert bullets[1]["point"] == "Mecia Reed gave her number."
     assert fixed == [("Misha Reed", "Mecia Reed")]
+
+
+# ---------------------------------------------------------------------
+# The deploy guard. 19 December, 17:52.
+# ---------------------------------------------------------------------
+
+def test_an_episode_going_back_to_a_draft_is_caught():
+    """What actually happened.
+
+    approve refused because seven [CHECK] markers were still in the
+    file, and said so. The commit and the deploy were separate
+    commands on separate lines, so they ran anyway, and Plant
+    Conditions -- reviewed, approved and live since the day before --
+    stopped being visible. Every step behaved correctly. Nothing was
+    looking at the whole.
+    """
+    d = load_drafter()
+    serving = [{"title": "Plant Conditions", "url": "https://y/cond"},
+               {"title": "Plant Benefits", "url": "https://y/ben"}]
+    local = [{"title": "Plant Conditions", "url": "https://y/cond",
+              "reviewed": False},
+             {"title": "Plant Benefits", "url": "https://y/ben",
+              "reviewed": True}]
+    gone = d.would_disappear(serving, local)
+    assert gone == ["Plant Conditions -- back to an unreviewed draft"]
+
+
+def test_an_episode_dropped_from_the_file_is_caught():
+    d = load_drafter()
+    serving = [{"title": "Plant Benefits", "url": "https://y/ben"}]
+    assert d.would_disappear(serving, []) == [
+        "Plant Benefits -- no longer in podcast.json"]
+
+
+def test_a_brand_new_draft_does_not_block_a_deploy():
+    """The whole reason this is not "are there unreviewed drafts".
+
+    A draft nobody has reviewed is the normal state of things, and
+    members cannot miss an episode that was never there. A guard that
+    fires on it is noise, and a noisy guard gets --forced past until
+    it is useless.
+    """
+    d = load_drafter()
+    serving = [{"title": "Plant Benefits", "url": "https://y/ben"}]
+    local = [{"title": "Brand New", "url": "https://y/new",
+              "reviewed": False},
+             {"title": "Plant Benefits", "url": "https://y/ben",
+              "reviewed": True}]
+    assert d.would_disappear(serving, local) == []
+
+
+def test_nothing_live_means_nothing_to_lose():
+    d = load_drafter()
+    assert d.would_disappear([], [{"title": "x", "reviewed": False}]) == []
+
+
+def test_a_retitled_episode_is_matched_on_its_url():
+    """A re-draft can change the title; the url is what survives."""
+    d = load_drafter()
+    serving = [{"title": "October 2026 Plant Updates", "url": "https://y/o"}]
+    local = [{"title": "October Plant Update", "url": "https://y/o",
+              "reviewed": True}]
+    assert d.would_disappear(serving, local) == []
