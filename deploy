@@ -82,16 +82,31 @@ for line in would_disappear(serving, local):
   fi
 fi
 
-echo "Running the tests..."
-if ./check tests >/tmp/deploy-tests.log 2>&1; then
-  echo "  $(tail -1 /tmp/deploy-tests.log | tr -s ' ')"
+# Tests that cannot run are not tests that failed.
+#
+# A fresh Cloud Shell has no pytest, and the first version of this
+# refused to deploy because of it -- a guard blocking for a reason that
+# has nothing to do with the deploy. That is how a guard teaches you to
+# --force past it, and a guard you always --force past is worse than
+# none, because it reads like cover.
+#
+# So: no pytest is a warning, like the service being unreachable.
+# Absence of a signal is a reason to look, not a reason to refuse.
+if ! python3 -c "import pytest" 2>/dev/null; then
+  echo "Tests not run: pytest is not installed in this shell." >&2
+  echo "  pip install pytest --break-system-packages" >&2
 else
-  echo >&2
-  echo "The tests do not pass. Full output: /tmp/deploy-tests.log" >&2
-  tail -5 /tmp/deploy-tests.log >&2
-  echo >&2
-  echo "If you need this out regardless:  ./deploy --force" >&2
-  [ "$force" = yes ] || exit 1
+  echo "Running the tests..."
+  if ./check tests >/tmp/deploy-tests.log 2>&1; then
+    echo "  $(tail -1 /tmp/deploy-tests.log | tr -s ' ')"
+  else
+    echo >&2
+    echo "The tests do not pass. Full output: /tmp/deploy-tests.log" >&2
+    tail -5 /tmp/deploy-tests.log >&2
+    echo >&2
+    echo "If you need this out regardless:  ./deploy --force" >&2
+    [ "$force" = yes ] || exit 1
+  fi
 fi
 
 if [ "$dry" = yes ]; then
