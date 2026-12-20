@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# Deploy to Cloud Run, after checking that nobody loses anything.
+#
+#   ./deploy            check, then deploy
+#   ./deploy --dry-run  check and stop
+#   ./deploy --force    deploy anyway, having read the warning
+#
+# Why this exists.
+#
+# On 19 December at 17:52 a deploy took an episode off members' phones.
+# Every step behaved correctly: approve refused because seven [CHECK]
+# markers were still in the file, and said so clearly. The commit and
+# the deploy were separate commands on separate lines, so they ran
+# regardless, and Plant Conditions -- reviewed, approved and live since
+# the day before -- stopped being visible to anyone. Nothing said so.
+# The failure was not in any step. It was that no step was looking at
+# the whole.
+#
+# What it checks is narrower than "are there unreviewed drafts", because
+# that would be wrong. A fresh draft nobody has reviewed is the normal
+# state of things and deploying past it costs nothing: members simply do
+# not see an episode that was never there. The harm is specific -- an
+# episode they CAN see today disappearing -- so that is the question:
+#
+#   does this deploy remove an episode that is live right now?
+#
+# Answered by asking the running service what it is serving, which needs
+# no bookkeeping and cannot drift from the truth.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+SERVICE_URL="${UNION_BUDDY_URL:-https://unionbuddy.app}"
+force=no
+dry=no
+for arg in "$@"; do
+  case "$arg" in
+    --force) force=yes ;;
+    --dry-run) dry=yes ;;
+    *) echo "./deploy: unknown option '$arg'" >&2; exit 2 ;;
+  esac
+done
+
+echo "Checking what members can see right now..."
+live=""
+if live=$(curl -fsS --max-time 20 "$SERVICE_URL/podcast" 2>/dev/null); then
+  :
+else
+  # Not fatal. The service being unreachable is a reason to look, not a
+  # reason to refuse: a deploy may be the very thing that fixes it.
+  echo "  could not reach $SERVICE_URL/podcast -- skipping the check." >&2
+  echo "  (set UNION_BUDDY_URL if the address has changed)" >&2
+  live=""
+fi
+
+if [ -n "$live" ]; then
+  going=$(printf '%s' "$live" | python3 -c '
+import json, sys
+sys.path.insert(0, ".")
+from draft_episode import would_disappear
+
+serving = json.load(sys.stdin).get("episodes", [])
+local = json.load(open("podcast.json")).get("episodes", [])
+for line in would_disappear(serving, local):
+    print(line)
+')
+  if [ -n "$going" ]; then
+    echo >&2
+    echo "This deploy would take episodes off members' phones:" >&2
+    printf '  %s\n' "$going" >&2
+    echo >&2
+    echo "They are visible on the site right now and would stop being." >&2
+    echo "Usually this means a draft is waiting:" >&2
+    echo "    python3 draft_episode.py approve" >&2
+    echo "Or put the reviewed version back:" >&2
+    echo "    git checkout podcast.json" >&2
+    echo "If it is deliberate:  ./deploy --force" >&2
+    [ "$force" = yes ] || exit 1
+    echo >&2
+    echo "--force given; deploying anyway." >&2
+  else
+    echo "  nothing members can see today would disappear."
+  fi
+fi
+
+echo "Running the tests..."
+if ./check tests >/tmp/deploy-tests.log 2>&1; then
+  echo "  $(tail -1 /tmp/deploy-tests.log | tr -s ' ')"
+else
+  echo >&2
+  echo "The tests do not pass. Full output: /tmp/deploy-tests.log" >&2
+  tail -5 /tmp/deploy-tests.log >&2
+  echo >&2
+  echo "If you need this out regardless:  ./deploy --force" >&2
+  [ "$force" = yes ] || exit 1
+fi
+
+if [ "$dry" = yes ]; then
+  echo "Dry run: not deploying."
+  exit 0
+fi
+
+echo "Deploying..."
+exec gcloud run deploy cloudrun --source . --region us-central1

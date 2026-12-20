@@ -314,6 +314,24 @@ def apply_roster(bullets, people):
             alias = str(alias).strip()
             if not alias or alias.lower() == proper.lower():
                 continue
+            # The roster keeps two kinds of alias under one key and only
+            # one of them may be substituted.
+            #
+            # "Misha Reed" is a mis-hearing of a name: swapping it in is
+            # the whole point. "the local", "the hall" and "the union
+            # hall" belong to the Local 1700 Hall entry and are there so
+            # a mention of the hall can be given its switchboard number.
+            # They are references, not mis-spellings, and substituting
+            # them turns "the local has opened forms for contract
+            # proposals" into "Local 1700 Hall has opened forms".
+            #
+            # A mis-heard proper noun is written as a proper noun, so an
+            # alias with no capital in it is the other kind. Crude, and
+            # it holds for every entry in the roster today; the clean
+            # version is a separate "misspellings" key, which means
+            # changing the roster and the prompt that reads it.
+            if not any(c.isupper() for c in alias):
+                continue
             pattern = re.compile(rf"\b{re.escape(alias)}\b", re.IGNORECASE)
             for b in bullets:
                 point = b.get("point") or ""
@@ -485,6 +503,41 @@ def complete(messages):
                   "at its default, so two runs may differ",
                   file=sys.stderr)
     return openai.chat.completions.create(**kwargs)
+
+
+def would_disappear(serving, local):
+    """Episodes members can see now that a deploy would take away.
+
+    Narrower than "are there unreviewed drafts", deliberately. A fresh
+    draft nobody has reviewed is the normal state of things and
+    deploying past it costs nothing -- members do not miss an episode
+    that was never there. The harm is specific, and it happened on
+    19 December: Plant Conditions had been reviewed, approved and live
+    for a day, a re-draft put it back to unreviewed, and a deploy took
+    it off members' phones with nothing anywhere saying so.
+
+    `serving` is what the running service returns from /podcast, which
+    is only ever reviewed episodes. Asking the service rather than
+    tracking what was last deployed means there is no bookkeeping to
+    drift out of step with the truth.
+
+    Keyed on url, falling back to title, because ids are not in the
+    served payload and a url is stable across a re-draft.
+    """
+    here = {}
+    for e in local:
+        here[e.get("url") or e.get("title")] = e
+
+    gone = []
+    for e in serving:
+        key = e.get("url") or e.get("title")
+        title = e.get("title") or key or "(untitled)"
+        mine = here.get(key)
+        if mine is None:
+            gone.append(f"{title} -- no longer in podcast.json")
+        elif mine.get("reviewed") is not True:
+            gone.append(f"{title} -- back to an unreviewed draft")
+    return gone
 
 
 def substitutions(entry):
