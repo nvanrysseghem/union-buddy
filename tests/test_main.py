@@ -2756,3 +2756,82 @@ def test_approving_tidies_what_removing_a_marker_left_behind():
     assert got == ["A deep clean of the bathrooms.",
                    "Two spaces mid sentence.",
                    "Leading and trailing"], got
+
+
+def test_a_known_misspelling_is_corrected_in_code_not_by_asking():
+    """"Misha Reed" went live on 19 December.
+
+    A UAW EAP representative -- the person a member in crisis is told
+    to call -- under a name that does not exist. The roster already
+    listed "Misha Reed" as a known mis-spelling of Mecia Reed, and the
+    prompt says a listed form is corrected silently and left unmarked,
+    so nothing flagged it and the review had no reason to look.
+
+    A listed alias is an exact-match lookup over a table the Local
+    maintains. There is no judgement in it, so the model does not get
+    to decline it.
+    """
+    d = load_drafter()
+    people = [
+        {"name": "Mecia Reed", "role": "UAW EAP Representative",
+         "aliases": ["Misha Reed", "Mesha Reed"]},
+        {"name": "Keely Bell", "aliases": ["Key Bell"]},
+    ]
+    bullets = [
+        {"at": "42:56", "point": "Keely Bell and Misha Reed gave their "
+                                 "contact numbers."},
+        {"at": "01:13", "point": "Key Bell is confidential."},
+        {"at": "02:00", "point": "Nothing to fix here."},
+    ]
+    fixed = d.apply_roster(bullets, people)
+    assert bullets[0]["point"] == ("Keely Bell and Mecia Reed gave their "
+                                   "contact numbers.")
+    assert bullets[1]["point"] == "Keely Bell is confidential."
+    assert bullets[2]["point"] == "Nothing to fix here."
+    assert ("Misha Reed", "Mecia Reed") in fixed
+    assert ("Key Bell", "Keely Bell") in fixed
+
+
+def test_the_correction_is_case_insensitive_and_whole_word():
+    d = load_drafter()
+    people = [{"name": "Mecia Reed", "aliases": ["Misha Reed"]},
+              {"name": "Dan Oakes", "aliases": ["Dan"]}]
+    bullets = [
+        {"at": "1:00", "point": "misha reed spoke."},
+        # A word that merely contains an alias must survive untouched.
+        {"at": "2:00", "point": "The danger was discussed by Dandridge."},
+    ]
+    d.apply_roster(bullets, people)
+    assert bullets[0]["point"] == "Mecia Reed spoke."
+    assert bullets[1]["point"] == "The danger was discussed by Dandridge."
+
+
+def test_an_alias_equal_to_the_name_is_not_a_substitution():
+    d = load_drafter()
+    people = [{"name": "Mike Hudson", "aliases": ["mike hudson"]}]
+    bullets = [{"at": "1:00", "point": "Mike Hudson spoke."}]
+    assert d.apply_roster(bullets, people) == []
+    assert bullets[0]["point"] == "Mike Hudson spoke."
+
+
+def test_draft_applies_the_roster_before_writing_the_entry():
+    """The function existing is not the same as it running."""
+    d = load_drafter()
+    d.complete = lambda messages: _RosterRsp()
+    d.transcript = lambda _v: ([{"start": 0.0, "text": "x"}], "automatic")
+    d.roster = lambda which="people": (
+        [{"name": "Mecia Reed", "aliases": ["Misha Reed"]}]
+        if which == "people" else [])
+    import os as _os
+    _os.environ["OPENAI_API_KEY"] = "x"
+    entry = d.draft("vvvvvvvvvvv", "Plant Benefits", "2026-12-17")
+    said = " ".join(b["point"] for b in entry["bullets"])
+    assert "Mecia Reed" in said, said
+    assert "Misha Reed" not in said, said
+
+
+class _RosterRsp:
+    choices = [type("C", (), {"message": type("M", (), {"content": json.dumps(
+        {"bullets": [{"at": "42:56",
+                      "point": "Keely Bell and Misha Reed gave numbers."}],
+         "topics": [], "resolved": []})})()})()]
