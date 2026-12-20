@@ -505,39 +505,46 @@ def complete(messages):
     return openai.chat.completions.create(**kwargs)
 
 
-def would_disappear(serving, local):
-    """Episodes members can see now that a deploy would take away.
+def shape_of(episode):
+    """What a reader would notice. Key order and absent keys are not it."""
+    return (
+        (episode.get("title") or "").strip(),
+        tuple(((b.get("at") or "").strip(), (b.get("point") or "").strip())
+              for b in episode.get("bullets") or []),
+    )
 
-    Narrower than "are there unreviewed drafts", deliberately. A fresh
-    draft nobody has reviewed is the normal state of things and
-    deploying past it costs nothing -- members do not miss an episode
-    that was never there. The harm is specific, and it happened on
-    19 December: Plant Conditions had been reviewed, approved and live
-    for a day, a re-draft put it back to unreviewed, and a deploy took
-    it off members' phones with nothing anywhere saying so.
 
-    `serving` is what the running service returns from /podcast, which
-    is only ever reviewed episodes. Asking the service rather than
-    tracking what was last deployed means there is no bookkeeping to
-    drift out of step with the truth.
+def unpublished(local, published):
+    """Approved episodes whose wording differs from what members read.
 
-    Keyed on url, falling back to title, because ids are not in the
-    served payload and a url is stable across a re-draft.
+    The old hazard is gone. Episodes used to ride inside the image, so
+    a deploy could take an approved one away -- it did, at 17:52 on
+    19 December -- and ./deploy checked for exactly that. Once episodes
+    moved to Firestore a deploy stopped being able to touch them, and
+    that check became a false alarm waiting to happen, which is the
+    thing that makes a guard worthless.
+
+    This is the hazard that replaced it. podcast.json is the working
+    copy and Firestore is the published one, so the two can now drift:
+    fix a typo in the file, forget to publish, and git records a
+    correction members never see. Quiet, and only findable by noticing.
+
+    A warning rather than a refusal. Drift is untidy, not dangerous,
+    and nothing about a deploy makes it worse.
     """
-    here = {}
+    live = {e.get("id"): e for e in published}
+    out = []
     for e in local:
-        here[e.get("url") or e.get("title")] = e
-
-    gone = []
-    for e in serving:
-        key = e.get("url") or e.get("title")
-        title = e.get("title") or key or "(untitled)"
-        mine = here.get(key)
-        if mine is None:
-            gone.append(f"{title} -- no longer in podcast.json")
-        elif mine.get("reviewed") is not True:
-            gone.append(f"{title} -- back to an unreviewed draft")
-    return gone
+        if e.get("reviewed") is not True:
+            continue
+        there = live.get(e.get("id"))
+        if there is None:
+            out.append(f"{e.get('title', e.get('id'))} -- approved here, "
+                       f"never published")
+        elif shape_of(e) != shape_of(there):
+            out.append(f"{e.get('title', e.get('id'))} -- edited since it "
+                       f"was published")
+    return out
 
 
 def substitutions(entry):

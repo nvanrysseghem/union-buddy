@@ -2867,66 +2867,54 @@ def test_a_reference_alias_is_not_treated_as_a_misspelling():
 
 
 # ---------------------------------------------------------------------
-# The deploy guard. 19 December, 17:52.
+# Drift between the working copy and what members read
+#
+# The deploy guard that lived here is gone with the hazard it was for:
+# episodes rode inside the image, so a deploy could take an approved
+# one away, and one did at 17:52 on 19 December. They live in Firestore
+# now and a deploy cannot touch them.
+#
+# What replaced it is quieter. podcast.json is the working copy and
+# Firestore is the published one, so a typo fixed in the file and never
+# published leaves git recording a correction members cannot see.
 # ---------------------------------------------------------------------
 
-def test_an_episode_going_back_to_a_draft_is_caught():
-    """What actually happened.
-
-    approve refused because seven [CHECK] markers were still in the
-    file, and said so. The commit and the deploy were separate
-    commands on separate lines, so they ran anyway, and Plant
-    Conditions -- reviewed, approved and live since the day before --
-    stopped being visible. Every step behaved correctly. Nothing was
-    looking at the whole.
-    """
+def test_an_approved_episode_that_was_never_published_is_reported():
     d = load_drafter()
-    serving = [{"title": "Plant Conditions", "url": "https://y/cond"},
-               {"title": "Plant Benefits", "url": "https://y/ben"}]
-    local = [{"title": "Plant Conditions", "url": "https://y/cond",
-              "reviewed": False},
-             {"title": "Plant Benefits", "url": "https://y/ben",
-              "reviewed": True}]
-    gone = d.would_disappear(serving, local)
-    assert gone == ["Plant Conditions -- back to an unreviewed draft"]
+    local = [{"id": "aaa", "title": "Plant Conditions", "reviewed": True,
+              "bullets": [{"at": "1:42", "point": "Idled."}]}]
+    assert d.unpublished(local, []) == [
+        "Plant Conditions -- approved here, never published"]
 
 
-def test_an_episode_dropped_from_the_file_is_caught():
+def test_an_edit_that_never_reached_members_is_reported():
+    """The typo fixed in vim and not published. Quiet, and only
+    findable by noticing."""
     d = load_drafter()
-    serving = [{"title": "Plant Benefits", "url": "https://y/ben"}]
-    assert d.would_disappear(serving, []) == [
-        "Plant Benefits -- no longer in podcast.json"]
+    local = [{"id": "aaa", "title": "Plant Benefits", "reviewed": True,
+              "bullets": [{"at": "42:56", "point": "Mecia Reed spoke."}]}]
+    published = [{"id": "aaa", "title": "Plant Benefits",
+                  "bullets": [{"at": "42:56", "point": "Misha Reed spoke."}]}]
+    assert d.unpublished(local, published) == [
+        "Plant Benefits -- edited since it was published"]
 
 
-def test_a_brand_new_draft_does_not_block_a_deploy():
-    """The whole reason this is not "are there unreviewed drafts".
-
-    A draft nobody has reviewed is the normal state of things, and
-    members cannot miss an episode that was never there. A guard that
-    fires on it is noise, and a noisy guard gets --forced past until
-    it is useless.
-    """
+def test_matching_content_is_not_reported():
     d = load_drafter()
-    serving = [{"title": "Plant Benefits", "url": "https://y/ben"}]
-    local = [{"title": "Brand New", "url": "https://y/new",
-              "reviewed": False},
-             {"title": "Plant Benefits", "url": "https://y/ben",
-              "reviewed": True}]
-    assert d.would_disappear(serving, local) == []
+    one = {"id": "aaa", "title": "Plant Benefits", "reviewed": True,
+           "bullets": [{"at": "0:55", "point": "Dental."}]}
+    # Same words, different key order and an extra field Firestore keeps.
+    there = {"bullets": [{"point": "Dental.", "at": "0:55"}],
+             "title": "Plant Benefits", "id": "aaa", "published": "2026-12-17"}
+    assert d.unpublished([one], [there]) == []
 
 
-def test_nothing_live_means_nothing_to_lose():
+def test_a_draft_is_not_drift():
+    """Unreviewed means unpublished on purpose; saying so is noise."""
     d = load_drafter()
-    assert d.would_disappear([], [{"title": "x", "reviewed": False}]) == []
-
-
-def test_a_retitled_episode_is_matched_on_its_url():
-    """A re-draft can change the title; the url is what survives."""
-    d = load_drafter()
-    serving = [{"title": "October 2026 Plant Updates", "url": "https://y/o"}]
-    local = [{"title": "October Plant Update", "url": "https://y/o",
-              "reviewed": True}]
-    assert d.would_disappear(serving, local) == []
+    local = [{"id": "bbb", "title": "Draft", "reviewed": False,
+              "bullets": [{"at": "1:00", "point": "x"}]}]
+    assert d.unpublished(local, []) == []
 
 
 # ---------------------------------------------------------------------
