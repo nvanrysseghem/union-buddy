@@ -1,0 +1,166 @@
+"""The pay stub checker.
+
+The thing this module can get wrong is not missing a shortfall -- it is
+inventing one. A member sent to their steward over a number that was always
+correct does not come back, and tells people. So most of what is tested here
+is restraint: that a correct stub is silent, that a check with missing input
+says so rather than assuming, and that nothing is ever quietly skipped.
+"""
+
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from stub_check import CardNotReviewed, audit  # noqa: E402
+
+
+CARD = {
+    "reviewed": True,
+    "overtime": {
+        "overtime": {"multiplier": 1.5, "citation": "(87) Overtime"},
+        "double": {"multiplier": 2.0, "citation": "(87) Double Time"},
+    },
+    "shift_premium": {
+        "afternoon": {"per_hour": 0.65, "citation": "(85) Shift Premium"},
+    },
+}
+
+
+def stub(**over):
+    """A clean week on afternoons: 40 straight hours, premium paid."""
+    base = {
+        "base_rate": 32.40,
+        "shift": "afternoon",
+        "lines": [
+            {"kind": "straight", "hours": 40, "rate": 32.40, "amount": 1296.00},
+            {"kind": "shift_premium", "hours": 40, "rate": 0.65,
+             "amount": 26.00},
+        ],
+    }
+    base.update(over)
+    return base
+
+
+def test_a_correct_stub_says_nothing():
+    """The most important test in the file.
+
+    Every other check in this module is worth less than nothing if a week
+    that was paid properly comes back with a finding on it.
+    """
+    report = audit(stub(), CARD)
+    assert report.findings == [], report.findings
+    assert report.short_by == 0
+
+
+def test_an_unreviewed_rate_card_is_refused_outright():
+    """Not used with a warning. A warning on a screen is not a review."""
+    card = dict(CARD)
+    card["reviewed"] = False
+    with pytest.raises(CardNotReviewed):
+        audit(stub(), card)
+
+
+def test_a_line_that_does_not_multiply_out_is_caught():
+    """Needs no contract at all, so it cannot be wrong about the agreement."""
+    s = stub()
+    s["lines"][0]["amount"] = 1269.00          # two digits transposed
+    report = audit(s, CARD)
+    assert len(report.findings) == 1
+    found = report.findings[0]
+    assert found.check == "line arithmetic"
+    assert found.expected == 1296.00
+    assert found.difference == 27.00
+    assert found.citation == ""                 # no clause needed to say this
+
+
+def test_overtime_paid_at_straight_time_is_caught_with_its_clause():
+    s = stub()
+    s["lines"].append({"kind": "overtime", "hours": 8, "rate": 32.40,
+                       "amount": 259.20})
+    report = audit(s, CARD)
+    rate = [f for f in report.findings if f.check == "overtime rate"]
+    assert len(rate) == 1
+    assert rate[0].expected == 388.80           # 8 hours at 48.60
+    assert rate[0].actual == 259.20
+    assert rate[0].citation == "(87) Overtime"
+
+
+def test_a_missing_shift_premium_is_a_finding_not_a_shrug():
+    s = stub()
+    s["lines"] = [ln for ln in s["lines"] if ln["kind"] != "shift_premium"]
+    report = audit(s, CARD)
+    missing = [f for f in report.findings if f.check == "shift premium"]
+    assert len(missing) == 1
+    assert missing[0].expected == 26.00
+    assert missing[0].actual == 0.0
+
+
+def test_without_a_base_rate_the_overtime_check_refuses_to_guess():
+    """It could infer a base rate from the straight-time line. It must not:
+    a guessed base makes every finding underneath it worthless."""
+    s = stub(base_rate=None)
+    s["lines"].append({"kind": "overtime", "hours": 8, "rate": 32.40,
+                       "amount": 259.20})
+    report = audit(s, CARD)
+    assert not [f for f in report.findings if f.check == "overtime rate"]
+    skips = [k for k in report.skipped if k.check == "overtime rate"]
+    assert len(skips) == 1
+    assert "base hourly rate" in skips[0].why
+
+
+def test_the_premium_and_overtime_interaction_is_skipped_aloud():
+    """Whether overtime runs on the base rate or on base plus premium varies
+    by agreement. Guessing produces a confident finding about a number that
+    was always right, so those hours are named as not checked."""
+    s = stub()
+    s["lines"].append({"kind": "overtime", "hours": 8, "rate": 48.60,
+                       "amount": 388.80})
+    report = audit(s, CARD)
+    assert report.findings == [], report.findings
+    skips = [k for k in report.skipped
+             if k.check == "shift premium on overtime hours"]
+    assert len(skips) == 1
+    assert "8" in skips[0].why
+
+
+def test_an_unknown_shift_is_skipped_rather_than_assumed_to_be_days():
+    report = audit(stub(shift=None), CARD)
+    skips = [k for k in report.skipped if k.check == "shift premium"]
+    assert len(skips) == 1
+    assert skips[0].needs
+
+
+def test_every_check_either_runs_or_says_why_not():
+    """The rule the module exists for.
+
+    An empty stub should produce a report in which every single check is
+    accounted for. A check that can go quiet without appearing in any of
+    the three lists is a check that can fail silently, and silence here
+    reads to a member as 'your pay is fine'.
+    """
+    import stub_check
+
+    report = audit({"lines": []}, CARD)
+    named = {f.check for f in report.findings} \
+        | {k.check.split(" on ")[0] for k in report.skipped} \
+        | {c.split(" on ")[0] for c in report.checked}
+    for check in stub_check.CHECKS:
+        label = check.__name__.replace("check_", "").replace("_", " ")
+        label = {"line math": "line arithmetic",
+                 "overtime rate": "overtime rate",
+                 "shift premium": "shift premium"}[label]
+        assert label in named, f"{check.__name__} went quiet: {report}"
+
+
+def test_the_total_is_not_called_what_the_member_is_owed():
+    """short_by is a starting point for a steward conversation, not a
+    figure to put in one. The naming is the guardrail."""
+    s = stub()
+    s["lines"][0]["amount"] = 1200.00
+    report = audit(s, CARD)
+    assert report.short_by == 96.00
+    assert not hasattr(report, "owed")
