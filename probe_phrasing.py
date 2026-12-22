@@ -46,7 +46,6 @@ stale when the contract is renegotiated. The excerpts move, the
 standard moves with them.
 """
 import argparse
-import re
 import sys
 
 import main
