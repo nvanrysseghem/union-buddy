@@ -1964,6 +1964,11 @@ def ask_again(question, answer, chunks, messages):
     thirty however the prompt was worded. Told exactly what is missing it
     has a much smaller job. Once only, only when something is missing,
     and the first answer stands unless the second is strictly better.
+
+    Both answers arrive and are judged with their tables back in. Judging
+    the second one raw threw away a retry that had added (79), because it
+    said "the schedule" without citing (104) again -- a citation the
+    restored table was about to supply.
     """
     missing = left_out(question, answer, chunks)
     if not missing:
@@ -1987,7 +1992,10 @@ def ask_again(question, answer, chunks, messages):
         log(f"The second ask failed, keeping the first: "
             f"{type(e).__name__}: {e}")
         return answer
+    second = restore_tables(second, chunks,
+                            required=floor_sections(question))
     if set(left_out(question, second, chunks)) < set(missing):
+        log("The second ask covered it")
         return second
     log("The second ask was no better, keeping the first")
     return answer
@@ -2008,14 +2016,10 @@ def generate_answer(question, chunks, language="en", books=None, history=None):
     response = openai.chat.completions.create(
         model=ANSWER_MODEL, messages=messages)
     answer = response.choices[0].message.content or ""
-    # Tables first when deciding what is missing: a restored table brings
+    # Tables first, then look for what is missing: a restored table brings
     # its citation with it, so only prose is ever asked for again.
-    required = floor_sections(question)
-    if left_out(question, restore_tables(answer, chunks, required=required),
-                chunks):
-        answer = ask_again(question, answer, chunks, messages)
-    return with_disclaimer(
-        restore_tables(answer, chunks, required=floor_sections(question)))
+    answer = restore_tables(answer, chunks, required=floor_sections(question))
+    return with_disclaimer(ask_again(question, answer, chunks, messages))
 
 
 @app.route("/chat", methods=["POST"])
