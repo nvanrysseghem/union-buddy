@@ -5,3 +5,11 @@ __pycache__/
 .venv/
 chunks.json
 contract.md
+
+# The drafter runs on a machine in a house and needs a key file and an
+# env file there. COPY . . in the Dockerfile would bake both into the
+# image, which is how a credential ends up somewhere nobody is looking
+# for it. Neither belongs in a layer.
+secrets/
+.env.drafter
+.env

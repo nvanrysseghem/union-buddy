@@ -11,3 +11,7 @@ contract.md
 lma.md
 local1700.md
 *.md.bak
+
+# Drafter secrets — a key file and an env file, both only on the Pi
+secrets/
+.env.drafter

@@ -856,6 +856,14 @@ ARTICLE_SECTION_REF = re.compile(
 # cannot collide with INTERNAL_REF, which needs the parentheses.
 BARE_SECTION_REF = re.compile(r"\bSection\s+(\d{1,3})\b")
 
+# Whose sections a book means when it says "Section (86)". A letter of
+# understanding numbers itself "(73)", but the sections it talks about
+# are the National Agreement's: every "Section (N)" in the letters a live
+# run retrieved on 21 December was one, and the letters call each other
+# "Letter (216)". Resolved against its own book, letter (73) quoting
+# Section (86) Time and One-Half fetched letter (86), PAA Requests.
+SECTIONS_BELONG_TO = {"LMA Book": "National Agreement"}
+
 MAX_FOLLOWED = int(os.environ.get("MAX_FOLLOWED_REFS", "3"))
 
 # How many sections a followed chunk may itself point at. Smaller than
@@ -968,8 +976,9 @@ def follow_references(chunks):
     section that the search for "double time" has no reason to return. The
     member then gets half an answer -- correctly cited, and still half.
 
-    Only sections of the same book, only ones not already in hand, and
-    capped, so a densely cross-referenced clause cannot crowd out the
+    Only sections of the book the text means (its own, except that the
+    letters point at the National Agreement: SECTIONS_BELONG_TO), only
+    ones not already in hand, and capped, so a densely cross-referenced clause cannot crowd out the
     excerpts that actually answered the question.
     """
     index = read_index()["sections"]
@@ -1003,7 +1012,7 @@ def follow_references(chunks):
             text = c.get("text") or ""
             for group in INTERNAL_REF.findall(text):
                 for num in REF_NUMBER.findall(group):
-                    want((src, num))
+                    want((SECTIONS_BELONG_TO.get(src, src), num))
 
             # The article/section books. A named article wins; a bare
             # "Section 9" is read as this chunk's own article, and only
@@ -1118,24 +1127,28 @@ def follow_references(chunks):
             log(f"Followed {why} reference to {name(key)} in {key[0]}"
                 + (f" (chunk 1 of {parts})" if parts > 1 else ""))
 
+        # Runs to the end of the longest section, not until a round adds
+        # nothing. A round adds nothing when the chunk at that depth is
+        # already in hand, which is common -- it is a search hit -- and
+        # stopping there left the chunks after it unfetched with budget
+        # to spare.
+        deepest = max((len(index[k]) for k, _why in group), default=0)
         depth = 1
-        while spent < budget:
-            before = spent
+        while spent < budget and depth < deepest:
             for key, why in group:
                 if depth < len(index[key]) and spent < budget:
                     took = fetch(index[key][depth])
                     if took is not None:
                         spent += took
                         log(f"  ... chunk {depth + 1} of {name(key)}")
-            if spent == before:
-                break
             depth += 1
         if opened and not spent:
             # Worth saying out loud. A group whose sections all have
             # more chunks and that took none of them is the silent
             # failure above, and the only way to see it in a log full
             # of cheerful "Followed ..." lines is to name it.
-            more = [name(k) for k, _why in group if len(index[k]) > 1]
+            more = [name(k) for k, _why in group
+                    if any(cid not in seen_ids for cid in index[k])]
             if more:
                 log(f"Finished no section: {', '.join(more)} "
                     f"still partial (budget {budget})")

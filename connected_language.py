@@ -72,9 +72,27 @@ LOWER_START = re.compile(r"^[a-z]")
 JUNK = re.compile(r"[^\x20-\x7e]")
 
 
+# "Letter 73 paragraph 3" is ONE reference with a sub-location, not two.
+# refs_from splits on the kind words and then takes every number in each
+# piece, so the paragraph number became a reference of its own. Four rows
+# did it, and all four are pay sections: (85) gained Letter 3, (86) and
+# (87) gained Letter 1, (88) gained Letter 2.
+#
+# It was not merely noise. Letter 3 is the Employee Assistance Program,
+# six chunks of it, and on 21 December a live "what is the shift premium
+# for afternoons" spent about 8,000 of its 26,000 characters of context
+# on it. MAX_CONNECTED is 2, so the ghost also took half the connected
+# budget on every pay question -- Letters 205 and 271, the real
+# connections on (85), could never both be reached.
+PARAGRAPH = re.compile(
+    r"\b(?:paragraphs?|paras?\.?)\s*(?:[ivxlcdm]+|\d{1,3})"
+    r"(?:\s*\([a-z0-9]{1,3}\))?", re.I)
+
+
 def refs_from(text):
     """Split "Section 30, 34, Letter 6" into typed references."""
     out, kind = [], None
+    text = PARAGRAPH.sub(" ", text)
     for piece in re.split(r"(\b(?:Sections?|Letters?|M)\b)", text):
         if REF_KIND.fullmatch(piece or ""):
             kind = piece.lower().rstrip("s")

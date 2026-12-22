@@ -3138,8 +3138,33 @@ FEED = [
 ]
 
 
-def _auto(d, store, drafted=None):
+class FailStore:
+    """The episode_failures collection: set, delete and stream."""
+
+    def __init__(self, existing=None):
+        self.rows = dict(existing or {})
+        self.deleted = []
+
+    def stream(self):
+        return [type("D", (), {"id": k, "to_dict": lambda s, b=v: b})()
+                for k, v in self.rows.items()]
+
+    def document(self, key):
+        store = self
+
+        class Doc:
+            def set(self, data):
+                store.rows[key] = data
+
+            def delete(self):
+                store.rows.pop(key, None)
+                store.deleted.append(key)
+        return Doc()
+
+
+def _auto(d, store, drafted=None, fails=None):
     d.episode_store = lambda: store
+    d.failure_store = lambda: fails if fails is not None else FailStore()
     d.feed_episodes = lambda limit=50: list(FEED)
     calls = drafted if drafted is not None else []
 
@@ -3231,6 +3256,171 @@ def test_one_unusable_episode_does_not_stop_the_others():
     assert set(good) == {"newer", "older"}
 
 
+def test_a_hopeless_episode_at_the_front_does_not_stall_the_queue():
+    """The budget counts drafts that worked, not attempts.
+
+    Found in life, on the first unattended run. The Pi woke with
+    AUTO_MAX 1, the oldest unsummarised episode had captions turned
+    off, and the job drafted nothing -- and would have done the same
+    thing every six hours forever, because the queue was sliced before
+    anything was tried.
+
+    The test above it missed this for a week by setting AUTO_MAX to
+    10, a budget wider than the whole feed, so the slice never bit. A
+    test can be true and still never visit the case that matters.
+    """
+    d = load_drafter()
+    store = AutoStore()
+    _auto(d, store)
+    d.AUTO_MAX = 1
+    good = []
+
+    def picky(vid, title, published):
+        if vid == "known":                      # the oldest, tried first
+            raise RuntimeError("TranscriptsDisabled: no captions")
+        good.append(vid)
+        return {"id": vid, "title": title, "published": published,
+                "reviewed": False, "bullets": [], "topics": [],
+                "resolved": []}
+    d.draft = picky
+
+    assert d.auto() == 0
+    assert good == ["older"], good               # moved past the bad one
+    assert list(store.written) == ["older"]
+
+
+def test_an_episode_that_keeps_failing_is_set_aside():
+    """An episode with no captions is not a transient fault.
+
+    Retrying it every wake forever makes the log noise, and a real new
+    failure invisible inside it.
+    """
+    d = load_drafter()
+    store = AutoStore()
+    fails = FailStore({"known": {"tries": 3, "reason": "TranscriptsDisabled"}})
+    _auto(d, store, fails=fails)
+    d.AUTO_MAX = 10
+    d.FAIL_TRIES = 3
+    tried = []
+    was = d.draft
+
+    def watch(vid, title, published):
+        tried.append(vid)
+        return was(vid, title, published)
+    d.draft = watch
+
+    assert d.auto() == 0
+    assert "known" not in tried, tried
+    assert set(tried) == {"newer", "older"}
+
+
+class TranscriptsDisabled(Exception):
+    """Named as the library names it; the job goes by the name."""
+
+
+class RequestBlocked(Exception):
+    pass
+
+
+def _failing(d, error, today="2027-01-31"):
+    """Run the job with every draft raising error."""
+    import datetime
+    fails = FailStore()
+    _auto(d, AutoStore(), fails=fails)
+    d.AUTO_MAX = 10
+    d.today = lambda: datetime.date.fromisoformat(today)
+    tried = []
+
+    def boom(vid, title, published):
+        tried.append(vid)
+        raise error
+    d.draft = boom
+    assert d.auto() == 1
+    return fails, tried
+
+
+def test_a_failure_is_counted_so_it_can_eventually_be_set_aside(capsys):
+    fails, _ = _failing(load_drafter(), TranscriptsDisabled(
+        "\nCould not retrieve a transcript for the video"))
+    assert {k: v["tries"] for k, v in fails.rows.items()} == {
+        "known": 1, "older": 1, "newer": 1}
+    # The library's message opens with a blank line; the reason must not.
+    assert "Could not retrieve" in fails.rows["known"]["reason"]
+
+
+def test_an_outage_is_not_held_against_the_episodes():
+    """Three bad wakes is eighteen hours. Counting them set aside every
+    episode the job touched while the model was down."""
+    fails, tried = _failing(load_drafter(), RuntimeError("model is down"))
+    assert len(tried) == 3
+    assert fails.rows == {}
+
+
+def test_being_blocked_stops_the_wake_and_blames_nobody():
+    fails, tried = _failing(load_drafter(), RequestBlocked("your IP"))
+    assert len(tried) == 1, tried
+    assert fails.rows == {}
+
+
+def test_a_new_upload_is_given_time_to_get_its_captions():
+    """Before YouTube writes them, a new episode looks exactly like one
+    with captions turned off, and three strikes takes under a day."""
+    fails, _ = _failing(load_drafter(), TranscriptsDisabled("none"),
+                        today="2026-12-20")
+    assert set(fails.rows) == {"known"}         # October; not the new two
+
+
+def test_a_draft_that_works_clears_the_failure_record():
+    """Whatever was wrong with it is over; the count must not persist
+    and set aside an episode that now drafts fine."""
+    d = load_drafter()
+    store = AutoStore()
+    fails = FailStore({"known": {"tries": 2, "reason": "a bad night"}})
+    _auto(d, store, fails=fails)
+    d.AUTO_MAX = 10
+    d.FAIL_TRIES = 3
+
+    assert d.auto() == 0
+    assert "known" in store.written
+    assert "known" not in fails.rows
+    assert "known" in fails.deleted
+
+
+def test_retry_parked_tries_the_set_aside_ones_again():
+    """Captions can be turned on later. Setting an episode aside is a
+    default, not a verdict."""
+    d = load_drafter()
+    store = AutoStore()
+    fails = FailStore({"known": {"tries": 9, "reason": "TranscriptsDisabled"}})
+    _auto(d, store, fails=fails)
+    d.AUTO_MAX = 10
+    d.FAIL_TRIES = 3
+
+    assert d.auto(retry_parked=True) == 0
+    assert "known" in store.written
+
+
+def test_attempts_are_capped_so_a_bad_night_is_not_a_bill():
+    """AUTO_MAX counting successes is what unstalls the queue; without
+    a separate ceiling on attempts, a wake where every draft fails
+    after the model has been paid would walk the entire backlog."""
+    d = load_drafter()
+    store = AutoStore()
+    _auto(d, store)
+    d.AUTO_MAX = 10
+    d.AUTO_TRIES = 2
+    d.FAIL_TRIES = 99
+    tried = []
+
+    def picky(vid, title, published):
+        tried.append(vid)
+        raise RuntimeError("the model is down")
+    d.draft = picky
+
+    assert d.auto() == 1
+    assert len(tried) == 2, tried
+
+
 def test_nothing_new_is_not_a_failure():
     d = load_drafter()
     store = AutoStore(existing={e["id"]: {} for e in FEED})
@@ -3274,3 +3464,100 @@ def test_fetch_does_not_disturb_what_is_already_in_the_file(tmp_path):
     got = json.loads(out.read_text())["episodes"]
     assert len(got) == 1
     assert got[0]["bullets"][0]["point"] == "Half corrected."
+
+
+# ---------------------------------------------------------------------
+# The connected-language table
+#
+# Not contract text and never shown to a member: it is the UAW's own
+# cross-reference list, OCR'd off four upside-down scanned pages, and
+# retrieval uses it to pull in sections an answer depends on.
+# ---------------------------------------------------------------------
+
+def test_a_paragraph_number_is_not_a_reference():
+    """"Letter 73 paragraph 3" is one reference with a sub-location.
+
+    Read as two, it put Letter (3) -- the Employee Assistance Program,
+    six chunks of it -- into every shift premium answer. On 21 December a
+    live "what is the shift premium for afternoons" spent about 8,000 of
+    its 26,000 characters of context on it.
+    """
+    import connected_language as cl
+
+    got = [(r["kind"], r["num"]) for r in
+           cl.refs_from("Letter 73 paragraph 3, Letter 205, 271")]
+    assert got == [("letter", "73"), ("letter", "205"), ("letter", "271")]
+
+    roman = [(r["kind"], r["num"]) for r in cl.refs_from(
+        "Section 90, Letter 73 paragraph 1, Letter 186, M-8 paragraph viii")]
+    assert roman == [("section", "90"), ("letter", "73"),
+                     ("letter", "186"), ("m", "8")]
+
+    # The ordinary row must be untouched by the fix.
+    plain = [(r["kind"], r["num"]) for r in
+             cl.refs_from("Section 30, 34, Letter 6")]
+    assert plain == [("section", "30"), ("section", "34"), ("letter", "6")]
+
+
+def test_no_shipped_connection_is_a_paragraph_number():
+    """Guards the file itself, not just the parser.
+
+    connected_language.json is generated, and a regeneration with an old
+    parser would put the ghosts straight back. MAX_CONNECTED is 2, so on
+    a pay question each ghost took half the connected budget -- (85)'s
+    real connections, Letters 205 and 271, could not both be reached.
+    """
+    import json
+    import re
+
+    para = re.compile(r"\b(?:paragraphs?|paras?\.?)\s*(\d{1,3})", re.I)
+    data = json.loads((ROOT / "connected_language.json").read_text())
+    ghosts = []
+    for entry in data["entries"]:
+        for num in para.findall(entry.get("raw") or ""):
+            if any(r["num"] == num for r in entry["refs"]):
+                ghosts.append((entry["kind"], entry["num"], num))
+    assert not ghosts, f"paragraph numbers shipped as connections: {ghosts}"
+
+
+def test_a_letter_s_section_number_means_the_national_agreement():
+    """Letter (73) quotes Section (86), Time and One-Half. The letters are
+    numbered too, and letter (86) is PAA Requests: on 21 December that is
+    what a live overtime question was given. Same number, wrong book."""
+    def doc(src, name, text):
+        return {"source": src, "citation": f"{src} > {name}", "page": 1,
+                "text": text}
+    docs = {
+        "l73": doc("LMA Book", "(73) Pay Practices",
+                   "Premium Pay. Section (86) provides: time and one-half"),
+        "l86": doc("LMA Book", "(86) PAA Requests", "requests in advance"),
+        "n86": doc("National Agreement", "(86) Time and One-Half",
+                   "after forty (40) compensated hours"),
+        "n87": doc("National Agreement", "(87) Double Time",
+                   "as provided in Section (86)"),
+    }
+    main = load_main()
+    main.db = fake_db(FakeCollection(docs))
+    main._index_cache.update(at=0, sources=[], sections={})
+    got = {c["id"] for c in main.follow_references([dict(docs["l73"],
+                                                         id="l73")])}
+    assert "n86" in got and "l86" not in got, got
+
+    # The agreement pointing at itself is unchanged.
+    got = {c["id"] for c in main.follow_references([dict(docs["n87"],
+                                                         id="n87")])}
+    assert "n86" in got and "l86" not in got, got
+
+
+def test_a_chunk_already_in_hand_does_not_end_the_section():
+    """The search landed on chunk 2 of 4. Chunk 1 is fetched, chunk 2 costs
+    nothing because it is here, and that used to read as "nothing left":
+    chunks 3 and 4 were never fetched, with most of the budget unspent."""
+    docs = {f"n{i}": {"source": "National Agreement", "page": 1,
+                      "citation": "National Agreement > (50) Long One",
+                      "text": f"part {i} " + "x" * 300} for i in range(1, 5)}
+    main = load_main()
+    main.db = fake_db(FakeCollection(docs))
+    main._index_cache.update(at=0, sources=[], sections={})
+    out = main.follow_references([dict(docs["n2"], id="n2")])
+    assert {c["id"] for c in out} == {"n1", "n2", "n3", "n4"}

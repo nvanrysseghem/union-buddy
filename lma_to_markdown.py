@@ -28,7 +28,6 @@ index's title, which also repairs titles that wrap onto a second line.
 import argparse
 import difflib
 import io
-import json
 import re
 import sys
 from pathlib import Path
