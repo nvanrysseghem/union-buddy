@@ -1,0 +1,26 @@
+{
+  "_comment": [
+    "What the pay stub checker compares against. Nothing is checked until a",
+    "person has read each line against the book and set reviewed to true.",
+    "'practice' means it was seen on a real stub, not read in the agreement."
+  ],
+  "reviewed": false,
+  "shift_premium": {
+    "2": {
+      "percent": 5,
+      "citation": "(85) Shift Premium and Hours"
+    },
+    "3": {
+      "percent": 10,
+      "citation": "(85) Shift Premium and Hours"
+    },
+    "_practice": "Paid on Actual Pay + Excess Pay + COLA."
+  },
+  "cola": {
+    "on_excess_hours": true,
+    "_practice": "Paid on worked and excess hours."
+  },
+  "not_in_premium": [
+    "Overtime Adjustment"
+  ]
+}
