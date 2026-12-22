@@ -3426,3 +3426,57 @@ def test_fetch_does_not_disturb_what_is_already_in_the_file(tmp_path):
     got = json.loads(out.read_text())["episodes"]
     assert len(got) == 1
     assert got[0]["bullets"][0]["point"] == "Half corrected."
+
+
+# ---------------------------------------------------------------------
+# The connected-language table
+#
+# Not contract text and never shown to a member: it is the UAW's own
+# cross-reference list, OCR'd off four upside-down scanned pages, and
+# retrieval uses it to pull in sections an answer depends on.
+# ---------------------------------------------------------------------
+
+def test_a_paragraph_number_is_not_a_reference():
+    """"Letter 73 paragraph 3" is one reference with a sub-location.
+
+    Read as two, it put Letter (3) -- the Employee Assistance Program,
+    six chunks of it -- into every shift premium answer. On 21 December a
+    live "what is the shift premium for afternoons" spent about 8,000 of
+    its 26,000 characters of context on it.
+    """
+    import connected_language as cl
+
+    got = [(r["kind"], r["num"]) for r in
+           cl.refs_from("Letter 73 paragraph 3, Letter 205, 271")]
+    assert got == [("letter", "73"), ("letter", "205"), ("letter", "271")]
+
+    roman = [(r["kind"], r["num"]) for r in cl.refs_from(
+        "Section 90, Letter 73 paragraph 1, Letter 186, M-8 paragraph viii")]
+    assert roman == [("section", "90"), ("letter", "73"),
+                     ("letter", "186"), ("m", "8")]
+
+    # The ordinary row must be untouched by the fix.
+    plain = [(r["kind"], r["num"]) for r in
+             cl.refs_from("Section 30, 34, Letter 6")]
+    assert plain == [("section", "30"), ("section", "34"), ("letter", "6")]
+
+
+def test_no_shipped_connection_is_a_paragraph_number():
+    """Guards the file itself, not just the parser.
+
+    connected_language.json is generated, and a regeneration with an old
+    parser would put the ghosts straight back. MAX_CONNECTED is 2, so on
+    a pay question each ghost took half the connected budget -- (85)'s
+    real connections, Letters 205 and 271, could not both be reached.
+    """
+    import json
+    import re
+
+    para = re.compile(r"\b(?:paragraphs?|paras?\.?)\s*(\d{1,3})", re.I)
+    data = json.loads((ROOT / "connected_language.json").read_text())
+    ghosts = []
+    for entry in data["entries"]:
+        for num in para.findall(entry.get("raw") or ""):
+            if any(r["num"] == num for r in entry["refs"]):
+                ghosts.append((entry["kind"], entry["num"], num))
+    assert not ghosts, f"paragraph numbers shipped as connections: {ghosts}"
