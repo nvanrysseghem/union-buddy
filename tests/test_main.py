@@ -3653,3 +3653,44 @@ def test_a_second_answer_is_judged_with_its_tables_back_in():
     out = main.generate_answer("how much time off do I get", TIME_OFF)
     assert "full weeks" in out and "band 6" in out
     assert out.count("band 6") == 1
+
+
+def _back_catalogue(d, tmp_path):
+    """October approved; one draft older than it and one newer."""
+    store = AutoStore({
+        "known": {"published": "2026-10-09", "reviewed": True},
+        "picnic": {"published": "2026-06-01", "reviewed": False},
+        "newer": {"published": "2026-12-18", "reviewed": False}})
+    _auto(d, store)
+    _with_file(d, tmp_path, [])
+    return store
+
+
+def test_fetch_leaves_the_back_catalogue_where_it_is(tmp_path):
+    d = load_drafter()
+    _back_catalogue(d, tmp_path)
+    assert d.fetch() == 0
+    got = [e["id"] for e in json.loads(d.OUT.read_text())["episodes"]]
+    assert got == ["newer"]
+    assert d.fetch(everything=True) == 0
+    got = [e["id"] for e in json.loads(d.OUT.read_text())["episodes"]]
+    assert got == ["newer", "picnic"]
+
+
+def test_the_job_does_not_draft_the_back_catalogue(tmp_path):
+    d = load_drafter()
+    store = _back_catalogue(d, tmp_path)
+    d.AUTO_MAX = 10
+    d.feed_episodes = lambda limit=50: FEED + [
+        {"id": "april", "title": "Old", "published": "2026-04-21"}]
+    assert d.auto() == 0
+    assert set(store.written) == {"older"}      # 17 December, unseen
+
+
+def test_with_nothing_approved_nothing_is_too_old():
+    d = load_drafter()
+    assert not d.too_old("2020-01-01", [{"published": "2026-10-09"}])
+    live = [{"published": "2026-10-09", "reviewed": True}]
+    assert d.too_old("2026-10-08", live)
+    assert not d.too_old("2026-10-09", live)
+    assert not d.too_old(None, live)

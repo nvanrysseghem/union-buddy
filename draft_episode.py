@@ -1049,6 +1049,19 @@ def failure_store():
         os.environ.get("FAILURE_COLLECTION", "episode_failures"))
 
 
+def too_old(published, bodies):
+    """Older than the oldest episode members can see?
+
+    The back catalogue is not wanted. Working through it drafted ten
+    episodes back to April -- picnics, a strike vote long settled -- and
+    put them in front of the reviewer on every fetch. With nothing
+    approved yet, or no date to go by, nothing is too old.
+    """
+    live = [b.get("published") for b in bodies
+            if b.get("reviewed") is True and b.get("published")]
+    return bool(live and published and published < min(live))
+
+
 def auto(retry_parked=False):
     """Draft any episode the channel has and Firestore does not.
 
@@ -1089,7 +1102,7 @@ def auto(retry_parked=False):
               file=sys.stderr)
         return 1
 
-    known = {doc.id for doc in store.stream()}
+    known = {doc.id: (doc.to_dict() or {}) for doc in store.stream()}
 
     # Remembering failures is a convenience, not a safety rule, so it
     # is allowed to be unavailable. Without it the job still drafts --
@@ -1105,7 +1118,8 @@ def auto(retry_parked=False):
               file=sys.stderr)
 
     feed = feed_episodes(50)
-    fresh = [e for e in feed if e["id"] not in known]
+    fresh = [e for e in feed if e["id"] not in known
+             and not too_old(e.get("published"), known.values())]
     fresh.sort(key=lambda e: e.get("published") or "")
 
     if not fresh:
@@ -1190,7 +1204,7 @@ def auto(retry_parked=False):
     return 0 if done or not tried else 1
 
 
-def fetch():
+def fetch(everything=False):
     """Bring unreviewed drafts down into podcast.json to be read.
 
     The job writes drafts straight to Firestore, which is the right
@@ -1209,11 +1223,14 @@ def fetch():
     episodes = data.setdefault("episodes", [])
     have = {e.get("id") for e in episodes}
     added = []
-    for doc in store.stream():
-        body = doc.to_dict() or {}
-        if body.get("reviewed") is True or doc.id in have:
+    stored = {doc.id: (doc.to_dict() or {}) for doc in store.stream()}
+    for vid, body in stored.items():
+        if body.get("reviewed") is True or vid in have:
             continue
-        body["id"] = doc.id
+        if not everything and too_old(body.get("published"),
+                                      stored.values()):
+            continue
+        body["id"] = vid
         episodes.append(body)
         added.append(body)
 
@@ -1255,8 +1272,10 @@ def main(argv=None):
     au.add_argument("--retry-parked", action="store_true",
                     help="also try episodes that were set aside after "
                          "repeated failures")
-    sub.add_parser("fetch",
-                   help="bring unreviewed drafts into podcast.json")
+    f = sub.add_parser("fetch",
+                       help="bring unreviewed drafts into podcast.json")
+    f.add_argument("--all", action="store_true",
+                   help="include drafts older than anything approved")
     pub = sub.add_parser("publish",
                          help="push approved episodes to Firestore")
     pub.add_argument("video", nargs="?", default="",
@@ -1278,7 +1297,7 @@ def main(argv=None):
         return auto(args.retry_parked)
 
     if args.cmd == "fetch":
-        return fetch()
+        return fetch(args.all)
 
     if args.cmd == "publish":
         return publish(args.video)
