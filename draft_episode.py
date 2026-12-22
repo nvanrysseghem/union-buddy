@@ -1185,7 +1185,8 @@ def auto(retry_parked=False):
     print(f"\n{done} drafted, not visible to anyone. "
           f"{left} still waiting." if left else
           f"\n{done} drafted, not visible to anyone.")
-    print("Review them with:  python3 draft_episode.py fetch")
+    print("Review them in Cloud Shell (not on the Pi):  "
+          "python3 draft_episode.py fetch")
     return 0 if done or not tried else 1
 
 
