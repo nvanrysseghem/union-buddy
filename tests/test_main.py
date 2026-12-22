@@ -3561,3 +3561,84 @@ def test_a_chunk_already_in_hand_does_not_end_the_section():
     main._index_cache.update(at=0, sources=[], sections={})
     out = main.follow_references([dict(docs["n2"], id="n2")])
     assert {c["id"] for c in out} == {"n1", "n2", "n3", "n4"}
+
+
+# ---------------------------------------------------------------------
+# Complete every time: what the 22 December phrasing run got wrong
+# ---------------------------------------------------------------------
+
+BANDS = ["| Seniority | Vacation | PAA |", "| --- | --- | --- |"] + [
+    f"| band {i} | {40 + 20 * i} hours | 40 hours |" for i in range(7)]
+TIME_OFF = [
+    {"source": "National Agreement", "id": "v", "page": 79,
+     "citation": "National Agreement > (79) Vacation Time Off",
+     "text": "rounded out to periods of full weeks"},
+    {"source": "National Agreement", "id": "s", "page": 100,
+     "citation": "National Agreement > (104) Payment Schedules",
+     "text": "\n".join(BANDS)},
+]
+
+
+def _answers(main, *replies):
+    """A model that gives these replies in turn. Returns what it was sent."""
+    import types
+    sent, queue = [], list(replies)
+
+    def create(**kw):
+        sent.append(kw["messages"])
+        reply = queue.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return types.SimpleNamespace(choices=[types.SimpleNamespace(
+            message=types.SimpleNamespace(content=reply))])
+    main.openai = types.SimpleNamespace(chat=types.SimpleNamespace(
+        completions=types.SimpleNamespace(create=create)))
+    return sent
+
+
+def test_one_missing_seniority_band_brings_the_table_back():
+    """The half-the-rows guard let an answer keep five bands of seven."""
+    main = load_main()
+    short = "Per Section 104:\n\n" + "\n".join(BANDS[:-1])
+    key = [("National Agreement", "104")]
+    assert "band 6" in main.restore_tables(short, TIME_OFF, required=key)
+    # Not required: a row lifted into prose is still left alone.
+    assert main.restore_tables(short, TIME_OFF) == short
+    # Complete, or complete with emphasis: nothing is printed twice.
+    full = "Per Section 104:\n\n" + "\n".join(BANDS)
+    assert main.restore_tables(full, TIME_OFF, required=key) == full
+    bold = full.replace("| 40 hours |", "| **40 hours** |")
+    assert main.restore_tables(bold, TIME_OFF, required=key) == bold
+
+
+def test_a_skipped_section_is_asked_for_by_name():
+    main = load_main()
+    sent = _answers(main, "Hours are in Section 104.",
+                    "Full weeks, Section 79. Hours, Section 104.")
+    out = main.generate_answer("how much time off do I get", TIME_OFF)
+    assert "Full weeks" in out and "band 6" in out
+    assert len(sent) == 2 and "(79) Vacation Time Off" in \
+        sent[1][-1]["content"]
+
+
+def test_a_complete_answer_costs_one_call():
+    main = load_main()
+    sent = _answers(main, "Section 79 and Section 104.")
+    main.generate_answer("how much time off do I get", TIME_OFF)
+    assert len(sent) == 1
+
+
+def test_a_holiday_question_is_not_made_to_talk_about_vacation():
+    main = load_main()
+    sent = _answers(main, "Section 95 lists them.")
+    main.generate_answer("Which days are paid holidays?", TIME_OFF)
+    assert len(sent) == 1
+
+
+def test_the_first_answer_stands_when_the_second_is_no_better():
+    main = load_main()
+    for second in ("Still nothing.", "Reworded, Section 104.",
+                   RuntimeError("the model is gone")):
+        _answers(main, "First try, Section 104.", second)
+        out = main.generate_answer("how much time off do I get", TIME_OFF)
+        assert "First try" in out

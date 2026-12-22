@@ -1857,7 +1857,9 @@ def markdown_tables(text):
 
 def table_rows(lines):
     """A table's data rows as tuples of cells, rule and header dropped."""
-    rows = [tuple(c.strip().lower()
+    # Emphasis is not content: "**160 hours**" is the same cell, and
+    # reading it as a missing row would print the table twice.
+    rows = [tuple(c.strip().strip("*").strip().lower()
                   for c in line.strip().strip("|").split("|"))
             for line in lines if not TABLE_RULE.match(line)]
     return rows[1:] if len(rows) > 1 else rows
@@ -1889,9 +1891,11 @@ def restore_tables(answer, chunks, required=()):
 
     So a section in `required` -- the floor's keys, which only exist
     because the question is about what they contain -- gets its tables
-    restored whether the answer cited it or not. The half-the-rows
-    guard still applies, so an answer that reproduced the table gains
-    nothing, and a question the floor does not fire on is untouched.
+    restored whether the answer cited it or not, and if ANY row is
+    missing. The half-the-rows guard used to apply here too, and on
+    22 December it let one ask in thirty through with part of the (104)
+    schedule gone: drop two seniority bands of seven and nothing noticed.
+    The band that goes missing is somebody's.
     """
     present = set()
     for table in markdown_tables(answer):
@@ -1906,7 +1910,8 @@ def restore_tables(answer, chunks, required=()):
         cited = re.search(
             r"(?:\(|[Ss]ection\s+)" + re.escape(number.group(1)) + r"\b",
             answer)
-        if not cited and (chunk.get("source"), number.group(1)) not in required:
+        must = (chunk.get("source"), number.group(1)) in required
+        if not cited and not must:
             continue
         for table in markdown_tables(chunk.get("text") or ""):
             rows = table_rows(table)
@@ -1914,8 +1919,9 @@ def restore_tables(answer, chunks, required=()):
                 continue
             missing = [r for r in rows if r not in present]
             # Half, not all: the model often lifts a row or two into
-            # prose, and that is not the table.
-            if len(missing) * 2 <= len(rows):
+            # prose, and that is not the table. A required section has
+            # no such allowance.
+            if not missing or (not must and len(missing) * 2 <= len(rows)):
                 continue
             present.update(rows)
             additions.append("\n".join(table)
@@ -1933,22 +1939,81 @@ def restore_tables(answer, chunks, required=()):
     return f"{body.rstrip()}\n\n{block}\n\n{tail}".rstrip()
 
 
+# Questions about how much time off somebody has. The floor also fires on
+# a plain "which days are paid holidays", where leaving vacation out is
+# the right answer, so the second ask below must not.
+TIME_OFF_RE = re.compile(r"\b(?:days?|time)\s+off\b|\bvacation\b", re.I)
+
+
+def left_out(question, answer, chunks):
+    """Required sections that were in hand and the answer never cites."""
+    if not TIME_OFF_RE.search(question or ""):
+        return []
+    held = {(c.get("source"), m.group(1)) for c in chunks
+            if (m := SECTION_KEY.search(c.get("citation") or ""))}
+    return [key for key in floor_sections(question) if key in held
+            and not re.search(r"(?:\(|[Ss]ection\s+)" + re.escape(key[1])
+                              + r"\b", answer)]
+
+
+def ask_again(question, answer, chunks, messages):
+    """One more try, when the answer skipped a section it was given.
+
+    A dropped table can be put back in code. (79) Vacation Time Off is
+    prose, so it cannot, and the model left it out of one or two asks in
+    thirty however the prompt was worded. Told exactly what is missing it
+    has a much smaller job. Once only, only when something is missing,
+    and the first answer stands unless the second is strictly better.
+    """
+    missing = left_out(question, answer, chunks)
+    if not missing:
+        return answer
+    names = "; ".join(section_titles(chunks, missing))
+    log(f"Answer left out {names}; asking once more")
+    try:
+        second = openai.chat.completions.create(
+            model=ANSWER_MODEL,
+            messages=messages + [
+                {"role": "assistant", "content": answer},
+                {"role": "user", "content":
+                 f"That answer leaves out {names}, which is in the "
+                 f"excerpts. Write the whole answer again with it "
+                 f"included and cited, keeping everything that was "
+                 f"already right. Use only the excerpts. If it does not "
+                 f"apply to this question, say so in one line with its "
+                 f"citation."}],
+        ).choices[0].message.content or ""
+    except Exception as e:
+        log(f"The second ask failed, keeping the first: "
+            f"{type(e).__name__}: {e}")
+        return answer
+    if set(left_out(question, second, chunks)) < set(missing):
+        return second
+    log("The second ask was no better, keeping the first")
+    return answer
+
+
 def generate_answer(question, chunks, language="en", books=None, history=None):
+    messages = [{
+        "role": "user",
+        "content": PROMPT.format(**prompt_fields(
+            today=datetime.now(PLANT_TZ).strftime("%A, %d %B %Y"),
+            context=build_context(chunks,
+                                  required=floor_sections(question)),
+            question=question,
+            language=language,
+            books=", ".join(books) if books else "",
+            history=history_lines(history))),
+    }]
     response = openai.chat.completions.create(
-        model=ANSWER_MODEL,
-        messages=[{
-            "role": "user",
-            "content": PROMPT.format(**prompt_fields(
-                today=datetime.now(PLANT_TZ).strftime("%A, %d %B %Y"),
-                context=build_context(chunks,
-                                      required=floor_sections(question)),
-                question=question,
-                language=language,
-                books=", ".join(books) if books else "",
-                history=history_lines(history))),
-        }],
-    )
-    answer = response.choices[0].message.content
+        model=ANSWER_MODEL, messages=messages)
+    answer = response.choices[0].message.content or ""
+    # Tables first when deciding what is missing: a restored table brings
+    # its citation with it, so only prose is ever asked for again.
+    required = floor_sections(question)
+    if left_out(question, restore_tables(answer, chunks, required=required),
+                chunks):
+        answer = ask_again(question, answer, chunks, messages)
     return with_disclaimer(
         restore_tables(answer, chunks, required=floor_sections(question)))
 
