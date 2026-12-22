@@ -1,287 +1,185 @@
 """The pay stub checker.
 
 The thing this module can get wrong is not missing a shortfall -- it is
-inventing one. A member sent to their steward over a number that was always
-correct does not come back, and tells people. So most of what is tested here
-is restraint: that a correct stub is silent, that a check with missing input
-says so rather than assuming, and that nothing is ever quietly skipped.
+inventing one. So most of what is tested is restraint: a correct stub is
+silent, a check with missing input says so, nothing is quietly skipped.
+
+The layout is a real FCA statement's. The numbers are invented.
 """
 
-import sys
+import copy
+import json
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 import pytest
 
+import stub_check
+from stub_check import CardNotReviewed, audit
+
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
+CARD = dict(json.loads((ROOT / "rate_card.json").read_text()), reviewed=True)
 
-from stub_check import CardNotReviewed, audit  # noqa: E402
-
-
-CARD = {
-    "reviewed": True,
-    "overtime": {
-        "overtime": {"multiplier": 1.5, "citation": "(87) Overtime"},
-        "double": {"multiplier": 2.0, "citation": "(87) Double Time"},
-    },
-    # Section (85): a PERCENTAGE of regular pay for the pay period, by
-    # shift number. 'basis' is what the percentage is paid on, which the
-    # agreement leaves unsettled -- unset until officers rule on it.
-    "shift_premium": {
-        "2": {"percent": 5, "basis": None,
-              "citation": "(85) Shift Premium and Hours"},
-        "3": {"percent": 10, "basis": None,
-              "citation": "(85) Shift Premium and Hours"},
-    },
+GOOD = {
+    "rate": 31.37, "cola_rate": 1.87, "shift": 2,
+    "alternative_schedule": False,
+    "hours": {"straight": 40, "time_and_half": 2, "double": 8},
+    "actual": {"hours": 50, "amount": 1568.50},
+    "excess": {"hours": 9, "amount": 282.33},
+    "cola": 110.33, "shift_premium": 98.06,
+    "other": [], "total": 2059.22,
 }
 
 
-def stub(**over):
-    """A clean week on afternoons: 40 straight hours, premium paid."""
-    base = {
-        "base_rate": 32.40,
-        "shift": 2,                       # second shift, by start time
-        "seven_day_operation": False,
-        "lines": [
-            {"kind": "straight", "hours": 40, "rate": 32.40, "amount": 1296.00},
-            {"kind": "shift_premium", "hours": 40, "rate": 0.65,
-             "amount": 26.00},
-        ],
-    }
-    base.update(over)
-    return base
+def stub(**changes):
+    """GOOD, with changes given as actual__amount=..."""
+    s = copy.deepcopy(GOOD)
+    for path, value in changes.items():
+        *walk, last = path.split("__")
+        at = s
+        for part in walk:
+            at = at[part]
+        at[last] = value
+    return s
+
+
+def found(s, card=CARD):
+    return {f.check: f for f in audit(s, card).findings}
+
+
+def skipped(s, card=CARD):
+    return {k.check: k for k in audit(s, card).skipped}
 
 
 def test_a_correct_stub_says_nothing():
-    """The most important test in the file.
-
-    Every other check in this module is worth less than nothing if a week
-    that was paid properly comes back with a finding on it.
-    """
     report = audit(stub(), CARD)
-    assert report.findings == [], report.findings
-    assert report.short_by == 0
+    assert report.findings == []
+    assert set(report.checked) == {
+        "hours", "actual pay", "excess pay", "hours over forty", "COLA",
+        "shift premium", "total"}
 
 
-def test_an_unreviewed_rate_card_is_refused_outright():
-    """Not used with a warning. A warning on a screen is not a review."""
-    card = dict(CARD)
-    card["reviewed"] = False
+def test_the_shipped_card_is_refused_until_a_person_reviews_it():
+    shipped = json.loads((ROOT / "rate_card.json").read_text())
+    assert shipped["reviewed"] is False
     with pytest.raises(CardNotReviewed):
-        audit(stub(), card)
+        audit(stub(), shipped)
 
 
-def test_a_line_that_does_not_multiply_out_is_caught():
-    """Needs no contract at all, so it cannot be wrong about the agreement."""
-    s = stub()
-    s["lines"][0]["amount"] = 1269.00          # two digits transposed
-    report = audit(s, CARD)
-    assert len(report.findings) == 1
-    found = report.findings[0]
-    assert found.check == "line arithmetic"
-    assert found.expected == 1296.00
-    assert found.difference == 27.00
-    assert found.citation == ""                 # no clause needed to say this
+def test_no_correctly_paid_week_is_ever_called_wrong():
+    """One tidy rate proved nothing: an earlier version passed on $32.40
+    and accused 287 of 3,000 correct rates over a rounded half cent."""
+    def cents(x):
+        return x.quantize(Decimal("0.01"), ROUND_HALF_UP)
+
+    for n in range(2000, 5000):
+        rate, cola = Decimal(n) / 100, Decimal(n % 300) / 100
+        half = Decimal(n % 17) / 2
+        worked, extra = 40 + half, half / 2
+        pct = Decimal(5 if n % 2 else 10)
+        a, e = cents(worked * rate), cents(extra * rate)
+        c = cents((worked + extra) * cola)
+        raw = worked * rate + extra * rate + (worked + extra) * cola
+        for p in {cents(raw * pct / 100), cents((a + e + c) * pct / 100)}:
+            s = stub(rate=rate, cola_rate=cola, shift=2 if n % 2 else 3,
+                     hours={"straight": 40, "time_and_half": half,
+                            "double": 0},
+                     actual={"hours": worked, "amount": a},
+                     excess={"hours": extra, "amount": e},
+                     cola=c, shift_premium=p, total=a + e + c + p)
+            assert audit(s, CARD).findings == [], (n, s)
 
 
-def test_overtime_paid_at_straight_time_is_caught_with_its_clause():
-    s = stub()
-    s["lines"].append({"kind": "overtime", "hours": 8, "rate": 32.40,
-                       "amount": 259.20})
-    report = audit(s, CARD)
-    rate = [f for f in report.findings if f.check == "overtime rate"]
-    assert len(rate) == 1
-    assert rate[0].expected == 388.80           # 8 hours at 48.60
-    assert rate[0].actual == 259.20
-    assert rate[0].citation == "(87) Overtime"
+@pytest.mark.parametrize("change, check, short", [
+    ({"actual__amount": 1468.50, "total": 1954.22}, "actual pay", 100.00),
+    ({"excess__amount": 250.96, "total": 2026.28}, "excess pay", 31.37),
+    ({"cola": 93.50, "total": 2041.55}, "COLA", 16.83),
+    ({"shift_premium": 78.43, "total": 2039.59}, "shift premium", 19.63),
+    ({"total": 2050.00}, "total", 9.22),
+])
+def test_each_line_paid_short_is_caught(change, check, short):
+    f = found(stub(**change))
+    assert f[check].difference == pytest.approx(short, abs=0.011)
 
 
-def test_a_missing_shift_premium_is_a_finding_not_a_shrug():
-    s = stub()
-    s["lines"] = [ln for ln in s["lines"] if ln["kind"] != "shift_premium"]
-    report = audit(s, CARD)
-    missing = [f for f in report.findings if f.check == "shift premium"]
-    assert len(missing) == 1
-    assert "5%" in missing[0].says
-    assert missing[0].citation == "(85) Shift Premium and Hours"
+def test_a_premium_that_was_never_paid_has_a_price():
+    f = found(stub(shift_premium=0, total=1961.16))
+    assert set(f) == {"shift premium"}
+    assert f["shift premium"].difference == 98.06
+    assert "(85)" in f["shift premium"].citation
 
 
-def test_the_premium_amount_is_not_checked_while_its_base_is_unsettled():
-    """Section (85) pays a percentage of "regular pay for the pay period",
-    and whether that includes overtime pay is not settled by the text.
-    Section (90) says the premium stacks with overtime, which tells us it
-    applies -- not what it applies to. The amount goes unchecked, aloud."""
-    report = audit(stub(), CARD)
-    assert "shift premium is present" in report.checked
-    skips = [k for k in report.skipped if k.check == "shift premium amount"]
-    assert len(skips) == 1
-    assert "officers" in skips[0].why
+def test_overtime_hours_with_no_excess_pay_are_caught():
+    f = found(stub(excess__hours=1, excess__amount=31.37))
+    assert "9 hours of Excess" in f["hours"].says
+
+
+def test_hours_missing_from_actual_pay_are_caught():
+    assert "adds up to 50" in found(stub(actual__hours=48))["hours"].says
+
+
+def test_forty_eight_straight_hours_is_a_finding():
+    s = stub(hours={"straight": 48, "time_and_half": 0, "double": 0})
+    f = found(s)["hours over forty"]
+    assert f.difference == 125.48                    # 4 hours at 31.37
+
+
+@pytest.mark.parametrize("answer", [None, True])
+def test_an_alternative_schedule_is_not_judged_by_the_ordinary_rule(answer):
+    s = stub(hours={"straight": 48, "time_and_half": 0, "double": 0},
+             alternative_schedule=answer)
+    assert "hours over forty" not in found(s)
+    assert "hours over forty" in skipped(s)
+
+
+def test_every_report_says_the_days_were_not_checked():
+    """A Sunday paid at time and a half looks perfect on this statement."""
+    assert "Sunday, Saturday and holiday hours" in skipped(stub())
+
+
+def test_an_unexplained_line_is_counted_but_not_vouched_for():
+    s = stub(other=[{"name": "Overtime Adjustment", "amount": 12.00}],
+             total=2071.22)
+    assert found(s) == {}
+    assert "Overtime Adjustment" in skipped(s)
+
+
+def test_the_premium_is_not_guessed_in_a_holiday_week():
+    """Whether it is paid on holiday pay is not known yet."""
+    s = stub(other=[{"name": "Holiday Pay", "amount": 250.96}],
+             total=2310.18)
+    assert found(s) == {}
+    assert "Holiday Pay" in skipped(s)["shift premium"].why
 
 
 def test_first_shift_is_not_told_it_can_never_earn_a_premium():
-    """Letter (73) pays first shift a premium for an early start, so
-    "first shift earns none" was a false all-clear."""
-    report = audit(stub(shift=1), CARD)
-    assert not [f for f in report.findings if f.check == "shift premium"]
-    assert not any("premium" in c for c in report.checked)
-    skips = [k for k in report.skipped if k.check == "shift premium"]
-    assert len(skips) == 1 and "(73)" in skips[0].why
+    assert "(73)" in skipped(stub(shift=1))["shift premium"].why
 
 
-def test_an_unknown_seven_day_operation_stops_the_overtime_check():
-    """Section (88) replaces the overtime rules for seven-day operations:
-    Sunday is time and a quarter rather than double, and double time falls
-    on the seventh consecutive day. Not knowing which set of rules applies
-    makes every overtime finding a coin flip."""
-    s = stub(seven_day_operation=None)
-    s["lines"].append({"kind": "overtime", "hours": 8, "rate": 32.40,
-                       "amount": 259.20})
-    report = audit(s, CARD)
-    assert not [f for f in report.findings if f.check == "overtime rate"]
-    skips = [k for k in report.skipped if k.check == "overtime rate"]
-    assert len(skips) == 1
-    assert "(88)" in skips[0].why
-
-
-def test_a_seven_day_worker_is_not_checked_against_the_wrong_rates():
-    s = stub(seven_day_operation=True)
-    s["lines"].append({"kind": "overtime", "hours": 8, "rate": 32.40,
-                       "amount": 259.20})
-    report = audit(s, CARD)
-    assert not [f for f in report.findings if f.check == "overtime rate"]
-    assert [k for k in report.skipped if k.check == "overtime rate"]
-
-
-def test_without_a_base_rate_the_overtime_check_refuses_to_guess():
-    """It could infer a base rate from the straight-time line. It must not:
-    a guessed base makes every finding underneath it worthless."""
-    s = stub(base_rate=None)
-    s["lines"].append({"kind": "overtime", "hours": 8, "rate": 32.40,
-                       "amount": 259.20})
-    report = audit(s, CARD)
-    assert not [f for f in report.findings if f.check == "overtime rate"]
-    skips = [k for k in report.skipped if k.check == "overtime rate"]
-    assert len(skips) == 1
-    assert "base hourly rate" in skips[0].why
-
-
-def test_a_correctly_paid_overtime_line_stays_silent():
-    """The premium/overtime interaction used to be skipped here on the
-    theory that it varies by agreement. Section (90) settled half of it --
-    shift premium is explicitly excluded from anti-pyramiding, so it does
-    stack. What stays unsettled is the base the percentage applies to,
-    which is now its own skip. This test holds the other half: a correct
-    overtime line must not produce a finding."""
-    s = stub()
-    s["lines"].append({"kind": "overtime", "hours": 8, "rate": 48.60,
-                       "amount": 388.80})
-    report = audit(s, CARD)
-    assert report.findings == [], report.findings
-    assert any("premium-rate line" in c for c in report.checked)
-
-
-def test_an_unknown_shift_is_skipped_rather_than_assumed_to_be_first():
-    report = audit(stub(shift=None), CARD)
-    skips = [k for k in report.skipped if k.check == "shift premium"]
-    assert len(skips) == 1
-    assert skips[0].needs
-
-
-def test_every_check_either_runs_or_says_why_not():
-    """The rule the module exists for.
-
-    An empty stub should produce a report in which every single check is
-    accounted for. A check that can go quiet without appearing in any of
-    the three lists is a check that can fail silently, and silence here
-    reads to a member as 'your pay is fine'.
-    """
-    import stub_check
-
-    report = audit({"lines": []}, CARD)
-    named = {f.check for f in report.findings} \
-        | {k.check.split(" on ")[0] for k in report.skipped} \
-        | {c.split(" on ")[0] for c in report.checked}
-    for check in stub_check.CHECKS:
-        label = check.__name__.replace("check_", "").replace("_", " ")
-        label = {"line math": "line arithmetic",
-                 "overtime rate": "overtime rate",
-                 "shift premium": "shift premium"}[label]
-        assert label in named, f"{check.__name__} went quiet: {report}"
-
-
-def test_the_total_is_not_called_what_the_member_is_owed():
-    """short_by is a starting point for a steward conversation, not a
-    figure to put in one. The naming is the guardrail."""
-    s = stub()
-    s["lines"][0]["amount"] = 1200.00
-    report = audit(s, CARD)
-    assert report.short_by == 96.00
-    assert not hasattr(report, "owed")
-
-
-def line(kind, hours, rate, amount):
-    return {"kind": kind, "hours": hours, "rate": rate, "amount": amount}
-
-
-def test_no_correctly_paid_rate_is_ever_called_wrong():
-    """One rate that multiplies out evenly proved nothing: $32.40 passed
-    while 287 of these 3,000 were reported short by a rounded half cent.
-    Both roundings are tried, because payroll may use either."""
-    for cents in range(2000, 5000):
-        for ot in {cents * 3 // 2, -(-cents * 3 // 2)}:
-            s = stub(base_rate=cents / 100)
-            s["lines"].append(line("overtime", 8, ot / 100, 8 * ot / 100))
-            assert audit(s, CARD).findings == [], (cents, ot)
-
-
-def test_a_shortfall_of_two_cents_an_hour_is_still_caught():
-    s = stub()
-    s["lines"].append(line("overtime", 8, 48.58, 388.64))
-    assert [f.check for f in audit(s, CARD).findings] == ["overtime rate"]
-
-
-def test_forty_eight_straight_hours_is_not_an_all_clear():
-    """The likeliest real underpayment there is, and this used to answer
-    "no overtime lines on this stub" and move on."""
-    s = stub(lines=[line("straight", 48, 32.40, 1555.20)])
-    skips = [k for k in audit(s, CARD).skipped
-             if k.check == "which hours are overtime"]
-    assert len(skips) == 1 and "48 straight-time hours" in skips[0].why
-
-
-def test_every_report_says_the_overtime_hours_were_not_checked():
-    for seven in (None, True, False):
-        report = audit(stub(seven_day_operation=seven), CARD)
-        assert any(k.check == "which hours are overtime"
-                   for k in report.skipped)
-
-
-def test_an_overtime_line_with_no_rate_is_named():
-    s = stub()
-    s["lines"].append(line("overtime", 8, None, 259.20))
-    assert any(k.check == "overtime rate" and "no hourly rate" in k.why
-               for k in audit(s, CARD).skipped)
-
-
-def test_a_seven_day_worker_is_checked_against_seven_day_rates():
-    card = dict(CARD, seven_day_overtime={
-        "sunday": {"multiplier": 1.25, "citation": "(88)"}})
-    s = stub(seven_day_operation=True)
-    s["lines"].append(line("sunday", 8, 40.50, 324.00))
-    report = audit(s, card)
-    assert report.findings == [], report.findings
-    assert any("premium-rate line" in c for c in report.checked)
+def test_an_unknown_shift_is_not_assumed():
+    s = stub(shift=None)
+    assert "shift premium" in skipped(s) and found(s) == {}
 
 
 def test_an_overpayment_does_not_hide_a_shortfall():
-    s = stub()
-    s["lines"][0]["amount"] = 1196.00
-    s["lines"].append(line("overtime", 8, 48.60, 488.80))
-    report = audit(s, CARD)
+    report = audit(stub(actual__amount=1468.50, excess__amount=382.33), CARD)
     assert (report.short_by, report.over_by) == (100.00, 100.00)
 
 
-def test_a_missing_premium_is_unpriced_rather_than_worth_nothing():
-    report = audit(stub(lines=[line("straight", 40, 32.40, 1296.00)]), CARD)
-    assert [f.check for f in report.unpriced] == ["shift premium"]
-    assert report.short_by == 0
+def test_a_finding_with_no_price_is_not_counted_as_nothing():
+    report = audit(stub(actual__hours=48), CARD)
+    assert [f.check for f in report.unpriced] == ["hours"]
+
+
+def test_every_check_either_runs_or_says_why_not():
+    """Checked one at a time, so one check cannot speak for another."""
+    for check in stub_check.CHECKS:
+        for s in ({}, stub()):
+            report = stub_check.Report()
+            check(s, CARD, report)
+            assert report.findings or report.checked or report.skipped, \
+                f"{check.__name__} went quiet"
+
+
+def test_the_total_is_not_called_what_the_member_is_owed():
+    assert not hasattr(audit(stub(), CARD), "owed")

@@ -34,6 +34,21 @@ episodes to, for the same reason. An unreviewed card is refused outright
 rather than used with a warning, because a warning on a screen is not a
 review and the money is real.
 
+The stub is described the way the FCA statement prints it, learned from a
+real one on 22 December. Every hour worked is in Actual Pay at the base
+rate, and the extra half or whole hour that overtime earns is a separate
+Excess Pay line. The first version expected "8 hours at time and a half",
+a line that statement never prints.
+
+    {"rate": 31.37, "cola_rate": 1.87, "shift": 2,
+     "alternative_schedule": False,
+     "hours": {"straight": 40, "time_and_half": 2, "double": 8},
+     "actual": {"hours": 50, "amount": 1568.50},
+     "excess": {"hours": 9, "amount": 282.33},
+     "cola": 110.33, "shift_premium": 98.06,
+     "other": [{"name": "Overtime Adjustment", "amount": 12.00}],
+     "total": 2071.22}
+
 No stub is stored anywhere. audit() takes a dict, returns a report, and
 keeps nothing. There is nothing here to breach, subpoena, or leak.
 """
@@ -53,7 +68,6 @@ class Finding:
     """One thing that does not add up, in terms the member can act on."""
 
     check: str
-    line: int          # index into stub['lines'], or -1 for the whole stub
     says: str          # plain words, no verdict
     expected: float    # None when something is missing but has no price yet
     actual: float
@@ -126,214 +140,208 @@ def _close(a, b):
 # ---------------------------------------------------------------------
 # The checks
 #
-# Each one takes (stub, card) and appends to the report. Each is written so
-# that the ONLY way it stays quiet is that it ran and found nothing: if it
-# cannot run it must say so. A check that can return neither a finding nor
-# a skip is a check that can fail silently, which is the failure this whole
-# module exists to avoid.
+# Each takes (stub, card, report). One that cannot run must say so: a check
+# that returns neither a finding nor a skip has failed silently, which is
+# the failure this module exists to avoid.
 # ---------------------------------------------------------------------
 
-def check_line_math(stub, card, report):
-    """Hours times rate should equal the amount on the line.
-
-    This needs no contract at all, which makes it the one check that cannot
-    be wrong about the agreement -- it can only be wrong about arithmetic,
-    and arithmetic is checkable. It is also the check that catches the most
-    common real error: a line keyed by hand at the plant.
-    """
-    lines = stub.get("lines") or []
-    if not lines:
+def _need(report, check, stub, *paths):
+    """The named numbers off the stub, or None and a skip saying which."""
+    values, missing = [], []
+    for path in paths:
+        value = stub
+        for part in path.split("."):
+            value = (value or {}).get(part)
+        if value is None:
+            missing.append(path.replace(".", " ").replace("_", " "))
+        else:
+            values.append(float(value))
+    if missing:
         report.skipped.append(Skipped(
-            "line arithmetic", "the stub has no pay lines on it",
-            needs="at least one line with hours, rate and amount"))
+            check, f"the stub entry is missing: {', '.join(missing)}",
+            needs=", ".join(missing)))
+        return None
+    return values
+
+
+def _compare(report, check, says, expected, actual, citation=""):
+    if _close(expected, actual):
+        report.checked.append(check)
+    else:
+        report.findings.append(Finding(
+            check, f"{says} comes to ${expected:,.2f}; the stub shows "
+                   f"${actual:,.2f}", money(expected), money(actual),
+            citation))
+
+
+def check_hours(stub, card, report):
+    """The hours box should agree with the hours that were paid."""
+    got = _need(report, "hours", stub, "hours.straight",
+                "hours.time_and_half", "hours.double",
+                "actual.hours", "excess.hours")
+    if got is None:
         return
-
-    ran = 0
-    for i, line in enumerate(lines):
-        hours, rate, amount = (line.get("hours"), line.get("rate"),
-                               line.get("amount"))
-        if hours is None or rate is None or amount is None:
-            report.skipped.append(Skipped(
-                "line arithmetic",
-                f"line {i + 1} ({line.get('kind', 'unlabelled')}) is "
-                f"missing hours, rate or amount",
-                needs="all three values from that line of the stub"))
-            continue
-        ran += 1
-        expected = money(float(hours) * float(rate))
-        if not _close(expected, amount):
-            report.findings.append(Finding(
-                "line arithmetic", i,
-                f"{hours} hours at ${money(rate)} comes to "
-                f"${expected}, but the line shows ${money(amount)}",
-                expected, money(amount)))
-    if ran:
-        report.checked.append(f"line arithmetic on {ran} line(s)")
+    straight, half, double, actual, excess = got
+    worked, extra = straight + half + double, half * 0.5 + double
+    ok = True
+    if not _close(worked, actual):
+        ok = False
+        report.findings.append(Finding(
+            "hours", f"the hours box adds up to {worked:g}, but Actual Pay "
+                     f"is for {actual:g} hours", None, 0.0))
+    if not _close(extra, excess):
+        ok = False
+        report.findings.append(Finding(
+            "hours", f"{half:g} hours at time and a half and {double:g} at "
+                     f"double time should make {extra:g} hours of Excess "
+                     f"Pay; the stub shows {excess:g}", None, 0.0))
+    if ok:
+        report.checked.append("hours")
 
 
-def check_overtime_rate(stub, card, report):
-    """Hours the stub CALLS overtime should be paid at the right multiple.
+def check_base_pay(stub, card, report):
+    got = _need(report, "actual pay", stub, "rate", "actual.hours",
+                "actual.amount")
+    if got:
+        rate, hours, amount = got
+        _compare(report, "actual pay", f"{hours:g} hours at ${rate:.2f}",
+                 hours * rate, amount)
+    got = _need(report, "excess pay", stub, "rate", "excess.hours",
+                "excess.amount")
+    if got:
+        rate, hours, amount = got
+        _compare(report, "excess pay", f"{hours:g} hours at ${rate:.2f}",
+                 hours * rate, amount)
 
-    That is all this checks, and the report says so every time. Which hours
-    should have been overtime at all runs on compensated hours for the
-    whole week, letter (73), and is not modelled yet. So forty-eight
-    straight hours, or a Sunday paid at time and a half, passes this check
-    -- and a member must never read that pass as "my overtime is right".
 
-    The base rate comes from the member, not from us. We do not hold anyone's
-    classification or wage progression, and guessing at a base rate would
-    make every finding below it worthless.
+def check_over_forty(stub, card, report):
+    """More than forty straight-time hours should not exist.
+
+    Both the ordinary rule, (86), and the seven-day one, (88)(a), pay time
+    and a half past forty. An Alternative Work Schedule has rules of its
+    own that nobody has put in the card, so those are not judged.
     """
-    straight = sum(float(ln.get("hours") or 0)
-                   for ln in stub.get("lines") or []
-                   if ln.get("kind") == "straight")
+    check = "hours over forty"
+    if stub.get("alternative_schedule") is not False:
+        report.skipped.append(Skipped(
+            check, "Alternative Work Schedules have their own overtime rules "
+                   "and those are not in the rate card",
+            needs="whether you work a regular or an alternative schedule"))
+        return
+    got = _need(report, check, stub, "rate", "hours.straight")
+    if got is None:
+        return
+    rate, straight = got
+    if straight > 40:
+        over = straight - 40
+        report.findings.append(Finding(
+            check, f"{straight:g} hours were paid at straight time. The "
+                   f"agreement pays time and a half after forty, which "
+                   f"would be {over * 0.5:g} more hours of Excess Pay",
+            money(over * 0.5 * rate), 0.0, "(86) Time and One-Half"))
+    else:
+        report.checked.append(check)
+
+
+def check_which_days(stub, card, report):
+    """Always skipped, always said. The statement prints no dates.
+
+    A Sunday or a holiday paid at time and a half instead of double looks
+    exactly right on this statement, so no report may read as "my overtime
+    is correct".
+    """
     report.skipped.append(Skipped(
-        "which hours are overtime",
-        "we did not check whether the right hours were paid as overtime or "
-        "double time, only the rate on hours your stub already calls that"
-        + (f". This stub shows {straight:g} straight-time hours, more than "
-           f"40, so that is worth asking your steward about"
-           if straight > 40 else ""),
-        needs="the dates you worked, and the paid time off in that week"))
+        "Sunday, Saturday and holiday hours",
+        "your stub does not show which days you worked, so we cannot tell "
+        "whether any hours should have been paid at a higher rate",
+        needs="the hours you worked each day that week"))
 
-    if stub.get("seven_day_operation") is None:
-        report.skipped.append(Skipped(
-            "overtime rate",
-            "we do not know whether you work a seven-day operation. "
-            "Section (88) replaces the overtime rules for those jobs -- "
-            "Sunday is time and a quarter rather than double time, and "
-            "double time falls on the seventh consecutive day instead",
-            needs="whether your operation is classed as seven-day"))
-        return
-    if stub.get("seven_day_operation") is True \
-            and not card.get("seven_day_overtime"):
-        report.skipped.append(Skipped(
-            "overtime rate",
-            "you work a seven-day operation, and the Section (88) rates "
-            "for those jobs are not in the rate card yet",
-            needs="the Section (88) rates, read out of the agreement"))
-        return
 
-    base = stub.get("base_rate")
-    # The gate above only proves the (88) rates exist. They also have to be
-    # the ones used: the first version opened the gate and then checked a
-    # seven-day worker against the ordinary rates anyway.
-    rules = (card.get("seven_day_overtime") if stub["seven_day_operation"]
-             else card.get("overtime")) or {}
-    lines = [(i, ln) for i, ln in enumerate(stub.get("lines") or [])
-             if ln.get("kind") in rules]
+def check_cola(stub, card, report):
+    """COLA is paid on every paid hour, excess hours included.
 
-    if not lines:
+    Learned from a real stub, not read in the agreement: 41 hours worked
+    and half an hour of excess were paid COLA on 41.5.
+    """
+    if not (card.get("cola") or {}).get("on_excess_hours"):
         report.skipped.append(Skipped(
-            "overtime rate", "no overtime or premium-rate lines on this stub",
-            needs=""))
+            "COLA", "the rate card does not say which hours COLA is paid on",
+            needs="that rule"))
         return
-    if base is None:
-        report.skipped.append(Skipped(
-            "overtime rate", "the stub does not give a base hourly rate",
-            needs="your straight-time hourly rate"))
-        return
-
-    ran = 0
-    for i, line in enumerate(stub.get("lines") or []):
-        kind = line.get("kind")
-        rule = rules.get(kind)
-        if not rule:
-            continue
-        if line.get("rate") is None:
-            report.skipped.append(Skipped(
-                "overtime rate", f"line {i + 1} ({kind}) gives no hourly rate",
-                needs="the rate from that line of the stub"))
-            continue
-        ran += 1
-        expected = money(float(base) * float(rule["multiplier"]))
-        actual = money(line["rate"])
-        if not _close(expected, actual):
-            hours = float(line.get("hours") or 0)
-            report.findings.append(Finding(
-                "overtime rate", i,
-                f"{kind.replace('_', ' ')} should be "
-                f"{rule['multiplier']}x your base rate of ${money(base)}, "
-                f"which is ${expected} an hour; the stub shows ${actual}",
-                money(expected * hours), money(actual * hours),
-                rule.get("citation", "")))
-    if ran:
-        report.checked.append(f"rate on {ran} premium-rate line(s)")
+    got = _need(report, "COLA", stub, "cola_rate", "actual.hours",
+                "excess.hours", "cola")
+    if got:
+        rate, actual, excess, amount = got
+        _compare(report, "COLA", f"{actual + excess:g} hours at ${rate:.2f}",
+                 (actual + excess) * rate, amount)
 
 
 def check_shift_premium(stub, card, report):
-    """The shift premium line should be there, and should be the right shape.
+    """The percentage in (85), on what payroll pays it on.
 
-    This was first written assuming a cents-per-hour premium, which is the
-    common shape and is NOT what this agreement says. Section (85) gives
-    "five (5) percent and ten (10) percent" of regular pay for the pay
-    period, to the second and third shift respectively. An hourly model
-    would have produced a confident finding on every correctly paid stub.
+    (85) says "regular pay for the pay period" and does not define it. A
+    real stub shows payroll applying it to Actual Pay, Excess Pay and COLA
+    together, the widest reading of the three. The card records that as
+    practice, not as contract.
 
-    Two further things keep this check narrow on purpose.
-
-    The shift a member is on is defined by when it starts, not by what
-    people call it: second shift starts on or after 11:00 a.m. and before
-    7:00 p.m., third on or after 7:00 p.m. and before 4:00 a.m. Somebody
-    who says "afternoons" may be either side of that line, so the stub
-    carries a shift NUMBER and the caller is responsible for asking the
-    question that gets one.
-
-    And what the percentage applies to is genuinely unsettled in the text.
-    "Regular pay for the pay period" may or may not include overtime pay,
-    and Section (90) excludes shift premium from the anti-pyramiding rule,
-    so it does stack -- but stacking does not tell us the base. Until the
-    local's officers rule on it, the amount is not checked at all. Only
-    whether the premium is there is.
+    The amounts used are the ones ON the stub, so a mistake in Actual Pay
+    is reported once and not again here.
     """
+    check = "shift premium"
     shift = stub.get("shift")
-    rules = card.get("shift_premium") or {}
-    lines = stub.get("lines") or []
-
+    rule = (card.get("shift_premium") or {}).get(str(shift))
     if shift is None:
         report.skipped.append(Skipped(
-            "shift premium", "we do not know which shift you are on",
-            needs="your shift start time, or first, second or third shift"))
+            check, "we do not know which shift you are on",
+            needs="your shift start time"))
         return
-
-    rule = rules.get(str(shift))
     if rule is None:
-        if str(shift) == "1":
-            report.skipped.append(Skipped(
-                "shift premium",
-                "first shift has no premium of its own, but letter (73) "
-                "pays one for hours before your normal start or on another "
-                "shift, and we cannot see whether you worked any",
-                needs="any hours you worked outside your normal shift"))
-        else:
-            report.skipped.append(Skipped(
-                "shift premium",
-                f"the rate card has no premium recorded for shift {shift}",
-                needs="the premium for that shift, from the agreement"))
-        return
-
-    premium_lines = [ln for ln in lines if ln.get("kind") == "shift_premium"]
-
-    if not premium_lines:
-        report.findings.append(Finding(
-            "shift premium", -1,
-            f"you are on shift {shift}, which the agreement says earns "
-            f"{rule['percent']}% additional compensation, but this stub "
-            f"has no shift premium line at all",
-            None, 0.0, rule.get("citation", "")))
-        return
-
-    report.checked.append("shift premium is present")
-    if not rule.get("basis"):
         report.skipped.append(Skipped(
-            "shift premium amount",
-            f"the {rule['percent']}% is paid on \"regular pay for the pay "
-            f"period\", and whether that includes overtime pay has not "
-            f"been settled by your officers, so the amount is not checked",
-            needs="a ruling on what the percentage is paid on"))
+            check, "first shift has no premium of its own, but letter (73) "
+                   "pays one for hours before your normal start or on "
+                   "another shift, and we cannot see whether you worked any"
+            if str(shift) == "1" else
+            f"the rate card has no premium recorded for shift {shift}",
+            needs="any hours you worked outside your normal shift"))
+        return
+    known = set(card.get("not_in_premium") or [])
+    strange = [o.get("name", "unnamed") for o in stub.get("other") or []
+               if o.get("name") not in known]
+    if strange:
+        report.skipped.append(Skipped(
+            check, f"this stub also has {', '.join(strange)}, and we do not "
+                   f"know whether the premium is paid on that",
+            needs="a stub from a week without those lines"))
+        return
+    got = _need(report, check, stub, "actual.amount", "excess.amount",
+                "cola", "shift_premium")
+    if got:
+        *parts, amount = got
+        _compare(report, check,
+                 f"{rule['percent']}% of your actual pay, excess pay and "
+                 f"COLA", sum(parts) * rule["percent"] / 100, amount,
+                 rule.get("citation", ""))
 
 
-CHECKS = (check_line_math, check_overtime_rate, check_shift_premium)
+def check_total(stub, card, report):
+    got = _need(report, "total", stub, "actual.amount", "excess.amount",
+                "cola", "shift_premium", "total")
+    if got:
+        *parts, total = got
+        other = sum(float(o.get("amount") or 0)
+                    for o in stub.get("other") or [])
+        _compare(report, "total", "every earnings line added together",
+                 sum(parts) + other, total)
+    for o in stub.get("other") or []:
+        report.skipped.append(Skipped(
+            o.get("name", "unnamed line"),
+            "we counted this in the total but cannot check the amount "
+            "itself, because the stub does not say how it was worked out",
+            needs="an explanation from payroll"))
+
+
+CHECKS = (check_hours, check_base_pay, check_over_forty, check_which_days,
+          check_cola, check_shift_premium, check_total)
 
 
 def audit(stub, card):
