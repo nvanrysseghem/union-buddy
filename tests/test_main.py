@@ -3642,3 +3642,14 @@ def test_the_first_answer_stands_when_the_second_is_no_better():
         _answers(main, "First try, Section 104.", second)
         out = main.generate_answer("how much time off do I get", TIME_OFF)
         assert "First try" in out
+
+
+def test_a_second_answer_is_judged_with_its_tables_back_in():
+    """It added (79) and called (104) "the schedule". The table brings that
+    citation back, so rejecting the retry over it lost the vacation rule."""
+    main = load_main()
+    _answers(main, "Hours are in Section 104.",
+             "Taken in full weeks, Section 79. Hours are in the schedule.")
+    out = main.generate_answer("how much time off do I get", TIME_OFF)
+    assert "full weeks" in out and "band 6" in out
+    assert out.count("band 6") == 1
