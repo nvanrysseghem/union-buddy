@@ -32,7 +32,8 @@ Instead the standard is derived from the excerpts on every run:
 
   REACHED   each section the floor guarantees is actually in context
   CITED     the answer cites that section
-  CARRIED   the table rows in that section's chunks reached the answer
+  CARRIED   the table rows in that section's chunks reached the answer,
+            leaving out dates already past (main.is_owed decides)
 
 CARRIED is the one that matters and the one nothing else measures. A
 section can be retrieved, cited, and summarized into a sentence that
@@ -115,6 +116,7 @@ def cites(answer, number):
 def inspect(question, k, runs):
     """Ask one phrasing `runs` times. Return a row per run."""
     out = []
+    today = main.datetime.now(main.PLANT_TZ).date()
     for attempt in range(runs):
         try:
             chunks = main.follow_references(
@@ -137,7 +139,12 @@ def inspect(question, k, runs):
                         c.get("citation") or "").group(1) == number]
             expected = []
             for c in mine:
-                expected.extend(rows_of(c))
+                # Only rows this question is owed. Counting all of (95)
+                # scored "83/83" for printing three years of finished
+                # holidays, and marked a clean answer down.
+                expected.extend(
+                    r for r in rows_of(c)
+                    if main.is_owed(r, question, today))
 
             carried = [r for r in expected if r in in_answer]
             result["sections"][number] = {

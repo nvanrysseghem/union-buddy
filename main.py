@@ -5,7 +5,7 @@ import sys
 import time
 import traceback
 from collections import deque
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from flask import Flask, request, jsonify, send_from_directory
@@ -1856,12 +1856,42 @@ def markdown_tables(text):
 
 def table_rows(lines):
     """A table's data rows as tuples of cells, rule and header dropped."""
-    # Emphasis is not content: "**160 hours**" is the same cell, and
-    # reading it as a missing row would print the table twice.
-    rows = [tuple(c.strip().strip("*").strip().lower()
+    # Punctuation and emphasis are not content. "**160 hours**" is the same
+    # cell, and so is "Martin Luther King Jr. Day" for the book's "King,
+    # Jr." -- on 22 December that one comma read as a missing row and put
+    # 84 holidays under an answer that had already listed them.
+    rows = [tuple(re.sub(r"[^\w%]+", " ", c).strip().lower()
                   for c in line.strip().strip("|").split("|"))
             for line in lines if not TABLE_RULE.match(line)]
     return rows[1:] if len(rows) > 1 else rows
+
+
+ROW_DATE = re.compile(
+    r"\b(" + "|".join(MONTHS) + r")\s+(\d{1,2})\s+(20\d\d)\b")
+
+
+def is_owed(row, question, today):
+    """Would a member asking this want this row?
+
+    Most rows, always: a seniority band has no date. A row of dates is
+    owed while any of it is still to come. (95) lists every holiday back
+    to 2023, and guaranteeing all of them meant scrolling past three years
+    of finished ones. A question that names a year gets that year instead.
+    """
+    dates = []
+    for month, day, year in ROW_DATE.findall(" ".join(row)):
+        try:
+            dates.append(date(int(year), MONTHS.index(month) + 1, int(day)))
+        except ValueError:
+            pass
+    if not dates:
+        return True
+    years = {int(y) for y in re.findall(r"\b20\d\d\b", question or "")}
+    if re.search(r"\blast year\b", question or "", re.I):
+        years.add(today.year - 1)
+    if years:
+        return any(d.year in years for d in dates)
+    return max(dates) >= today
 
 
 def cites(answer, number):
@@ -1870,7 +1900,7 @@ def cites(answer, number):
                           + r"\b", answer))
 
 
-def restore_tables(answer, chunks, required=()):
+def restore_tables(answer, chunks, required=(), question="", today=None):
     """Put back a table the answer was given and did not reproduce.
 
     Four prompt rules were written on 16 December telling the model to
@@ -1901,7 +1931,11 @@ def restore_tables(answer, chunks, required=()):
     22 December it let one ask in thirty through with part of the (104)
     schedule gone: drop two seniority bands of seven and nothing noticed.
     The band that goes missing is somebody's.
+
+    "Any row" means any row is_owed() says this question wants, and only
+    those are printed.
     """
+    today = today or datetime.now(PLANT_TZ).date()
     present = set()
     for table in markdown_tables(answer):
         present.update(table_rows(table))
@@ -1917,6 +1951,13 @@ def restore_tables(answer, chunks, required=()):
             continue
         for table in markdown_tables(chunk.get("text") or ""):
             rows = table_rows(table)
+            if must:
+                # Header and rule, then the lines whose rows are owed.
+                data = [ln for ln in table if not TABLE_RULE.match(ln)][1:]
+                keep = [is_owed(row, question, today) for row in rows]
+                table = ([ln for ln in table if ln not in data]
+                         + [ln for ln, k in zip(data, keep) if k])
+                rows = [row for row, k in zip(rows, keep) if k]
             if not rows:
                 continue
             missing = [r for r in rows if r not in present]
@@ -1993,7 +2034,7 @@ def ask_again(question, answer, chunks, messages):
         log(f"The second ask failed, keeping the first: "
             f"{type(e).__name__}: {e}")
         return answer
-    second = restore_tables(second, chunks,
+    second = restore_tables(second, chunks, question=question,
                             required=floor_sections(question))
     if set(left_out(question, second, chunks)) < set(missing):
         log("The second ask covered it")
@@ -2019,7 +2060,8 @@ def generate_answer(question, chunks, language="en", books=None, history=None):
     answer = response.choices[0].message.content or ""
     # Tables first, then look for what is missing: a restored table brings
     # its citation with it, so only prose is ever asked for again.
-    answer = restore_tables(answer, chunks, required=floor_sections(question))
+    answer = restore_tables(answer, chunks, question=question,
+                            required=floor_sections(question))
     return with_disclaimer(ask_again(question, answer, chunks, messages))
 
 

@@ -1831,8 +1831,8 @@ FLOOR_DOCS = {
              "citation": "National Agreement > (95) Holidays Designated",
              "text": "(a)--The holidays are designated as:\n\n"
                      "| Date | Holiday |\n| --- | --- |\n"
-                     "| November 26, 2026 | Thanksgiving Day |\n"
-                     "| December 25, 2026 | Christmas Holiday Period |"},
+                     "| November 26, 2099 | Thanksgiving Day |\n"
+                     "| December 25, 2099 | Christmas Holiday Period |"},
     "95-2": {"source": "National Agreement", "page": 95,
              "citation": "National Agreement > (95) Holidays Designated",
              "text": "(b)--Whenever Independence Day occurs on a Tuesday."},
@@ -2716,3 +2716,82 @@ def test_what_else_is_there_for_vacation_is_a_contract_question():
     assert not podcast("what else is there about shift premium")
     assert podcast("What else is there?")
     assert podcast("which episodes mention layoffs")
+
+
+# ---------------------------------------------------------------------
+# A complete answer is not every date since 2023
+# ---------------------------------------------------------------------
+
+HOLIDAYS = {
+    "source": "National Agreement", "id": "h", "page": 93,
+    "citation": "National Agreement > (95) Holidays Designated",
+    "text": "\n".join([
+        "| Date | Holiday |", "| --- | --- |",
+        "| November 10, 2023 | Veterans Day |",
+        "| January 20, 2025 | Martin Luther King, Jr. Day |",
+        "| December 24, 2026 | Christmas Holiday Period |",
+        "| January 18, 2027 | Martin Luther King, Jr. Day |"])}
+H95 = [("National Agreement", "95")]
+
+
+def _restore(answer, question="what days off do I have", chunk=HOLIDAYS,
+             day=22):
+    import datetime
+    return load_main().restore_tables(
+        answer, [chunk], required=H95 + [("National Agreement", "104")],
+        question=question, today=datetime.date(2026, 12, day))
+
+
+def test_only_holidays_still_to_come_are_put_back():
+    out = _restore("You get holidays, Section 95.")
+    assert "January 18, 2027" in out and "December 24, 2026" in out
+    assert "2023" not in out and "2025" not in out
+    assert "| Date | Holiday |\n| --- | --- |" in out
+    # A holiday that is today has not gone yet.
+    assert "December 24, 2026" in _restore("Section 95.", day=24)
+    assert "December 24, 2026" not in _restore("Section 95.", day=25)
+
+
+def test_a_comma_does_not_bring_the_whole_table_back():
+    """The live answer of 22 December: every coming holiday listed, "King
+    Jr." for "King, Jr.", and 84 rows printed underneath."""
+    said = "\n".join([
+        "Section 95:", "", "| Date | Holiday |", "| --- | --- |",
+        "| December 24, 2026 | Christmas Holiday Period |",
+        "| January 18, 2027 | Martin Luther King Jr. Day |"])
+    assert _restore(said) == said
+
+
+def test_a_question_about_a_past_year_gets_that_year():
+    out = _restore("Section 95.", "what holidays did we have off in 2025")
+    assert "January 20, 2025" in out
+    assert "2023" not in out and "2027" not in out
+    assert "January 20, 2025" in _restore("Section 95.",
+                                          "what days off did I get last year")
+
+
+def test_rows_without_dates_are_always_owed():
+    out = _restore("Section 104.", chunk=TIME_OFF[1])
+    assert all(f"band {i} " in out for i in range(7))
+
+
+def test_a_payment_year_is_owed_until_it_ends():
+    years = dict(TIME_OFF[1], text="\n".join([
+        "| Eligibility Year | Payment Year |", "| --- | --- |",
+        "| May 6, 2024 - May 4, 2025 | May 17, 2024 - May 9, 2025 |",
+        "| May 4, 2026 - May 2, 2027 | May 15, 2026 - May 7, 2027 |"]))
+    out = _restore("Section 104.", chunk=years)
+    assert "May 7, 2027" in out and "May 9, 2025" not in out
+
+
+def test_the_year_asked_about_reaches_the_table():
+    """The wiring: through generate_answer, on both the first answer and
+    the second ask."""
+    main = load_main()
+    asked = "what vacation and holidays did I have in 2025"
+    _answers(main, "Section 79, Section 95.")
+    assert "January 20, 2025" in main.generate_answer(
+        asked, [HOLIDAYS, TIME_OFF[0]])
+    _answers(main, "Section 95.", "Section 79. Holidays too.")
+    assert "January 20, 2025" in main.generate_answer(
+        asked, [HOLIDAYS, TIME_OFF[0]])
