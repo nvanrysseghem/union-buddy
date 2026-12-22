@@ -17,7 +17,11 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def load_main():
     os.environ.setdefault("PROJECT_ID", "test")
-    os.environ.setdefault("OPENAI_API_KEY", "sk-test")
+    # Set outright, not setdefault. A shell whose startup line failed to
+    # fetch the key has it set and EMPTY, which setdefault leaves alone,
+    # and on 22 December that blocked a deploy. Nor should a test ever
+    # be holding the real one.
+    os.environ["OPENAI_API_KEY"] = "sk-test"
     fake = types.ModuleType("google.cloud.firestore")
     fake.Client = lambda *a, **k: object()
     sys.modules["google.cloud.firestore"] = fake
