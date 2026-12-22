@@ -1,0 +1,75 @@
+# Union Buddy
+
+An unofficial contract assistant for UAW-Stellantis hourly members, at
+[unionbuddy.app](https://unionbuddy.app). It answers from the actual books and
+cites the section, has a member chat room, and carries reviewed summaries of
+the Local 1700 podcast.
+
+## Where things run
+
+| What | Where |
+| --- | --- |
+| Website and `/chat` | Cloud Run, service `cloudrun`, region `us-central1` |
+| Contract index, episodes, feedback, chat room | Firestore |
+| Podcast drafter | The Pi, in Docker (YouTube blocks cloud addresses) |
+
+Two windows, and they are easy to mix up: **Cloud Shell** (`...@cloudshell`) for
+everything except the drafter's container, and the **Pi** (`homelab@homelab`)
+for only that.
+
+## Changing the site (Cloud Shell)
+
+```
+cd ~/union-buddy && git pull
+./check              # finds the right section?   want 36/36
+./check phrasing     # complete however it is asked?   want 29 or 30 of 30
+./deploy             # runs the unit tests, then deploys
+```
+
+Other modes: `./check tests`, `./check context "question"`, `./check section 79`,
+`./check probe`, `./check --answers`. The last run is kept in `~/.check.log`.
+
+## Podcast episodes (Cloud Shell)
+
+The Pi drafts new episodes every six hours and never publishes one.
+
+```
+python3 draft_episode.py fetch          # bring new drafts into podcast.json
+python3 draft_episode.py approve        # list what is waiting
+python3 draft_episode.py approve <id>   # what to check, with timestamps
+vim podcast.json                        # listen, correct, delete each [CHECK]
+python3 draft_episode.py approve <id>   # publishes; no deploy needed
+```
+
+Never set `reviewed` by hand: it marks the episode without publishing it.
+
+## Updating the drafter (Pi)
+
+```
+cd ~/union-buddy && git pull && sudo docker compose -f drafter.compose.yml up -d --build
+sudo docker compose -f drafter.compose.yml logs --tail 20 -f
+```
+
+It needs `.env.drafter` (copy `.env.drafter.example`) and
+`secrets/firestore.json`. Neither is ever committed.
+
+## The files
+
+- `main.py`: the website and the whole answer path
+- `draft_episode.py`: drafts, reviews and publishes episodes; `roster.json` holds
+  the names captions get wrong
+- `stub_check.py`, `rate_card.json`: the pay stub checker. **Not on the site.**
+  It refuses to run until a person has checked the rate card and marked it reviewed
+- `pdf_to_markdown.py`, `lma_to_markdown.py`, `chunk_markdown.py`,
+  `embed_to_firestore.py`: turn the books into the index;
+  `load-benefit-books.sh` runs them in order
+- `connected_language.py` and `.json`: the UAW's own cross-reference table
+- `eval.py`, `probe_*.py`, `show_*.py`, `find_text.py`: how answers are measured
+  and debugged
+- `unionbuddy.app/`: the web page
+- `firestore.rules`: pasted into the Firebase console by hand when it changes
+
+## Never commit
+
+The contract PDFs, `chunks.json`, `contract.md`, `lma.md`, `local1700.md`,
+anything in `secrets/`, or an API key.

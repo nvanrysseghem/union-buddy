@@ -22,7 +22,6 @@ STATIC_DIR = "unionbuddy.app"
 
 app = Flask(__name__, static_folder=STATIC_DIR, static_url_path="")
 
-PROJECT_ID = os.environ.get("PROJECT_ID")
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY")
 COLLECTION = os.environ.get("CHUNK_COLLECTION", "chunks")
 
@@ -101,7 +100,10 @@ def over_rate_limit(ip):
         seen.popleft()
     if not seen:
         # Drop callers who have gone quiet, so the map cannot grow forever.
-        for other in [k for k, v in _recent.items() if not v and k != ip]:
+        # Judged by their last visit: a queue only empties when its own
+        # caller comes back, so waiting for empty ones dropped nobody.
+        for other in [k for k, v in _recent.items()
+                      if k != ip and (not v or now - v[-1] > 60)]:
             del _recent[other]
     if len(seen) >= RATE_PER_MIN:
         return True
@@ -249,17 +251,9 @@ def _build_index(now):
         # Article/section books, keyed on both. A three-part key cannot
         # collide with the two-part ones above, so one dict serves both
         # styles and the fetch path does not have to know which it got.
-        art = sec = None
-        for crumb in crumbs:
-            hit = ARTICLE_IN_CRUMB.match(crumb)
-            if hit:
-                art, sec = hit.group(1).upper(), None
-                continue
-            hit = SECTION_IN_CRUMB.match(crumb)
-            if hit:
-                sec = hit.group(1)
-        if art and sec:
-            sections.setdefault((src, art, sec), []).append(doc.id)
+        key = article_section_of(d)
+        if key:
+            sections.setdefault(key, []).append(doc.id)
     _index_cache.update(at=now, sources=sorted(sources), sections=sections)
     parts = sum(len(v) for v in sections.values())
     log(f"Index: {len(sources)} books, {len(sections)} numbered "
@@ -292,7 +286,6 @@ def article_section_of(chunk):
         if hit:
             sec = hit.group(1)
     return (src, art, sec) if art and sec else None
-
 
 
 # ---------------------------------------------------------------- food trucks
@@ -336,7 +329,7 @@ def load_food_trucks():
         with open(FOOD_TRUCKS_FILE) as fh:
             data = json.load(fh)
     except (OSError, ValueError) as e:
-        print(f"food_trucks.json unreadable: {e}", file=sys.stderr)
+        log(f"food_trucks.json unreadable: {e}")
         return None
     _trucks_cache.update(mtime=mtime, data=data)
     return data
@@ -436,7 +429,6 @@ def food_truck_answer(plant=None, now=None):
     return "\n".join(lines)
 
 
-
 # ------------------------------------------------------------------ podcast
 #
 # Summaries of the Local's plant update videos. Like the food trucks, not
@@ -530,8 +522,10 @@ PODCAST_LIST_RE = re.compile(
     r"(?:other|past|previous|older|earlier|all|every|which|what)\s+"
     r"(?:the\s+)?(?:podcast\s+)?episodes?"
     r"|episode\s+list|list\s+(?:of\s+)?episodes?"
-    r"|what\s+(?:else|other)\s+is\s+there"
-    r")\b", re.IGNORECASE)
+    r")\b"
+    # Only as the whole message. Loose, it took "what else is there for
+    # vacation?" away from the contract and answered with the episode list.
+    r"|^\s*what\s+(?:else|other)\s+is\s+there\s*\??\s*$", re.IGNORECASE)
 
 # Asking for the whole of one episode rather than the opening points.
 #
@@ -840,7 +834,6 @@ def nearest(vector, limit, attempts=3):
 # Act" and "section 151 of the Internal Revenue Code" are federal law, not
 # anything in these books, and chasing them would be chasing nothing.
 INTERNAL_REF = re.compile(r"\b[Ss]ections?\s*((?:\(\d{1,3}\)[\s,]*(?:and|through|to)?\s*)+)")
-REF_NUMBER = re.compile(r"\((\d{1,3})\)")
 
 # The other three books' way of pointing: "set forth in Article II.,
 # Section 9", or "Section 3 of Article V". Both orders, with or without
@@ -950,7 +943,7 @@ def load_connected():
         with open(CONNECTED_FILE) as fh:
             entries = json.load(fh).get("entries") or []
     except (OSError, ValueError) as e:
-        print(f"connected_language.json unreadable: {e}", file=sys.stderr)
+        log(f"connected_language.json unreadable: {e}")
         return {}
 
     for e in entries:
@@ -968,6 +961,17 @@ def load_connected():
     return out
 
 
+def load_chunk(doc_id):
+    """One chunk by id, without its embedding, or None if it is not there."""
+    doc = db.collection(COLLECTION).document(doc_id).get()
+    if not doc.exists:
+        return None
+    chunk = doc.to_dict()
+    chunk.pop("embedding", None)
+    chunk.setdefault("id", doc.id)
+    return chunk
+
+
 def follow_references(chunks):
     """Pull in the sections the retrieved text points at.
 
@@ -978,8 +982,9 @@ def follow_references(chunks):
 
     Only sections of the book the text means (its own, except that the
     letters point at the National Agreement: SECTIONS_BELONG_TO), only
-    ones not already in hand, and capped, so a densely cross-referenced clause cannot crowd out the
-    excerpts that actually answered the question.
+    ones not already in hand, and capped, so a densely cross-referenced
+    clause cannot crowd out the excerpts that actually answered the
+    question.
     """
     index = read_index()["sections"]
     if not index:
@@ -1011,7 +1016,7 @@ def follow_references(chunks):
             src = c.get("source")
             text = c.get("text") or ""
             for group in INTERNAL_REF.findall(text):
-                for num in REF_NUMBER.findall(group):
+                for num in SECTION_KEY.findall(group):
                     want((SECTIONS_BELONG_TO.get(src, src), num))
 
             # The article/section books. A named article wins; a bare
@@ -1074,15 +1079,12 @@ def follow_references(chunks):
         if doc_id in seen_ids:
             return None
         try:
-            doc = db.collection(COLLECTION).document(doc_id).get()
+            extra = load_chunk(doc_id)
         except Exception as e:
             log(f"Could not follow {doc_id}: {e}")
             return None
-        if not doc.exists:
+        if extra is None:
             return None
-        extra = doc.to_dict()
-        extra.pop("embedding", None)
-        extra.setdefault("id", doc.id)
         seen_ids.add(doc_id)
         chunks.append(extra)
         return len(extra.get("text") or "")
@@ -1314,15 +1316,12 @@ def apply_floor(question, chunks):
                     f"-- {len(ids) - added} chunk(s) left")
                 break
             try:
-                doc = db.collection(COLLECTION).document(cid).get()
+                extra = load_chunk(cid)
             except Exception as e:
                 log(f"Could not add floor section {key}: {e}")
                 break
-            if not doc.exists:
+            if extra is None:
                 continue
-            extra = doc.to_dict()
-            extra.pop("embedding", None)
-            extra.setdefault("id", doc.id)
             out.append(extra)
             seen.add(cid)
             spent += len(extra.get("text") or "")
@@ -1818,7 +1817,7 @@ DISCLAIMER = ("_Unofficial — verify with your committeeperson or "
 
 
 def with_disclaimer(answer):
-    """Guarantee the line rule 11 asks for, rather than hoping for it.
+    """Guarantee the line rule 12 asks for, rather than hoping for it.
 
     It went missing from one answer in 36 on 14 December. On a bot
     that reads a contract to the people it covers, that line is what
@@ -1865,6 +1864,12 @@ def table_rows(lines):
     return rows[1:] if len(rows) > 1 else rows
 
 
+def cites(answer, number):
+    """Does the answer point at this section, as "(79)" or "Section 79"?"""
+    return bool(re.search(r"(?:\(|[Ss]ection\s+)" + re.escape(number)
+                          + r"\b", answer))
+
+
 def restore_tables(answer, chunks, required=()):
     """Put back a table the answer was given and did not reproduce.
 
@@ -1907,11 +1912,8 @@ def restore_tables(answer, chunks, required=()):
         number = SECTION_KEY.search(chunk.get("citation") or "")
         if not number:
             continue
-        cited = re.search(
-            r"(?:\(|[Ss]ection\s+)" + re.escape(number.group(1)) + r"\b",
-            answer)
         must = (chunk.get("source"), number.group(1)) in required
-        if not cited and not must:
+        if not must and not cites(answer, number.group(1)):
             continue
         for table in markdown_tables(chunk.get("text") or ""):
             rows = table_rows(table)
@@ -1951,9 +1953,8 @@ def left_out(question, answer, chunks):
         return []
     held = {(c.get("source"), m.group(1)) for c in chunks
             if (m := SECTION_KEY.search(c.get("citation") or ""))}
-    return [key for key in floor_sections(question) if key in held
-            and not re.search(r"(?:\(|[Ss]ection\s+)" + re.escape(key[1])
-                              + r"\b", answer)]
+    return [key for key in floor_sections(question)
+            if key in held and not cites(answer, key[1])]
 
 
 def ask_again(question, answer, chunks, messages):
@@ -2092,8 +2093,7 @@ def chat():
                           "asking about lives in a different book, it isn't "
                           "here yet — ask your committeeperson rather than "
                           "taking this as a no.\n\n"
-                          "_Unofficial — verify with your committeeperson or "
-                          "the contract itself._",
+                          + DISCLAIMER,
                 "citations": [],
                 "books": books,
             })

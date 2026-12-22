@@ -5,8 +5,13 @@
     python3 draft_episode.py list
     python3 draft_episode.py draft cp4kGfNyujs
 
-It writes a DRAFT into podcast.json and prints it. Read it, fix it, commit
-it. Nothing reaches members until you do, and that is the point.
+The Pi drafts new episodes by itself ('auto'). To review one, in Cloud Shell:
+
+    python3 draft_episode.py fetch          bring drafts into podcast.json
+    python3 draft_episode.py approve        list what is waiting
+    python3 draft_episode.py approve <id>   what to check; publishes when clear
+
+Nothing reaches members until 'approve' says so, and that is the point.
 
 Why a human step, when the rest of this app runs unattended: the captions
 are machine-made and they mangle exactly the words that matter. In the
@@ -52,9 +57,6 @@ OUT = Path(os.environ.get("PODCAST_FILE", "podcast.json"))
 # decision rather than an oversight.
 MODEL = os.environ.get("SUMMARY_MODEL", "gpt-5.4-mini")
 
-# What the summary may and may not do. The rules are narrow on purpose:
-# the input is machine-made text of real, named people talking about their
-# own plant, and the cost of a confident mistake lands on them.
 # What the summary may and may not do. The rules are narrow on purpose:
 # the input is machine-made text of real, named people talking about their
 # own plant, and the cost of a confident mistake lands on them.
@@ -736,14 +738,7 @@ def draft(video_id, title, published):
         resolved += body.get("resolved", [])
     print(file=sys.stderr)
 
-    def seconds(b):
-        try:
-            m, sec = (b.get("at") or "0:00").split(":")
-            return int(m) * 60 + int(sec)
-        except ValueError:
-            return 0
-
-    bullets.sort(key=seconds)
+    bullets.sort(key=lambda b: _as_seconds(b.get("at")))
 
     # The windows have each seen a slit. This is the first time anything
     # here sees the episode, so it is where repetition and padding can
@@ -793,8 +788,9 @@ def load():
         "Summaries of the Local's plant update videos, for members.",
         "",
         "DRAFTS ARE NOT SHOWN TO MEMBERS. draft_episode.py writes an entry",
-        "with reviewed: false; it is served only once you have read it",
-        "against the recording, corrected it, and set reviewed: true.",
+        "with reviewed: false. Read it against the recording, correct it,",
+        "then run 'draft_episode.py approve <id>', which publishes it. Do",
+        "not set reviewed by hand: that marks it without publishing it.",
         "",
         "The captions are machine-made and misname people. Anything marked",
         "[CHECK] is a name, number, date or contract section the summary",
@@ -803,6 +799,23 @@ def load():
         "This is NOT contract text and carries no citation. It is a summary",
         "of what was said, not the Local speaking.",
     ], "episodes": []}
+
+
+def save(data):
+    OUT.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+
+
+def video_id_of(text):
+    """The id in a bare id or any YouTube link.
+
+    Two parsers used to disagree about this. The one guarding approved
+    episodes read a share link, youtu.be/<id>?si=..., as whatever followed
+    the "=", did not recognise the episode, and let a re-draft replace it.
+    """
+    text = (text or "").strip()
+    m = re.search(r"(?:v=|youtu\.be/|/live/|/embed/|/shorts/)"
+                  r"([A-Za-z0-9_-]{11})", text)
+    return m.group(1) if m else text
 
 
 def pending(data):
@@ -846,7 +859,7 @@ def approve(video_id):
         print("\nApprove one with:  python3 draft_episode.py approve <id>")
         return 0
 
-    video_id = video_id.rsplit("/", 1)[-1].rsplit("=", 1)[-1]
+    video_id = video_id_of(video_id)
     for entry in data.get("episodes", []):
         if entry.get("id") == video_id:
             break
@@ -858,7 +871,11 @@ def approve(video_id):
         return 1
 
     if entry.get("reviewed") is True:
-        print(f"{video_id} is already approved. Members can see it.")
+        # The file says so. Setting reviewed by hand makes it say so
+        # without publishing anything, so this cannot promise more.
+        print(f"{video_id} is already approved in {OUT}. If it is not on "
+              f"the site:")
+        print(f"  python3 draft_episode.py publish {video_id}")
         return 0
 
     left = markers_left(entry)
@@ -899,7 +916,7 @@ def approve(video_id):
         print(f"  {mark}{b.get('at', '--:--')}  {b.get('point', '')}")
 
     entry["reviewed"] = True
-    OUT.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    save(data)
     print(f"\nApproved. {OUT} updated.")
     title = entry.get("title") or video_id
     print()
@@ -1190,8 +1207,7 @@ def auto(retry_parked=False):
                 fails.document(meta["id"]).delete()
             except Exception:
                 pass
-        marked = sum(1 for b in entry.get("bullets", [])
-                     if "CHECK" in (b.get("point") or ""))
+        marked = len(markers_left(entry))
         print(f"  drafted: {len(entry.get('bullets', []))} point(s), "
               f"{marked} needing a check")
 
@@ -1239,10 +1255,9 @@ def fetch(everything=False):
         return 0
 
     episodes.sort(key=lambda e: e.get("published") or "", reverse=True)
-    OUT.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    save(data)
     for e in added:
-        marked = sum(1 for b in e.get("bullets", [])
-                     if "CHECK" in (b.get("point") or ""))
+        marked = len(markers_left(e))
         print(f"  {e.get('published', '?')}  {e.get('title', e['id'])}  "
               f"({len(e.get('bullets', []))} points, {marked} to check)")
     print(f"\n{len(added)} draft(s) written into {OUT}.")
@@ -1310,26 +1325,20 @@ def main(argv=None):
     # and every [CHECK] cleared, gone to a command that looks like it
     # only fetches something. It is the obvious way to lose that work,
     # and the obvious thing to do about it is ask first.
-    if args.cmd == "draft":
-        want = args.video.rsplit("/", 1)[-1].rsplit("=", 1)[-1]
-        for e in load().get("episodes", []):
-            if e.get("id") == want and e.get("reviewed") is True \
-                    and not args.force:
-                sys.exit(
-                    f"{want} is already approved and members can see it:\n"
-                    f"  {e.get('title', '(untitled)')} "
-                    f"({len(e.get('bullets', []))} points)\n"
-                    f"\nRe-drafting replaces it with a fresh unreviewed "
-                    f"draft, so the corrections\nand the cleared [CHECK] "
-                    f"markers go with it, and members stop seeing the\n"
-                    f"episode until it is reviewed again.\n"
-                    f"\nIf that is what you want:\n"
-                    f"  python3 draft_episode.py draft {want} --force")
-
-    vid = args.video
-    m = re.search(r"(?:v=|youtu\.be/|/live/)([A-Za-z0-9_-]{11})", vid)
-    if m:
-        vid = m.group(1)
+    vid = video_id_of(args.video)
+    for e in load().get("episodes", []):
+        if e.get("id") == vid and e.get("reviewed") is True \
+                and not args.force:
+            sys.exit(
+                f"{vid} is already approved:\n"
+                f"  {e.get('title', '(untitled)')} "
+                f"({len(e.get('bullets', []))} points)\n"
+                f"\nRe-drafting replaces it here with a fresh unreviewed "
+                f"draft, so the corrections\nand the cleared [CHECK] "
+                f"markers go with it. Members keep the version\nalready "
+                f"published until you approve the new one.\n"
+                f"\nIf that is what you want:\n"
+                f"  python3 draft_episode.py draft {vid} --force")
 
     # The feed is only ever asked for a title and a date. When both are
     # given there is nothing to ask it for, which is the way through a
@@ -1351,7 +1360,7 @@ def main(argv=None):
     data["episodes"] = [e for e in data.get("episodes", []) if e["id"] != vid]
     data["episodes"].insert(0, entry)
     data["episodes"].sort(key=lambda e: e["published"], reverse=True)
-    OUT.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    save(data)
 
     print(f"\n{entry['title']}  ({entry['published']})")
     print(f"topics: {', '.join(entry['topics'])}\n")
@@ -1395,12 +1404,12 @@ def main(argv=None):
         print("  adding the heard form to that person's aliases, or fix it.")
     print()
 
-    checks = sum(1 for b in entry["bullets"] if "CHECK" in b.get("point", ""))
+    checks = len(markers_left(entry))
     print(f"\nDRAFT written to {OUT}. {checks} of {len(entry['bullets'])} "
           f"point(s) need checking.")
     print("Read it against the recording, fix what is wrong, remove the")
-    print('markers, set "reviewed": true, then commit. Until then members')
-    print("see nothing.")
+    print("markers, then:")
+    print(f"  python3 draft_episode.py approve {vid}")
     print()
     print("Check what is MISSING as well as what is wrong. Two runs over")
     print("the same episode do not pick the same points, so something that")

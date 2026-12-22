@@ -996,19 +996,6 @@ summary.source:focus-visible {
 .primary-btn { background: var(--union); color: var(--on-accent); border: 0; }
 .secondary-btn { background: none; color: var(--on-shop); border-color: var(--shop-line); }
 
-.file-upload-container {
-  position: relative;
-  padding: 28px 18px;
-  text-align: center;
-  border: 1.5px dashed var(--shop-line);
-  border-radius: var(--radius);
-}
-.file-input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
-.upload-instructions i { font-size: 1.6rem; color: var(--steel-dim); }
-.upload-instructions p { margin: 12px 0 4px; font-size: .95rem; }
-.upload-instructions span { font-size: .8rem; color: var(--steel-dim); }
-.upload-preview:not(:empty) { margin-top: 14px; font-size: .88rem; }
-
 .rating-container { display: flex; gap: 10px; margin-bottom: 18px; }
 .rating-btn {
   flex: 1;

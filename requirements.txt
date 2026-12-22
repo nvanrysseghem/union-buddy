@@ -1,9 +1,10 @@
-flask
-google-cloud-firestore
-gunicorn
-openai>=1.3.5
+# Capped below the next major version, so a rebuild cannot pull in a
+# breaking release on a day nobody changed anything.
+flask>=3,<4
+google-cloud-firestore>=2.34,<3
+gunicorn>=23,<28
+openai>=1.3.5,<4
 
-# Only the scheduled drafter uses this; the web service never calls
-# it. It is here because the job runs from the same image, and a job
-# that cannot read a transcript cannot do its one task.
-youtube-transcript-api
+# Only the podcast drafter on the Pi uses this; the web service never
+# calls it. It is here because both run from the same image.
+youtube-transcript-api>=1.2,<2

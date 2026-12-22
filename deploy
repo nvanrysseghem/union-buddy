@@ -1,31 +1,13 @@
 #!/usr/bin/env bash
-# Deploy to Cloud Run, after checking that nobody loses anything.
+# Deploy to Cloud Run, after running the tests.
 #
 #   ./deploy            check, then deploy
 #   ./deploy --dry-run  check and stop
-#   ./deploy --force    deploy anyway, having read the warning
+#   ./deploy --force    deploy even though the tests failed
 #
-# Why this exists.
-#
-# On 19 December at 17:52 a deploy took an episode off members' phones.
-# Every step behaved correctly: approve refused because seven [CHECK]
-# markers were still in the file, and said so clearly. The commit and
-# the deploy were separate commands on separate lines, so they ran
-# regardless, and Plant Conditions -- reviewed, approved and live since
-# the day before -- stopped being visible to anyone. Nothing said so.
-# The failure was not in any step. It was that no step was looking at
-# the whole.
-#
-# What it checks is narrower than "are there unreviewed drafts", because
-# that would be wrong. A fresh draft nobody has reviewed is the normal
-# state of things and deploying past it costs nothing: members simply do
-# not see an episode that was never there. The harm is specific -- an
-# episode they CAN see today disappearing -- so that is the question:
-#
-#   does this deploy remove an episode that is live right now?
-#
-# Answered by asking the running service what it is serving, which needs
-# no bookkeeping and cannot drift from the truth.
+# It also says when an approved episode in podcast.json differs from the
+# one members are reading. That is a warning only: episodes live in
+# Firestore, and a deploy cannot touch them.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -39,18 +21,10 @@ for arg in "$@"; do
   esac
 done
 
-# This used to check that the deploy would not take an episode off
-# members' phones, because episodes rode inside the image and a deploy
-# at 17:52 on 19 December did exactly that. Episodes live in Firestore
-# now. A deploy cannot touch them, so that check could only ever have
-# fired wrongly, and a guard that cries wolf gets --forced past until
-# it is scenery.
-#
-# What can go wrong instead: podcast.json is the working copy and
-# Firestore is the published one, so a typo fixed in the file and
-# never published leaves git recording a correction members cannot
-# see. Untidy rather than dangerous, and nothing about deploying makes
-# it worse -- so it is said, not enforced.
+# podcast.json is the working copy and Firestore is the published one, so
+# a typo fixed in the file and never published leaves git recording a
+# correction members cannot see. Untidy rather than dangerous, and nothing
+# about deploying makes it worse -- so it is said, not enforced.
 if python3 -c "import google.cloud.firestore" 2>/dev/null; then
   drifted=$(python3 -c '
 import sys
