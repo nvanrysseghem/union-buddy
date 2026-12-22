@@ -40,12 +40,12 @@ keeps nothing. There is nothing here to breach, subpoena, or leak.
 
 from dataclasses import dataclass, field
 
-# Pay is rounded to cents, so two amounts within half a cent are the same
-# number differently rounded. Anything at or above a cent is reported --
-# a penny short is still worth seeing, because the interesting thing about
-# a small discrepancy is usually that it repeats every week.
-TOLERANCE = 0.005
-REPORTABLE = 0.01
+# One cent is rounding, not evidence. Time and a half on an odd number of
+# cents lands on a half cent -- $20.09 gives $30.135 -- and payroll may
+# round that either way. The first version reported a one-cent gap, and
+# called 287 of the 3,000 rates between $20 and $50 wrong when every one
+# of them was paid correctly. A real underpayment is bigger than a penny.
+ROUNDING = 0.01
 
 
 @dataclass
@@ -55,12 +55,15 @@ class Finding:
     check: str
     line: int          # index into stub['lines'], or -1 for the whole stub
     says: str          # plain words, no verdict
-    expected: float
+    expected: float    # None when something is missing but has no price yet
     actual: float
     citation: str = ""  # "" where the check needs no contract at all
 
     @property
     def difference(self):
+        """Dollars short (negative is over), or None if it has no price."""
+        if self.expected is None:
+            return None
         return round(self.expected - self.actual, 2)
 
 
@@ -81,13 +84,30 @@ class Report:
 
     @property
     def short_by(self):
-        """Total of the findings, for the member's own arithmetic.
+        """Total of the shortfalls, for the member's own arithmetic.
+
+        Shortfalls only. Netting them against overpayments let a line
+        $100 short and a line $100 over add up to nothing wrong. A finding
+        with no price is not in here either: see unpriced, and never show
+        this number without it.
 
         Deliberately not called 'owed'. It is the sum of what the stub
         appears to differ from the contract by, which is a starting point
         for a conversation with a steward and not a figure to put in one.
         """
-        return round(sum(f.difference for f in self.findings), 2)
+        return round(sum(f.difference for f in self.findings
+                         if (f.difference or 0) > 0), 2)
+
+    @property
+    def over_by(self):
+        """Total of the lines that came out higher than expected."""
+        return round(-sum(f.difference for f in self.findings
+                          if (f.difference or 0) < 0), 2)
+
+    @property
+    def unpriced(self):
+        """Findings where something is missing and we cannot say how much."""
+        return [f for f in self.findings if f.difference is None]
 
 
 class CardNotReviewed(Exception):
@@ -99,7 +119,8 @@ def money(x):
 
 
 def _close(a, b):
-    return abs(a - b) <= TOLERANCE
+    """The same amount, allowing for a cent of payroll rounding."""
+    return round(abs(float(a) - float(b)), 4) <= ROUNDING
 
 
 # ---------------------------------------------------------------------
@@ -140,8 +161,7 @@ def check_line_math(stub, card, report):
             continue
         ran += 1
         expected = money(float(hours) * float(rate))
-        if not _close(expected, float(amount)) \
-                and abs(expected - float(amount)) >= REPORTABLE:
+        if not _close(expected, amount):
             report.findings.append(Finding(
                 "line arithmetic", i,
                 f"{hours} hours at ${money(rate)} comes to "
@@ -152,12 +172,30 @@ def check_line_math(stub, card, report):
 
 
 def check_overtime_rate(stub, card, report):
-    """Overtime hours should be paid at the contract multiple of base rate.
+    """Hours the stub CALLS overtime should be paid at the right multiple.
+
+    That is all this checks, and the report says so every time. Which hours
+    should have been overtime at all runs on compensated hours for the
+    whole week, letter (73), and is not modelled yet. So forty-eight
+    straight hours, or a Sunday paid at time and a half, passes this check
+    -- and a member must never read that pass as "my overtime is right".
 
     The base rate comes from the member, not from us. We do not hold anyone's
     classification or wage progression, and guessing at a base rate would
     make every finding below it worthless.
     """
+    straight = sum(float(ln.get("hours") or 0)
+                   for ln in stub.get("lines") or []
+                   if ln.get("kind") == "straight")
+    report.skipped.append(Skipped(
+        "which hours are overtime",
+        "we did not check whether the right hours were paid as overtime or "
+        "double time, only the rate on hours your stub already calls that"
+        + (f". This stub shows {straight:g} straight-time hours, more than "
+           f"40, so that is worth asking your steward about"
+           if straight > 40 else ""),
+        needs="the dates you worked, and the paid time off in that week"))
+
     if stub.get("seven_day_operation") is None:
         report.skipped.append(Skipped(
             "overtime rate",
@@ -177,7 +215,11 @@ def check_overtime_rate(stub, card, report):
         return
 
     base = stub.get("base_rate")
-    rules = (card.get("overtime") or {})
+    # The gate above only proves the (88) rates exist. They also have to be
+    # the ones used: the first version opened the gate and then checked a
+    # seven-day worker against the ordinary rates anyway.
+    rules = (card.get("seven_day_overtime") if stub["seven_day_operation"]
+             else card.get("overtime")) or {}
     lines = [(i, ln) for i, ln in enumerate(stub.get("lines") or [])
              if ln.get("kind") in rules]
 
@@ -196,13 +238,17 @@ def check_overtime_rate(stub, card, report):
     for i, line in enumerate(stub.get("lines") or []):
         kind = line.get("kind")
         rule = rules.get(kind)
-        if not rule or line.get("rate") is None:
+        if not rule:
+            continue
+        if line.get("rate") is None:
+            report.skipped.append(Skipped(
+                "overtime rate", f"line {i + 1} ({kind}) gives no hourly rate",
+                needs="the rate from that line of the stub"))
             continue
         ran += 1
         expected = money(float(base) * float(rule["multiplier"]))
         actual = money(line["rate"])
-        if not _close(expected, actual) \
-                and abs(expected - actual) >= REPORTABLE:
+        if not _close(expected, actual):
             hours = float(line.get("hours") or 0)
             report.findings.append(Finding(
                 "overtime rate", i,
@@ -253,7 +299,12 @@ def check_shift_premium(stub, card, report):
     rule = rules.get(str(shift))
     if rule is None:
         if str(shift) == "1":
-            report.checked.append("shift premium (first shift earns none)")
+            report.skipped.append(Skipped(
+                "shift premium",
+                "first shift has no premium of its own, but letter (73) "
+                "pays one for hours before your normal start or on another "
+                "shift, and we cannot see whether you worked any",
+                needs="any hours you worked outside your normal shift"))
         else:
             report.skipped.append(Skipped(
                 "shift premium",
@@ -269,7 +320,7 @@ def check_shift_premium(stub, card, report):
             f"you are on shift {shift}, which the agreement says earns "
             f"{rule['percent']}% additional compensation, but this stub "
             f"has no shift premium line at all",
-            0.0, 0.0, rule.get("citation", "")))
+            None, 0.0, rule.get("citation", "")))
         return
 
     report.checked.append("shift premium is present")

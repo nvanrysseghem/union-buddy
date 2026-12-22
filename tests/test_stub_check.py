@@ -118,10 +118,14 @@ def test_the_premium_amount_is_not_checked_while_its_base_is_unsettled():
     assert "officers" in skips[0].why
 
 
-def test_first_shift_earns_no_premium_and_that_is_not_a_finding():
+def test_first_shift_is_not_told_it_can_never_earn_a_premium():
+    """Letter (73) pays first shift a premium for an early start, so
+    "first shift earns none" was a false all-clear."""
     report = audit(stub(shift=1), CARD)
     assert not [f for f in report.findings if f.check == "shift premium"]
-    assert any("first shift" in c for c in report.checked)
+    assert not any("premium" in c for c in report.checked)
+    skips = [k for k in report.skipped if k.check == "shift premium"]
+    assert len(skips) == 1 and "(73)" in skips[0].why
 
 
 def test_an_unknown_seven_day_operation_stops_the_overtime_check():
@@ -213,3 +217,71 @@ def test_the_total_is_not_called_what_the_member_is_owed():
     report = audit(s, CARD)
     assert report.short_by == 96.00
     assert not hasattr(report, "owed")
+
+
+def line(kind, hours, rate, amount):
+    return {"kind": kind, "hours": hours, "rate": rate, "amount": amount}
+
+
+def test_no_correctly_paid_rate_is_ever_called_wrong():
+    """One rate that multiplies out evenly proved nothing: $32.40 passed
+    while 287 of these 3,000 were reported short by a rounded half cent.
+    Both roundings are tried, because payroll may use either."""
+    for cents in range(2000, 5000):
+        for ot in {cents * 3 // 2, -(-cents * 3 // 2)}:
+            s = stub(base_rate=cents / 100)
+            s["lines"].append(line("overtime", 8, ot / 100, 8 * ot / 100))
+            assert audit(s, CARD).findings == [], (cents, ot)
+
+
+def test_a_shortfall_of_two_cents_an_hour_is_still_caught():
+    s = stub()
+    s["lines"].append(line("overtime", 8, 48.58, 388.64))
+    assert [f.check for f in audit(s, CARD).findings] == ["overtime rate"]
+
+
+def test_forty_eight_straight_hours_is_not_an_all_clear():
+    """The likeliest real underpayment there is, and this used to answer
+    "no overtime lines on this stub" and move on."""
+    s = stub(lines=[line("straight", 48, 32.40, 1555.20)])
+    skips = [k for k in audit(s, CARD).skipped
+             if k.check == "which hours are overtime"]
+    assert len(skips) == 1 and "48 straight-time hours" in skips[0].why
+
+
+def test_every_report_says_the_overtime_hours_were_not_checked():
+    for seven in (None, True, False):
+        report = audit(stub(seven_day_operation=seven), CARD)
+        assert any(k.check == "which hours are overtime"
+                   for k in report.skipped)
+
+
+def test_an_overtime_line_with_no_rate_is_named():
+    s = stub()
+    s["lines"].append(line("overtime", 8, None, 259.20))
+    assert any(k.check == "overtime rate" and "no hourly rate" in k.why
+               for k in audit(s, CARD).skipped)
+
+
+def test_a_seven_day_worker_is_checked_against_seven_day_rates():
+    card = dict(CARD, seven_day_overtime={
+        "sunday": {"multiplier": 1.25, "citation": "(88)"}})
+    s = stub(seven_day_operation=True)
+    s["lines"].append(line("sunday", 8, 40.50, 324.00))
+    report = audit(s, card)
+    assert report.findings == [], report.findings
+    assert any("premium-rate line" in c for c in report.checked)
+
+
+def test_an_overpayment_does_not_hide_a_shortfall():
+    s = stub()
+    s["lines"][0]["amount"] = 1196.00
+    s["lines"].append(line("overtime", 8, 48.60, 488.80))
+    report = audit(s, CARD)
+    assert (report.short_by, report.over_by) == (100.00, 100.00)
+
+
+def test_a_missing_premium_is_unpriced_rather_than_worth_nothing():
+    report = audit(stub(lines=[line("straight", 40, 32.40, 1296.00)]), CARD)
+    assert [f.check for f in report.unpriced] == ["shift premium"]
+    assert report.short_by == 0

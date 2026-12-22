@@ -3314,22 +3314,60 @@ def test_an_episode_that_keeps_failing_is_set_aside():
     assert set(tried) == {"newer", "older"}
 
 
-def test_a_failure_is_counted_so_it_can_eventually_be_set_aside():
-    d = load_drafter()
-    store = AutoStore()
-    fails = FailStore({"known": {"tries": 1, "reason": "boom"}})
-    _auto(d, store, fails=fails)
+class TranscriptsDisabled(Exception):
+    """Named as the library names it; the job goes by the name."""
+
+
+class RequestBlocked(Exception):
+    pass
+
+
+def _failing(d, error, today="2027-01-31"):
+    """Run the job with every draft raising error."""
+    import datetime
+    fails = FailStore()
+    _auto(d, AutoStore(), fails=fails)
     d.AUTO_MAX = 10
-    d.FAIL_TRIES = 3
+    d.today = lambda: datetime.date.fromisoformat(today)
+    tried = []
 
-    def picky(vid, title, published):
-        raise RuntimeError("TranscriptsDisabled: no captions")
-    d.draft = picky
+    def boom(vid, title, published):
+        tried.append(vid)
+        raise error
+    d.draft = boom
+    assert d.auto() == 1
+    return fails, tried
 
-    assert d.auto() == 1                    # tried, drafted nothing
-    assert fails.rows["known"]["tries"] == 2
-    assert "TranscriptsDisabled" in fails.rows["known"]["reason"]
-    assert fails.rows["newer"]["tries"] == 1
+
+def test_a_failure_is_counted_so_it_can_eventually_be_set_aside(capsys):
+    fails, _ = _failing(load_drafter(), TranscriptsDisabled(
+        "\nCould not retrieve a transcript for the video"))
+    assert {k: v["tries"] for k, v in fails.rows.items()} == {
+        "known": 1, "older": 1, "newer": 1}
+    # The library's message opens with a blank line; the reason must not.
+    assert "Could not retrieve" in fails.rows["known"]["reason"]
+
+
+def test_an_outage_is_not_held_against_the_episodes():
+    """Three bad wakes is eighteen hours. Counting them set aside every
+    episode the job touched while the model was down."""
+    fails, tried = _failing(load_drafter(), RuntimeError("model is down"))
+    assert len(tried) == 3
+    assert fails.rows == {}
+
+
+def test_being_blocked_stops_the_wake_and_blames_nobody():
+    fails, tried = _failing(load_drafter(), RequestBlocked("your IP"))
+    assert len(tried) == 1, tried
+    assert fails.rows == {}
+
+
+def test_a_new_upload_is_given_time_to_get_its_captions():
+    """Before YouTube writes them, a new episode looks exactly like one
+    with captions turned off, and three strikes takes under a day."""
+    fails, _ = _failing(load_drafter(), TranscriptsDisabled("none"),
+                        today="2026-12-20")
+    assert set(fails.rows) == {"known"}         # October; not the new two
 
 
 def test_a_draft_that_works_clears_the_failure_record():
@@ -3480,3 +3518,46 @@ def test_no_shipped_connection_is_a_paragraph_number():
             if any(r["num"] == num for r in entry["refs"]):
                 ghosts.append((entry["kind"], entry["num"], num))
     assert not ghosts, f"paragraph numbers shipped as connections: {ghosts}"
+
+
+def test_a_letter_s_section_number_means_the_national_agreement():
+    """Letter (73) quotes Section (86), Time and One-Half. The letters are
+    numbered too, and letter (86) is PAA Requests: on 21 December that is
+    what a live overtime question was given. Same number, wrong book."""
+    def doc(src, name, text):
+        return {"source": src, "citation": f"{src} > {name}", "page": 1,
+                "text": text}
+    docs = {
+        "l73": doc("LMA Book", "(73) Pay Practices",
+                   "Premium Pay. Section (86) provides: time and one-half"),
+        "l86": doc("LMA Book", "(86) PAA Requests", "requests in advance"),
+        "n86": doc("National Agreement", "(86) Time and One-Half",
+                   "after forty (40) compensated hours"),
+        "n87": doc("National Agreement", "(87) Double Time",
+                   "as provided in Section (86)"),
+    }
+    main = load_main()
+    main.db = fake_db(FakeCollection(docs))
+    main._index_cache.update(at=0, sources=[], sections={})
+    got = {c["id"] for c in main.follow_references([dict(docs["l73"],
+                                                         id="l73")])}
+    assert "n86" in got and "l86" not in got, got
+
+    # The agreement pointing at itself is unchanged.
+    got = {c["id"] for c in main.follow_references([dict(docs["n87"],
+                                                         id="n87")])}
+    assert "n86" in got and "l86" not in got, got
+
+
+def test_a_chunk_already_in_hand_does_not_end_the_section():
+    """The search landed on chunk 2 of 4. Chunk 1 is fetched, chunk 2 costs
+    nothing because it is here, and that used to read as "nothing left":
+    chunks 3 and 4 were never fetched, with most of the budget unspent."""
+    docs = {f"n{i}": {"source": "National Agreement", "page": 1,
+                      "citation": "National Agreement > (50) Long One",
+                      "text": f"part {i} " + "x" * 300} for i in range(1, 5)}
+    main = load_main()
+    main.db = fake_db(FakeCollection(docs))
+    main._index_cache.update(at=0, sources=[], sections={})
+    out = main.follow_references([dict(docs["n2"], id="n2")])
+    assert {c["id"] for c in out} == {"n1", "n2", "n3", "n4"}

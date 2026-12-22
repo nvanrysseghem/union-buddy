@@ -24,6 +24,7 @@ not the Local speaking.
 """
 
 import argparse
+import datetime
 import json
 import os
 import re
@@ -995,6 +996,46 @@ AUTO_TRIES = int(os.environ.get("AUTO_MAX_TRIES", "6"))
 FAIL_TRIES = int(os.environ.get("AUTO_FAIL_TRIES", "3"))
 
 
+# Failures that say something about the EPISODE. Everything else -- the
+# model down, YouTube blocking the address, a dropped connection -- says
+# something about the night, and must not count against the episode: an
+# eighteen-hour outage would otherwise be three strikes for everything the
+# job touched, and set aside episodes there was nothing wrong with.
+NO_TRANSCRIPT = {"TranscriptsDisabled", "NoTranscriptFound",
+                 "VideoUnavailable", "VideoUnplayable", "AgeRestricted"}
+
+# YouTube refusing this address. The next episode will be refused too, and
+# asking again is how a short block becomes a long one.
+BLOCKED = {"RequestBlocked", "IpBlocked"}
+
+# YouTube writes automatic captions some time after the upload, and until
+# then a new episode looks exactly like one with captions turned off.
+CAPTION_GRACE_DAYS = int(os.environ.get("CAPTION_GRACE_DAYS", "7"))
+
+
+def today():
+    return datetime.date.today()
+
+
+def earns_a_strike(error, published):
+    """Is this a verdict on the episode, or just a bad night?"""
+    if type(error).__name__ not in NO_TRANSCRIPT:
+        return False
+    try:
+        age = (today() - datetime.date.fromisoformat(published[:10])).days
+    except (TypeError, ValueError):
+        return True
+    return age >= CAPTION_GRACE_DAYS
+
+
+def why(error):
+    """One readable line. The transcript library opens with a blank one,
+    so taking the first line logged "TranscriptsDisabled:" and no reason."""
+    text = str(getattr(error, "cause", None) or error)
+    first = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
+    return f"{type(error).__name__}: {first}"[:200]
+
+
 def failure_store():
     """Where episodes that would not draft are remembered.
 
@@ -1035,7 +1076,8 @@ def auto(retry_parked=False):
     the separate ceiling on attempts, so a wake where the model is
     down cannot burn through the whole backlog paying for failures.
 
-    FAIL_TRIES sets aside an episode that has failed that many times.
+    FAIL_TRIES sets aside an episode with no transcript to be had after
+    that many tries. An outage does not count: see earns_a_strike.
     Some of them never will draft -- an episode with no captions is
     not a transient fault -- and retrying them forever means the log
     is noise and a real new failure is invisible in it.
@@ -1104,9 +1146,13 @@ def auto(retry_parked=False):
             # One bad episode must not stop the rest, and must not
             # spend the budget either. A transcript can be missing, a
             # video can be a livestream with no captions.
-            reason = f"{type(e).__name__}: {e}".splitlines()[0][:200]
+            reason = why(e)
             print(f"  could not draft: {reason}", file=sys.stderr)
-            if fails is not None:
+            if type(e).__name__ in BLOCKED:
+                print("  YouTube is refusing this address; stopping until "
+                      "the next wake.", file=sys.stderr)
+                break
+            if fails is not None and earns_a_strike(e, meta["published"]):
                 seen = failures.get(meta["id"], {}).get("tries", 0) + 1
                 try:
                     fails.document(meta["id"]).set({
