@@ -103,14 +103,8 @@ def rows_in(answer):
 
 
 def cites(answer, number):
-    """Does the answer cite this section? Same shape restore_tables uses.
-
-    A bare number is not a citation -- "104" could be a dollar figure or
-    a page. It has to be in parentheses or after the word Section, which
-    is how every citation in a real answer is written.
-    """
-    return bool(re.search(r"(?:\(|[Ss]ection\s+)" + re.escape(number) + r"\b",
-                          answer))
+    """The same test the site applies, so the two cannot disagree."""
+    return main.cites(answer, number)
 
 
 def inspect(question, k, runs):

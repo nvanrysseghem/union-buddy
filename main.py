@@ -1836,7 +1836,9 @@ def with_disclaimer(answer):
 
 
 TABLE_ROW = re.compile(r"^\s*\|.*\|\s*$")
-TABLE_RULE = re.compile(r"^\s*\|[\s:|-]+\|\s*$")
+# Needs a dash. (95) has a blank header, "|  |  |", which used to pass for
+# the rule line, so its first holiday was taken for the header instead.
+TABLE_RULE = re.compile(r"^\s*\|(?=.*-)[\s:|-]+\|\s*$")
 
 
 def markdown_tables(text):
@@ -1895,9 +1897,35 @@ def is_owed(row, question, today):
 
 
 def cites(answer, number):
-    """Does the answer point at this section, as "(79)" or "Section 79"?"""
-    return bool(re.search(r"(?:\(|[Ss]ection\s+)" + re.escape(number)
-                          + r"\b", answer))
+    """Does the answer point at this section?
+
+    "(79)", "Section 79", or anywhere in "Sections 79, 95 and 104". A bare
+    number is not a citation: 104 could be a page or a dollar figure.
+    """
+    if re.search(r"(?:\(|[Ss]ection\s+)" + re.escape(number) + r"\b", answer):
+        return True
+    return any(number in re.findall(r"\d+", run) for run in re.findall(
+        r"[Ss]ections\s+((?:[\d\s(),&]|and\b|or\b)+)", answer))
+
+
+def tidy(answer, chunks):
+    """Two things the model does to an answer that make it hard to read."""
+    # A citation on the line right under a table is drawn as one more row
+    # of it, squeezed into the first column.
+    out = []
+    for line in answer.splitlines():
+        if (out and TABLE_ROW.match(out[-1]) and line.strip()
+                and not TABLE_ROW.match(line)):
+            out.append("")
+        out.append(line)
+    answer = "\n".join(out)
+    # The full path, copied from the top of an excerpt: "National Agreement
+    # > LEAVE OF ABSENCE > (79) Vacation Time Off".
+    paths = {c["citation"]: short_citation(dict(c, page=None))
+             for c in chunks if " > " in (c.get("citation") or "")}
+    for path in sorted(paths, key=len, reverse=True):
+        answer = answer.replace(path, paths[path])
+    return answer
 
 
 def restore_tables(answer, chunks, required=(), question="", today=None):
@@ -2039,7 +2067,9 @@ def ask_again(question, answer, chunks, messages):
     if set(left_out(question, second, chunks)) < set(missing):
         log("The second ask covered it")
         return second
-    log("The second ask was no better, keeping the first")
+    log("The second ask was no better, keeping the first. It cited: "
+        + "; ".join(re.findall(r"\([^()\n]*(?:\(\w+\)[^()\n]*)*\)",
+                              second)[:6])[:300])
     return answer
 
 
@@ -2062,7 +2092,8 @@ def generate_answer(question, chunks, language="en", books=None, history=None):
     # its citation with it, so only prose is ever asked for again.
     answer = restore_tables(answer, chunks, question=question,
                             required=floor_sections(question))
-    return with_disclaimer(ask_again(question, answer, chunks, messages))
+    answer = ask_again(question, answer, chunks, messages)
+    return with_disclaimer(tidy(answer, chunks))
 
 
 @app.route("/chat", methods=["POST"])

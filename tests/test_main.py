@@ -2795,3 +2795,44 @@ def test_the_year_asked_about_reaches_the_table():
     _answers(main, "Section 95.", "Section 79. Holidays too.")
     assert "January 20, 2025" in main.generate_answer(
         asked, [HOLIDAYS, TIME_OFF[0]])
+
+
+def test_a_blank_header_does_not_hide_the_first_row():
+    """(95) as the book has it. Its first row, November 10, 2023, was taken
+    for the header and printed above December 2026 on 22 December."""
+    main = load_main()
+    blank = dict(HOLIDAYS, text=HOLIDAYS["text"].replace(
+        "| Date | Holiday |", "|  |  |"))
+    assert len(main.table_rows(blank["text"].split("\n"))) == 4
+    out = _restore("Section 95.", chunk=blank)
+    assert "December 24, 2026" in out and "2023" not in out
+
+
+def test_a_list_of_sections_cites_every_one():
+    main = load_main()
+    for said in ("Sections 79, 95 and 104", "Sections (79), (95) & (104)"):
+        assert all(main.cites(said, n) for n in ("79", "95", "104")), said
+    assert not main.cites("Sections 179 and 95", "79")
+    assert not main.cites("Section 104 gives 95 hours", "95")
+    assert not main.cites("see page 79", "79")
+
+
+def test_a_citation_under_a_table_is_not_part_of_it():
+    main = load_main()
+    out = main.tidy("| a | b |\n| --- | --- |\n| 1 | 2 |\n(Section 104)\nx",
+                    [])
+    assert "| 1 | 2 |\n\n(Section 104)\nx" in out
+    fine = "| a | b |\n| --- | --- |\n| 1 | 2 |\n\nAfter."
+    assert main.tidy(fine, []) == fine
+
+
+def test_the_full_path_is_shortened_in_what_a_member_reads():
+    main = load_main()
+    chunk = {"source": "National Agreement", "page": 79, "id": "v",
+             "text": "t", "citation": "National Agreement > LEAVE OF ABSENCE "
+                                      "> (79) Vacation Time Off"}
+    _answers(main, "Weeks. (National Agreement > LEAVE OF ABSENCE > (79) "
+                   "Vacation Time Off, pp. 79-80)")
+    out = main.generate_answer("how do I bid on a job?", [chunk])
+    assert "LEAVE OF ABSENCE" not in out
+    assert "(79) Vacation Time Off, pp. 79-80)" in out
