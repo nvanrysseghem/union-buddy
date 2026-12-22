@@ -158,6 +158,24 @@ def check_overtime_rate(stub, card, report):
     classification or wage progression, and guessing at a base rate would
     make every finding below it worthless.
     """
+    if stub.get("seven_day_operation") is None:
+        report.skipped.append(Skipped(
+            "overtime rate",
+            "we do not know whether you work a seven-day operation. "
+            "Section (88) replaces the overtime rules for those jobs -- "
+            "Sunday is time and a quarter rather than double time, and "
+            "double time falls on the seventh consecutive day instead",
+            needs="whether your operation is classed as seven-day"))
+        return
+    if stub.get("seven_day_operation") is True \
+            and not card.get("seven_day_overtime"):
+        report.skipped.append(Skipped(
+            "overtime rate",
+            "you work a seven-day operation, and the Section (88) rates "
+            "for those jobs are not in the rate card yet",
+            needs="the Section (88) rates, read out of the agreement"))
+        return
+
     base = stub.get("base_rate")
     rules = (card.get("overtime") or {})
     lines = [(i, ln) for i, ln in enumerate(stub.get("lines") or [])
@@ -198,79 +216,70 @@ def check_overtime_rate(stub, card, report):
 
 
 def check_shift_premium(stub, card, report):
-    """The shift premium line should be there, and should add up.
+    """The shift premium line should be there, and should be the right shape.
 
-    What this deliberately does NOT do is work out how the premium interacts
-    with overtime. Whether overtime is calculated on the base rate or on the
-    base plus premium varies by agreement, and getting it wrong produces a
-    confident finding about a number that was always correct. Until that rule
-    is read out of the book and put in the card, those hours are skipped and
-    the member is told they were skipped.
+    This was first written assuming a cents-per-hour premium, which is the
+    common shape and is NOT what this agreement says. Section (85) gives
+    "five (5) percent and ten (10) percent" of regular pay for the pay
+    period, to the second and third shift respectively. An hourly model
+    would have produced a confident finding on every correctly paid stub.
+
+    Two further things keep this check narrow on purpose.
+
+    The shift a member is on is defined by when it starts, not by what
+    people call it: second shift starts on or after 11:00 a.m. and before
+    7:00 p.m., third on or after 7:00 p.m. and before 4:00 a.m. Somebody
+    who says "afternoons" may be either side of that line, so the stub
+    carries a shift NUMBER and the caller is responsible for asking the
+    question that gets one.
+
+    And what the percentage applies to is genuinely unsettled in the text.
+    "Regular pay for the pay period" may or may not include overtime pay,
+    and Section (90) excludes shift premium from the anti-pyramiding rule,
+    so it does stack -- but stacking does not tell us the base. Until the
+    local's officers rule on it, the amount is not checked at all. Only
+    whether the premium is there is.
     """
     shift = stub.get("shift")
-    rule = (card.get("shift_premium") or {}).get(shift or "")
+    rules = card.get("shift_premium") or {}
     lines = stub.get("lines") or []
 
-    if not shift:
+    if shift is None:
         report.skipped.append(Skipped(
-            "shift premium", "you did not say which shift you work",
-            needs="your shift: day, afternoon or midnight"))
-        return
-    if not rule:
-        report.skipped.append(Skipped(
-            "shift premium",
-            f"the rate card has no premium recorded for the {shift} shift",
-            needs="the premium for that shift, from the agreement"))
+            "shift premium", "we do not know which shift you are on",
+            needs="your shift start time, or first, second or third shift"))
         return
 
-    premium_lines = [(i, ln) for i, ln in enumerate(lines)
-                     if ln.get("kind") == "shift_premium"]
-    straight = sum(float(ln.get("hours") or 0) for ln in lines
-                   if ln.get("kind") == "straight")
-    other = sum(float(ln.get("hours") or 0) for ln in lines
-                if ln.get("kind") not in ("straight", "shift_premium"))
-
-    if other:
-        report.skipped.append(Skipped(
-            "shift premium on overtime hours",
-            f"{money(other)} hour(s) were paid at a premium rate, and "
-            f"whether the shift premium is added before or after overtime "
-            f"is not recorded in the rate card",
-            needs="that rule, read out of the agreement"))
-
-    if not premium_lines:
-        if straight:
-            report.findings.append(Finding(
-                "shift premium", -1,
-                f"you work {shift} shift and the agreement provides a "
-                f"premium of ${money(rule['per_hour'])} an hour, but this "
-                f"stub has no shift premium line at all",
-                money(straight * float(rule["per_hour"])), 0.0,
-                rule.get("citation", "")))
+    rule = rules.get(str(shift))
+    if rule is None:
+        if str(shift) == "1":
+            report.checked.append("shift premium (first shift earns none)")
         else:
             report.skipped.append(Skipped(
-                "shift premium", "no straight-time hours on this stub",
-                needs=""))
+                "shift premium",
+                f"the rate card has no premium recorded for shift {shift}",
+                needs="the premium for that shift, from the agreement"))
         return
 
-    for i, line in premium_lines:
-        if line.get("hours") is None or line.get("amount") is None:
-            report.skipped.append(Skipped(
-                "shift premium",
-                f"line {i + 1} does not give both hours and amount",
-                needs="both values from the shift premium line"))
-            continue
-        expected = money(float(line["hours"]) * float(rule["per_hour"]))
-        actual = money(line["amount"])
-        if not _close(expected, actual) \
-                and abs(expected - actual) >= REPORTABLE:
-            report.findings.append(Finding(
-                "shift premium", i,
-                f"{line['hours']} hours at the {shift} premium of "
-                f"${money(rule['per_hour'])} comes to ${expected}; "
-                f"the stub shows ${actual}",
-                expected, actual, rule.get("citation", "")))
-    report.checked.append("shift premium line")
+    premium_lines = [ln for ln in lines if ln.get("kind") == "shift_premium"]
+
+    if not premium_lines:
+        report.findings.append(Finding(
+            "shift premium", -1,
+            f"you are on shift {shift}, which the agreement says earns "
+            f"{rule['percent']}% additional compensation, but this stub "
+            f"has no shift premium line at all",
+            0.0, 0.0, rule.get("citation", "")))
+        return
+
+    report.checked.append("shift premium is present")
+    if not rule.get("basis"):
+        report.skipped.append(Skipped(
+            "shift premium amount",
+            f"the {rule['percent']}% is paid on \"regular pay for the pay "
+            f"period\", and whether that includes overtime pay has not "
+            f"been settled by your officers, so the amount is not checked",
+            needs="a ruling on what the percentage is paid on"))
 
 
 CHECKS = (check_line_math, check_overtime_rate, check_shift_premium)

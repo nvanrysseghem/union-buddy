@@ -24,8 +24,14 @@ CARD = {
         "overtime": {"multiplier": 1.5, "citation": "(87) Overtime"},
         "double": {"multiplier": 2.0, "citation": "(87) Double Time"},
     },
+    # Section (85): a PERCENTAGE of regular pay for the pay period, by
+    # shift number. 'basis' is what the percentage is paid on, which the
+    # agreement leaves unsettled -- unset until officers rule on it.
     "shift_premium": {
-        "afternoon": {"per_hour": 0.65, "citation": "(85) Shift Premium"},
+        "2": {"percent": 5, "basis": None,
+              "citation": "(85) Shift Premium and Hours"},
+        "3": {"percent": 10, "basis": None,
+              "citation": "(85) Shift Premium and Hours"},
     },
 }
 
@@ -34,7 +40,8 @@ def stub(**over):
     """A clean week on afternoons: 40 straight hours, premium paid."""
     base = {
         "base_rate": 32.40,
-        "shift": "afternoon",
+        "shift": 2,                       # second shift, by start time
+        "seven_day_operation": False,
         "lines": [
             {"kind": "straight", "hours": 40, "rate": 32.40, "amount": 1296.00},
             {"kind": "shift_premium", "hours": 40, "rate": 0.65,
@@ -95,8 +102,50 @@ def test_a_missing_shift_premium_is_a_finding_not_a_shrug():
     report = audit(s, CARD)
     missing = [f for f in report.findings if f.check == "shift premium"]
     assert len(missing) == 1
-    assert missing[0].expected == 26.00
-    assert missing[0].actual == 0.0
+    assert "5%" in missing[0].says
+    assert missing[0].citation == "(85) Shift Premium and Hours"
+
+
+def test_the_premium_amount_is_not_checked_while_its_base_is_unsettled():
+    """Section (85) pays a percentage of "regular pay for the pay period",
+    and whether that includes overtime pay is not settled by the text.
+    Section (90) says the premium stacks with overtime, which tells us it
+    applies -- not what it applies to. The amount goes unchecked, aloud."""
+    report = audit(stub(), CARD)
+    assert "shift premium is present" in report.checked
+    skips = [k for k in report.skipped if k.check == "shift premium amount"]
+    assert len(skips) == 1
+    assert "officers" in skips[0].why
+
+
+def test_first_shift_earns_no_premium_and_that_is_not_a_finding():
+    report = audit(stub(shift=1), CARD)
+    assert not [f for f in report.findings if f.check == "shift premium"]
+    assert any("first shift" in c for c in report.checked)
+
+
+def test_an_unknown_seven_day_operation_stops_the_overtime_check():
+    """Section (88) replaces the overtime rules for seven-day operations:
+    Sunday is time and a quarter rather than double, and double time falls
+    on the seventh consecutive day. Not knowing which set of rules applies
+    makes every overtime finding a coin flip."""
+    s = stub(seven_day_operation=None)
+    s["lines"].append({"kind": "overtime", "hours": 8, "rate": 32.40,
+                       "amount": 259.20})
+    report = audit(s, CARD)
+    assert not [f for f in report.findings if f.check == "overtime rate"]
+    skips = [k for k in report.skipped if k.check == "overtime rate"]
+    assert len(skips) == 1
+    assert "(88)" in skips[0].why
+
+
+def test_a_seven_day_worker_is_not_checked_against_the_wrong_rates():
+    s = stub(seven_day_operation=True)
+    s["lines"].append({"kind": "overtime", "hours": 8, "rate": 32.40,
+                       "amount": 259.20})
+    report = audit(s, CARD)
+    assert not [f for f in report.findings if f.check == "overtime rate"]
+    assert [k for k in report.skipped if k.check == "overtime rate"]
 
 
 def test_without_a_base_rate_the_overtime_check_refuses_to_guess():
@@ -112,22 +161,22 @@ def test_without_a_base_rate_the_overtime_check_refuses_to_guess():
     assert "base hourly rate" in skips[0].why
 
 
-def test_the_premium_and_overtime_interaction_is_skipped_aloud():
-    """Whether overtime runs on the base rate or on base plus premium varies
-    by agreement. Guessing produces a confident finding about a number that
-    was always right, so those hours are named as not checked."""
+def test_a_correctly_paid_overtime_line_stays_silent():
+    """The premium/overtime interaction used to be skipped here on the
+    theory that it varies by agreement. Section (90) settled half of it --
+    shift premium is explicitly excluded from anti-pyramiding, so it does
+    stack. What stays unsettled is the base the percentage applies to,
+    which is now its own skip. This test holds the other half: a correct
+    overtime line must not produce a finding."""
     s = stub()
     s["lines"].append({"kind": "overtime", "hours": 8, "rate": 48.60,
                        "amount": 388.80})
     report = audit(s, CARD)
     assert report.findings == [], report.findings
-    skips = [k for k in report.skipped
-             if k.check == "shift premium on overtime hours"]
-    assert len(skips) == 1
-    assert "8" in skips[0].why
+    assert any("premium-rate line" in c for c in report.checked)
 
 
-def test_an_unknown_shift_is_skipped_rather_than_assumed_to_be_days():
+def test_an_unknown_shift_is_skipped_rather_than_assumed_to_be_first():
     report = audit(stub(shift=None), CARD)
     skips = [k for k in report.skipped if k.check == "shift premium"]
     assert len(skips) == 1
