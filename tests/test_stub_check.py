@@ -263,3 +263,9 @@ def test_more_overtime_than_the_rule_gives_is_not_called_a_mistake():
 def test_a_card_with_no_overtime_rule_judges_no_overtime():
     card = {k: v for k, v in CARD.items() if k != "overtime"}
     assert DAY_CHECK in skipped(week(WEEK, 40, 10, 0), card)
+
+
+def test_days_that_do_not_match_the_stub_are_not_a_shortfall():
+    """A member misremembering a day must not become a claim about pay."""
+    s = dict(week(WEEK, 40, 2, 8), days=dict(WEEK, sun=12))
+    assert "add up to 54" in skipped(s)[DAY_CHECK].why and found(s) == {}
