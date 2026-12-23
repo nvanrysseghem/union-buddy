@@ -1672,6 +1672,33 @@ summary.source:focus-visible {
   color: var(--union-ink);
 }
 
+/* The real input stays reachable by keyboard and screen reader; what shows
+   is its label, because a phone's own file button cannot be styled. */
+.stub-file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.stub-pick {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  border: 1px solid var(--union-ink);
+  border-radius: var(--radius);
+  color: var(--union-ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+.stub-file:focus-visible + .stub-pick {
+  outline: 2px solid var(--union);
+  outline-offset: 2px;
+}
+.stub-read { margin: 10px 0 0; font-size: .92rem; line-height: 1.45; }
+.stub-read:empty { display: none; }
+.stub-read.bad { font-weight: 600; color: var(--union-ink); }
+
 .stub-tick {
   display: flex;
   align-items: center;

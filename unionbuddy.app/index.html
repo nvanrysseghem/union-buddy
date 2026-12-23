@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#10293C" />
   <meta name="color-scheme" content="dark" />
   <title>Union Buddy | Smart Contract Assistant</title>
-  <link rel="stylesheet" href="styles.css?v=20261223a" />
+  <link rel="stylesheet" href="styles.css?v=20261223b" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap" rel="stylesheet">
@@ -216,12 +216,22 @@
       <section class="shelf" id="stub" hidden>
         <header class="shelf-head">
           <h2 class="shelf-title">Check my pay stub</h2>
-          <p class="shelf-sub">Copy the numbers from your weekly statement and
-            we'll check the math against the contract. Nothing you type here
-            is saved.</p>
+          <p class="shelf-sub">Use your stub's PDF or type in the numbers, and
+            we'll check the math against the contract. Nothing you enter is
+            saved.</p>
         </header>
         <div class="shelf-body" id="stub-scroll">
           <form class="stub-form" id="stub-form" novalidate>
+            <fieldset class="stub-card">
+              <legend>Have the PDF?</legend>
+              <p class="stub-help">Pick your pay stub PDF and we'll fill in the
+                numbers. The file is read on your device and never sent to us.</p>
+              <input type="file" id="stub-file" class="stub-file"
+                     accept="application/pdf,.pdf" aria-describedby="stub-read">
+              <label for="stub-file" class="stub-pick">Choose PDF</label>
+              <p class="stub-read" id="stub-read" role="status"></p>
+            </fieldset>
+
             <fieldset class="stub-card">
               <legend>Your rates</legend>
               <p class="stub-help">On the right side of the statement.</p>
@@ -456,6 +466,6 @@
   <script src="script.js?v=20261223a"></script>
   <script type="module" src="room.js?v=20261215c"></script>
   <script type="module" src="updates.js?v=20261223a"></script>
-  <script type="module" src="stub.js?v=20261223a"></script>
+  <script type="module" src="stub.js?v=20261223b"></script>
 </body>
 </html>

@@ -5,12 +5,16 @@
 // Nothing is kept: no localStorage, because phones get shared, and the
 // form empties when the page closes.
 
+import { CannotRead, readFile } from './stub-pdf.js?v=20261223b';
+
 const VIEW = document.getElementById('stub');
 const FORM = document.getElementById('stub-form');
 const RESULT = document.getElementById('stub-result');
 const ERROR = document.getElementById('stub-error');
 const GO = document.getElementById('stub-go');
 const OTHER = document.getElementById('stub-other');
+const FILE = document.getElementById('stub-file');
+const READ = document.getElementById('stub-read');
 const MAX_OTHER = 12;   // the same limit the server reads
 
 // What the statement calls each line. Anything not here is shown as the
@@ -125,6 +129,65 @@ function fail(message) {
   ERROR.hidden = false;
 }
 
+/* ---------- from the PDF ------------------------------------------------- */
+
+function say(text, bad = false) {
+  READ.textContent = text;
+  READ.classList.toggle('bad', bad);
+}
+
+function fillIn(got) {
+  // A new stub is a new week, so nothing from the last one can be left
+  // behind to be checked against it. Shift and schedule are the member's,
+  // not the week's, and stay.
+  clearErrors();
+  FORM.querySelectorAll('[data-box]:not([data-box="start"])').forEach(i => {
+    i.value = got.boxes[i.dataset.box] ?? '';
+  });
+  FORM.querySelectorAll('[data-holiday]').forEach(i => { i.checked = false; });
+  OTHER.replaceChildren();
+  got.other.slice(0, MAX_OTHER).forEach(line => {
+    const name = addLine();
+    name.value = line.name.slice(0, 60);
+    name.nextElementSibling.value = line.amount;
+  });
+  count();
+
+  const parts = [got.period ? `Filled in from your stub for ${got.period}.`
+                            : 'Filled in from your stub.'];
+  if (got.more) parts.push('This PDF has more pages, and we read one stub.');
+  if (got.missing.length) {
+    parts.push(`We couldn't read ${got.missing.join(', ')}, so copy that `
+      + 'yourself.');
+  }
+  if (!got.adds) {
+    parts.push("The lines we read don't add up to the total, so check each "
+      + 'one against your stub.');
+  }
+  parts.push('Look the numbers over, then fill in "Your week" at the bottom.');
+  say(parts.join(' '), got.missing.length > 0 || !got.adds);
+}
+
+let reading = 0;   // the latest pick wins, and Clear cancels it
+FILE.addEventListener('change', async () => {
+  const file = FILE.files[0];
+  if (!file) return;
+  const mine = ++reading;
+  say('Reading your stub…');
+  try {
+    const got = await readFile(file);
+    if (mine === reading) fillIn(got);
+  } catch (e) {
+    if (mine !== reading) return;
+    say(e instanceof CannotRead ? e.message
+      : "We couldn't read that PDF. You can still type the numbers in below.",
+      true);
+  } finally {
+    // Let the file go, and let the same one be picked again.
+    if (mine === reading) FILE.value = '';
+  }
+});
+
 /* ---------- the result --------------------------------------------------- */
 
 function headline(r) {
@@ -217,6 +280,8 @@ function draw(r) {
   }
   button('Clear everything', () => {
     FORM.reset();
+    reading += 1;
+    say('');
     OTHER.replaceChildren();
     count();
     clearErrors();

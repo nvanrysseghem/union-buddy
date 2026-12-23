@@ -362,8 +362,8 @@ def _unfamiliar(stub, card):
 def check_cola(stub, card, report):
     """COLA is paid on every paid hour, excess hours included.
 
-    Learned from a real stub, not read in the agreement: 41 hours worked
-    and half an hour of excess were paid COLA on 41.5.
+    Learned from a real stub, not read in the agreement: COLA was paid on
+    the hours worked and the excess hours added together.
     """
     if not (card.get("cola") or {}).get("on_excess_hours"):
         report.skipped.append(Skipped(

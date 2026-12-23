@@ -62,6 +62,8 @@ It needs `.env.drafter` (copy `.env.drafter.example`) and
   the site. After changing a rule in the rate card, set `reviewed` to false until a
   person has read it against the book; the page closes itself until then. Pay stubs
   are never stored or logged
+  `unionbuddy.app/stub-pdf.js` reads the statement's PDF in the member's browser; the
+  file is never sent. `unionbuddy.app/pdfjs/` is Mozilla's PDF.js 6.5.438, unmodified
 - `pdf_to_markdown.py`, `lma_to_markdown.py`, `chunk_markdown.py`,
   `embed_to_firestore.py`: turn the books into the index;
   `load-benefit-books.sh` runs them in order
