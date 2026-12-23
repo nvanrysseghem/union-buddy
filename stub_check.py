@@ -47,7 +47,14 @@ a line that statement never prints.
      "excess": {"hours": 9, "amount": 282.33},
      "cola": 110.33, "shift_premium": 98.06,
      "other": [{"name": "Overtime Adjustment", "amount": 12.00}],
-     "total": 2071.22}
+     "total": 2071.22,
+     "days": {"mon": 8, "tue": 8, "wed": 8, "thu": 8, "fri": 8, "sat": 2,
+              "sun": 8},
+     "holidays": [], "counted_absence": 0, "seven_day": False}
+
+The last line of that is not on the statement. The member has to say it,
+and without it the overtime hours are reported as not checked.
+counted_absence is hours off that count toward forty; see letter (73).
 
 No stub is stored anywhere. audit() takes a dict, returns a report, and
 keeps nothing. There is nothing here to breach, subpoena, or leak.
@@ -232,7 +239,11 @@ def check_over_forty(stub, card, report):
     if got is None:
         return
     rate, straight = got
-    if straight > 40:
+    if straight > 40 and stub.get("days"):
+        report.skipped.append(Skipped(
+            check, "this is part of the day by day check, so it is not "
+                   "counted twice"))
+    elif straight > 40:
         over = straight - 40
         report.findings.append(Finding(
             check, f"{straight:g} hours were paid at straight time. The "
@@ -243,18 +254,94 @@ def check_over_forty(stub, card, report):
         report.checked.append(check)
 
 
-def check_which_days(stub, card, report):
-    """Always skipped, always said. The statement prints no dates.
+DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
-    A Sunday or a holiday paid at time and a half instead of double looks
-    exactly right on this statement, so no report may read as "my overtime
-    is correct".
+
+def check_which_days(stub, card, report):
+    """Were the right hours paid as overtime? Only the member can say.
+
+    The statement prints no dates. A Sunday paid at time and a half looks
+    exactly right on it, so without the hours for each day this is skipped
+    and no report may read as "my overtime is correct".
+
+    With them, (86) and (87) are one sum. The week runs Monday to Sunday.
+    Sunday and holiday hours are double time and do not count toward forty.
+    Everything else, plus paid time off that counts, is straight time up to
+    forty and time and a half past it. The Saturday rule gives the same
+    answer: it pays time and a half once forty are in, and not before.
     """
-    report.skipped.append(Skipped(
-        "Sunday, Saturday and holiday hours",
-        "your stub does not show which days you worked, so we cannot tell "
-        "whether any hours should have been paid at a higher rate",
-        needs="the hours you worked each day that week"))
+    check = "Sunday, Saturday and holiday hours"
+    rule = card.get("overtime") or {}
+    days = stub.get("days")
+    if not days:
+        report.skipped.append(Skipped(
+            check, "your stub does not show which days you worked, so we "
+                   "cannot tell whether any hours should have been paid at "
+                   "a higher rate",
+            needs="the hours you worked each day that week"))
+        return
+    if not rule.get("after_hours"):
+        report.skipped.append(Skipped(
+            check, "the rate card has no overtime rule in it",
+            needs="that rule"))
+        return
+    if (stub.get("alternative_schedule") is not False
+            or stub.get("seven_day") is not False):
+        report.skipped.append(Skipped(
+            check, "alternative schedules and seven-day operations have "
+                   "their own overtime rules, and those are not in the "
+                   "rate card",
+            needs="whether you work a regular Monday to Friday schedule"))
+        return
+    if stub.get("counted_absence") is None or stub.get("holidays") is None:
+        report.skipped.append(Skipped(
+            check, "some paid time off counts toward your forty hours and "
+                   "some time off does not",
+            needs="any vacation, PAA, holiday or other paid time off that "
+                  "week, and any holiday you worked"))
+        return
+    unknown = (set(days) | set(stub["holidays"])) - set(DAYS)
+    if unknown:
+        report.skipped.append(Skipped(
+            check, f"we did not understand the day: "
+                   f"{', '.join(sorted(unknown))}",
+            needs="days as mon, tue, wed, thu, fri, sat, sun"))
+        return
+    got = _need(report, check, stub, "rate", "actual.hours", "excess.hours")
+    if got is None:
+        return
+    rate, paid_for, excess = got
+    worked = sum(float(h) for h in days.values())
+    if not _close(worked, paid_for):
+        report.skipped.append(Skipped(
+            check, f"the days you gave add up to {worked:g} hours and the "
+                   f"stub paid for {paid_for:g}",
+            needs="the hours for each day, checked against the stub"))
+        return
+
+    double = sum(float(h) for d, h in days.items()
+                 if d == "sun" or d in stub["holidays"])
+    ordinary = worked - double
+    over = ordinary + float(stub["counted_absence"]) - rule["after_hours"]
+    half = min(ordinary, max(0.0, over))
+    owed = half * 0.5 + double
+    if _close(owed, excess):
+        report.checked.append(check)
+    elif owed > excess:
+        report.findings.append(Finding(
+            check, f"the days you worked come to {half:g} hours at time and "
+                   f"a half and {double:g} at double time, which makes "
+                   f"{owed:g} hours of Excess Pay; the stub shows "
+                   f"{excess:g}", money(owed * rate), money(excess * rate),
+            rule.get("citation", "")))
+    else:
+        # More than the rule gives means a rule or an hour we cannot see,
+        # not a mistake to send anyone to payroll about.
+        report.skipped.append(Skipped(
+            check, f"you were paid {excess:g} hours of Excess Pay and the "
+                   f"days you gave only account for {owed:g}, so something "
+                   f"applies here that we do not know about",
+            needs="what the extra overtime was for"))
 
 
 def check_cola(stub, card, report):

@@ -5,6 +5,26 @@
     "'practice' means it was seen on a real stub, not read in the agreement."
   ],
   "reviewed": false,
+  "overtime": {
+    "after_hours": 40,
+    "citation": "(86) Time and One-Half; (87) Double Time",
+    "counts_toward_forty": [
+      "straight-time hours",
+      "straight-time holiday hours",
+      "PAA",
+      "bereavement",
+      "jury duty",
+      "short-term military duty",
+      "short work week",
+      "scheduled vacation",
+      "absences under five days where sickness and accident benefits were paid"
+    ],
+    "does_not_count": [
+      "Saturday PAA under letter (216)",
+      "premium holiday hours"
+    ],
+    "_source": "Letter (73) Pay Practices"
+  },
   "shift_premium": {
     "2": {
       "percent": 5,

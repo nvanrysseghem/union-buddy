@@ -183,3 +183,83 @@ def test_every_check_either_runs_or_says_why_not():
 
 def test_the_total_is_not_called_what_the_member_is_owed():
     assert not hasattr(audit(stub(), CARD), "owed")
+
+
+# --- which hours should have been overtime ---------------------------
+
+WEEK = {"mon": 8, "tue": 8, "wed": 8, "thu": 8, "fri": 8, "sat": 2,
+        "sun": 8}
+DAY_CHECK = "Sunday, Saturday and holiday hours"
+
+
+def week(days, straight, half, double, absence=0, holidays=()):
+    """A stub whose lines all agree, paid for the hours given."""
+    worked, extra = straight + half + double, half * .5 + double
+    a, e = round(worked * 30, 2), round(extra * 30, 2)
+    c = round((worked + extra) * 2, 2)
+    p = round((a + e + c) * .05, 2)
+    return dict(stub(rate=30.0, cola_rate=2.0, cola=c, shift_premium=p,
+                  hours={"straight": straight, "time_and_half": half,
+                         "double": double},
+                  actual={"hours": worked, "amount": a},
+                  excess={"hours": extra, "amount": e},
+                  total=round(a + e + c + p, 2)),
+             days=days, counted_absence=absence, holidays=list(holidays),
+             seven_day=False)
+
+
+FOUR_DAYS = {"mon": 8, "tue": 8, "thu": 8, "fri": 8, "sat": 10}
+
+
+@pytest.mark.parametrize("s", [
+    week(WEEK, 40, 2, 8),
+    # A day missed and unpaid: Saturday fills the forty first.
+    week(FOUR_DAYS, 40, 2, 0),
+    # The same day on PAA counts, so all of Saturday is overtime.
+    week(FOUR_DAYS, 32, 10, 0, absence=8),
+    # Sunday is double and does not help anyone reach forty.
+    week({"mon": 8, "sun": 8}, 8, 0, 8),
+    # A holiday worked is double, and its holiday pay counts toward forty.
+    week({"mon": 8, "tue": 8, "wed": 8, "thu": 8, "fri": 8, "sat": 4},
+         32, 4, 8, absence=8, holidays=["fri"]),
+    # Time off cannot turn into overtime by itself.
+    week({"mon": 8}, 0, 8, 0, absence=48),
+])
+def test_a_week_paid_by_the_rule_passes(s):
+    report = audit(s, CARD)
+    assert report.findings == [] and DAY_CHECK in report.checked
+
+
+def test_a_sunday_paid_at_time_and_a_half_is_caught():
+    f = found(week(WEEK, 40, 10, 0))
+    assert set(f) == {DAY_CHECK} and f[DAY_CHECK].difference == 120.00
+    assert "(87)" in f[DAY_CHECK].citation
+
+
+def test_a_shortfall_found_day_by_day_is_counted_once():
+    s = week({"mon": 8, "tue": 8, "wed": 8, "thu": 8, "fri": 8, "sat": 8},
+             48, 0, 0)
+    report = audit(s, CARD)
+    assert [f.check for f in report.findings] == [DAY_CHECK]
+    assert report.short_by == 120.00
+    assert "hours over forty" in skipped(s)
+
+
+@pytest.mark.parametrize("change", [
+    {"counted_absence": None}, {"holidays": None}, {"seven_day": None},
+    {"seven_day": True}, {"alternative_schedule": True},
+    {"days": {"mon": 8}}, {"days": dict(WEEK, funday=0)}, {"days": None},
+])
+def test_a_week_we_cannot_judge_is_skipped_not_guessed(change):
+    s = dict(week(WEEK, 40, 10, 0), **change)
+    assert DAY_CHECK in skipped(s) and DAY_CHECK not in found(s)
+
+
+def test_more_overtime_than_the_rule_gives_is_not_called_a_mistake():
+    s = week(FOUR_DAYS, 32, 10, 0)
+    assert DAY_CHECK in skipped(s) and found(s) == {}
+
+
+def test_a_card_with_no_overtime_rule_judges_no_overtime():
+    card = {k: v for k, v in CARD.items() if k != "overtime"}
+    assert DAY_CHECK in skipped(week(WEEK, 40, 10, 0), card)
