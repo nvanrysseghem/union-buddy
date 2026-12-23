@@ -59,11 +59,19 @@ def test_a_correct_stub_says_nothing():
         "shift premium", "total"}
 
 
-def test_the_shipped_card_is_refused_until_a_person_reviews_it():
-    shipped = json.loads((ROOT / "rate_card.json").read_text())
-    assert shipped["reviewed"] is False
-    with pytest.raises(CardNotReviewed):
-        audit(stub(), shipped)
+def test_a_card_nobody_has_reviewed_is_refused():
+    for flag in (False, None, "yes", 1):
+        with pytest.raises(CardNotReviewed):
+            audit(stub(), dict(CARD, reviewed=flag))
+
+
+def test_the_shipped_rules_are_the_ones_a_person_read():
+    """Change one and this fails on purpose: it needs reading again."""
+    shipped = stub_check.load_card()
+    assert shipped["reviewed"] is True
+    assert shipped["shift_premium"]["2"]["percent"] == 5
+    assert shipped["shift_premium"]["3"]["percent"] == 10
+    assert shipped["overtime"]["after_hours"] == 40
 
 
 def test_no_correctly_paid_week_is_ever_called_wrong():
@@ -269,3 +277,86 @@ def test_days_that_do_not_match_the_stub_are_not_a_shortfall():
     """A member misremembering a day must not become a claim about pay."""
     s = dict(week(WEEK, 40, 2, 8), days=dict(WEEK, sun=12))
     assert "add up to 54" in skipped(s)[DAY_CHECK].why and found(s) == {}
+
+
+# --- what the page sends ---------------------------------------------
+
+def form(**changes):
+    """WEEK as a member would type it, dollar signs and all."""
+    f = {"rate": "$30.00", "cola_rate": "2.00", "straight": "40",
+         "time_and_half": "2", "double": "8", "actual_hours": "50.00",
+         "actual_amount": "$1,500.00", "excess_hours": "9",
+         "excess_amount": "270", "cola": "118.00", "shift_premium": "94.40",
+         "total": "1,982.40", "other": [{"name": "", "amount": ""}],
+         "start": "14:00", "schedule": "regular",
+         "days": dict({d: str(h) for d, h in WEEK.items()}),
+         "holidays": [], "counted_absence": "0"}
+    return dict(f, **changes)
+
+
+def test_a_typed_stub_is_the_stub():
+    got, blanks, errors = stub_check.from_form(form())
+    assert errors == {} and blanks == []
+    report = audit(got, CARD)
+    assert report.findings == [] and report.skipped == []
+    assert DAY_CHECK in report.checked
+
+
+@pytest.mark.parametrize("start, shift", [
+    ("04:00", 1), ("10:59", 1), ("11:00", 2), ("14:00", 2), ("18:59", 2),
+    ("19:00", 3), ("23:30", 3), ("00:00", 3), ("03:59", 3)])
+def test_the_shift_comes_from_the_start_time(start, shift):
+    assert stub_check.shift_for(start) == shift
+
+
+@pytest.mark.parametrize("change, box", [
+    ({"rate": ""}, "rate"), ({"rate": "thirty"}, "rate"),
+    ({"rate": "3853"}, "rate"), ({"rate": "nan"}, "rate"),
+    ({"rate": "-1"}, "rate"), ({"rate": ["30"]}, "rate"),
+    ({"rate": True}, "rate"), ({"cola": "inf"}, "cola"),
+    ({"days": {"mon": "25"}}, "day-mon"), ({"start": "25:00"}, "start"),
+    ({"start": "noon"}, "start"), ({"start": 14}, "start"),
+    ({"counted_absence": "x"}, "counted_absence"),
+    ({"other": [{"name": "Holiday Pay"}]}, "other-0"),
+    ({"other": [{"name": "Award", "amount": "lots"}]}, "other-0"),
+])
+def test_a_bad_box_is_named(change, box):
+    assert set(stub_check.from_form(form(**change))[2]) == {box}
+
+
+@pytest.mark.parametrize("junk", [None, [], "x", 3, {"days": 4, "other": 5,
+                                                     "holidays": "mon"}])
+def test_junk_is_errors_not_a_crash(junk):
+    assert "rate" in stub_check.from_form(junk)[2]
+
+
+def test_a_line_left_off_counts_as_zero_and_says_so():
+    got, blanks, errors = stub_check.from_form(form(shift_premium=""))
+    assert errors == {} and blanks == ["shift_premium"]
+    assert found(got)["shift premium"].difference == 94.40
+    assert stub_check.as_dict(audit(got, CARD), blanks)["blanks"] == blanks
+
+
+def test_what_was_not_answered_is_skipped():
+    got = stub_check.from_form(form(start="", schedule="", days={},
+                                    counted_absence=""))[0]
+    assert {"shift premium", DAY_CHECK, "hours over forty"} <= set(
+        skipped(got))
+    got = stub_check.from_form(form(counted_absence=""))[0]
+    assert DAY_CHECK in skipped(got)
+
+
+def test_a_holiday_week_is_not_called_wrong_over_cola():
+    """COLA on Holiday Pay has never been seen, so it is not judged."""
+    got = stub_check.from_form(form(
+        cola="134.00", total="2,238.40",
+        other=[{"name": "Holiday Pay", "amount": "240"}]))[0]
+    assert found(got) == {}
+    assert {"COLA", "shift premium"} <= set(skipped(got))
+
+
+def test_a_known_line_is_known_however_it_is_typed():
+    got = stub_check.from_form(form(
+        total="1,994.40",
+        other=[{"name": "overtime adjustment", "amount": "12"}]))[0]
+    assert found(got) == {} and "shift premium" not in skipped(got)

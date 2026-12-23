@@ -428,7 +428,10 @@ document.addEventListener('DOMContentLoaded', () => {
   // Toggle sidebar on mobile
   const toggleSidebar = () => {
     if (sidebar) {
-      if (sidebar.classList.contains('active')) {
+      // What the page actually shows. The nav entries close the menu by
+      // dropping this class alone, and going by "active" made the next tap
+      // on the menu button close a menu that was already closed.
+      if (document.body.classList.contains('sidebar-open')) {
         closeSidebar();
       } else {
         openSidebar();

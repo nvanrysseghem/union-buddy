@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#10293C" />
   <meta name="color-scheme" content="dark" />
   <title>Union Buddy | Smart Contract Assistant</title>
-  <link rel="stylesheet" href="styles.css?v=20261215c" />
+  <link rel="stylesheet" href="styles.css?v=20261223a" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap" rel="stylesheet">
@@ -82,6 +82,13 @@
           <a href="#" id="nav-updates">
             <i class="fa-solid fa-microphone-lines"></i>
             <span>Plant updates</span>
+          </a>
+        </li>
+
+        <li class="nav-item">
+          <a href="#" id="nav-stub">
+            <i class="fa-solid fa-receipt"></i>
+            <span>Check my pay stub</span>
           </a>
         </li>
 
@@ -203,6 +210,147 @@
         <div class="shelf-body" id="updates-body"></div>
       </section>
 
+      <!-- Pay stub checker. The boxes follow the order of the FCA weekly
+           statement, so a member can go down the page with it in hand.
+           Nothing typed here is saved, on the server or in the browser. -->
+      <section class="shelf" id="stub" hidden>
+        <header class="shelf-head">
+          <h2 class="shelf-title">Check my pay stub</h2>
+          <p class="shelf-sub">Copy the numbers from your weekly statement and
+            we'll check the math against the contract. Nothing you type here
+            is saved.</p>
+        </header>
+        <div class="shelf-body" id="stub-scroll">
+          <form class="stub-form" id="stub-form" novalidate>
+            <fieldset class="stub-card">
+              <legend>Your rates</legend>
+              <p class="stub-help">On the right side of the statement.</p>
+            <div class="stub-row">
+              <label for="stub-rate">Rate/Salary</label>
+              <input id="stub-rate" data-box="rate" inputmode="decimal" autocomplete="off">
+            </div>
+            <div class="stub-row">
+              <label for="stub-cola_rate">COLA<small id="cola_rate-hint">The hourly rate, not the weekly amount</small></label>
+              <input id="stub-cola_rate" data-box="cola_rate" inputmode="decimal" autocomplete="off" aria-describedby="cola_rate-hint">
+            </div>
+            </fieldset>
+
+            <fieldset class="stub-card">
+              <legend>Hours box</legend>
+              <p class="stub-help">Bottom right of the statement. Use this
+                week's column, not year to date.</p>
+            <div class="stub-row">
+              <label for="stub-double">Double Time</label>
+              <input id="stub-double" data-box="double" inputmode="decimal" autocomplete="off">
+            </div>
+            <div class="stub-row">
+              <label for="stub-straight">Straight Time</label>
+              <input id="stub-straight" data-box="straight" inputmode="decimal" autocomplete="off">
+            </div>
+            <div class="stub-row">
+              <label for="stub-time_and_half">Time &amp; One Half</label>
+              <input id="stub-time_and_half" data-box="time_and_half" inputmode="decimal" autocomplete="off">
+            </div>
+            </fieldset>
+
+            <fieldset class="stub-card">
+              <legend>Earnings</legend>
+              <p class="stub-help">Top left of the statement. Use this week's
+                amounts, not year to date. If a line has nothing for this week,
+                leave it blank.</p>
+            <div class="stub-row stub-pair">
+              <span>Actual Pay</span>
+              <input data-box="actual_hours" id="stub-actual_hours" aria-label="Actual Pay, hours" placeholder="Hours" inputmode="decimal" autocomplete="off">
+              <input data-box="actual_amount" id="stub-actual_amount" aria-label="Actual Pay, amount" placeholder="Amount" inputmode="decimal" autocomplete="off">
+            </div>
+            <div class="stub-row stub-pair">
+              <span>Excess Pay</span>
+              <input data-box="excess_hours" id="stub-excess_hours" aria-label="Excess Pay, hours" placeholder="Hours" inputmode="decimal" autocomplete="off">
+              <input data-box="excess_amount" id="stub-excess_amount" aria-label="Excess Pay, amount" placeholder="Amount" inputmode="decimal" autocomplete="off">
+            </div>
+            <div class="stub-row">
+              <label for="stub-cola">COLA</label>
+              <input id="stub-cola" data-box="cola" inputmode="decimal" autocomplete="off">
+            </div>
+            <div class="stub-row">
+              <label for="stub-shift_premium">Shift Premium</label>
+              <input id="stub-shift_premium" data-box="shift_premium" inputmode="decimal" autocomplete="off">
+            </div>
+              <div id="stub-other"></div>
+              <button type="button" class="stub-add" id="stub-add">Add another earnings line</button>
+            <div class="stub-row">
+              <label for="stub-total">Total<small id="total-hint">The earnings total, before taxes</small></label>
+              <input id="stub-total" data-box="total" inputmode="decimal" autocomplete="off" aria-describedby="total-hint">
+            </div>
+            </fieldset>
+
+            <fieldset class="stub-card">
+              <legend>Your week</legend>
+              <p class="stub-help">Your stub doesn't show these. You can skip
+                any of them, and we'll tell you what we couldn't check.</p>
+              <div class="stub-row stub-time">
+                <label for="stub-start">Normal shift start</label>
+                <input id="stub-start" data-box="start" type="time">
+              </div>
+              <div class="stub-row">
+                <label for="stub-schedule">Schedule</label>
+                <select id="stub-schedule">
+                  <option value="">Not sure</option>
+                  <option value="regular">Regular, Monday to Friday</option>
+                  <option value="alternative">Alternative (AWS)</option>
+                  <option value="seven_day">Seven-day operation</option>
+                </select>
+              </div>
+              <p class="stub-help stub-gap">Hours you worked each day. Tick
+                Holiday if it was a contract holiday and you worked it.</p>
+            <div class="stub-row stub-day">
+              <label for="stub-day-mon">Monday</label>
+              <label class="stub-tick"><input type="checkbox" data-holiday="mon"> Holiday</label>
+              <input id="stub-day-mon" data-day="mon" data-box="day-mon" placeholder="Hours" inputmode="decimal" autocomplete="off">
+            </div>
+            <div class="stub-row stub-day">
+              <label for="stub-day-tue">Tuesday</label>
+              <label class="stub-tick"><input type="checkbox" data-holiday="tue"> Holiday</label>
+              <input id="stub-day-tue" data-day="tue" data-box="day-tue" placeholder="Hours" inputmode="decimal" autocomplete="off">
+            </div>
+            <div class="stub-row stub-day">
+              <label for="stub-day-wed">Wednesday</label>
+              <label class="stub-tick"><input type="checkbox" data-holiday="wed"> Holiday</label>
+              <input id="stub-day-wed" data-day="wed" data-box="day-wed" placeholder="Hours" inputmode="decimal" autocomplete="off">
+            </div>
+            <div class="stub-row stub-day">
+              <label for="stub-day-thu">Thursday</label>
+              <label class="stub-tick"><input type="checkbox" data-holiday="thu"> Holiday</label>
+              <input id="stub-day-thu" data-day="thu" data-box="day-thu" placeholder="Hours" inputmode="decimal" autocomplete="off">
+            </div>
+            <div class="stub-row stub-day">
+              <label for="stub-day-fri">Friday</label>
+              <label class="stub-tick"><input type="checkbox" data-holiday="fri"> Holiday</label>
+              <input id="stub-day-fri" data-day="fri" data-box="day-fri" placeholder="Hours" inputmode="decimal" autocomplete="off">
+            </div>
+            <div class="stub-row stub-day">
+              <label for="stub-day-sat">Saturday</label>
+              <label class="stub-tick"><input type="checkbox" data-holiday="sat"> Holiday</label>
+              <input id="stub-day-sat" data-day="sat" data-box="day-sat" placeholder="Hours" inputmode="decimal" autocomplete="off">
+            </div>
+            <div class="stub-row stub-day">
+              <label for="stub-day-sun">Sunday</label>
+              <label class="stub-tick"><input type="checkbox" data-holiday="sun"> Holiday</label>
+              <input id="stub-day-sun" data-day="sun" data-box="day-sun" placeholder="Hours" inputmode="decimal" autocomplete="off">
+            </div>
+            <div class="stub-row">
+              <label for="stub-counted_absence">Paid time off, in hours<small id="counted_absence-hint">Vacation, PAA, holiday, bereavement or jury duty pay that week. Leave out unpaid days and Saturday PAA. Enter 0 if none.</small></label>
+              <input id="stub-counted_absence" data-box="counted_absence" inputmode="decimal" autocomplete="off" aria-describedby="counted_absence-hint">
+            </div>
+            </fieldset>
+
+            <p class="stub-error" id="stub-error" role="alert" hidden></p>
+            <button type="submit" class="primary-btn stub-go" id="stub-go">Check my stub</button>
+          </form>
+          <div class="stub-result" id="stub-result" tabindex="-1" hidden></div>
+        </div>
+      </section>
+
       <!-- Member chat room -->
       <section class="room" id="room" hidden>
         <header class="room-head">
@@ -305,8 +453,9 @@
   </div>
 
   <!-- Script -->
-  <script src="script.js?v=20261209e"></script>
+  <script src="script.js?v=20261223a"></script>
   <script type="module" src="room.js?v=20261215c"></script>
-  <script type="module" src="updates.js?v=20261219a"></script>
+  <script type="module" src="updates.js?v=20261223a"></script>
+  <script type="module" src="stub.js?v=20261223a"></script>
 </body>
 </html>

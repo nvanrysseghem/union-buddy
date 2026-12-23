@@ -60,7 +60,10 @@ No stub is stored anywhere. audit() takes a dict, returns a report, and
 keeps nothing. There is nothing here to breach, subpoena, or leak.
 """
 
+import json
+import math
 from dataclasses import dataclass, field
+from pathlib import Path
 
 # One cent is rounding, not evidence. Time and a half on an odd number of
 # cents lands on a half cent -- $20.09 gives $30.135 -- and payroll may
@@ -231,9 +234,9 @@ def check_over_forty(stub, card, report):
     check = "hours over forty"
     if stub.get("alternative_schedule") is not False:
         report.skipped.append(Skipped(
-            check, "Alternative Work Schedules have their own overtime rules "
-                   "and those are not in the rate card",
-            needs="whether you work a regular or an alternative schedule"))
+            check, "alternative schedules have their own overtime rules, and "
+                   "we do not have those yet",
+            needs="to know which schedule you work"))
         return
     got = _need(report, check, stub, "rate", "hours.straight")
     if got is None:
@@ -289,9 +292,8 @@ def check_which_days(stub, card, report):
             or stub.get("seven_day") is not False):
         report.skipped.append(Skipped(
             check, "alternative schedules and seven-day operations have "
-                   "their own overtime rules, and those are not in the "
-                   "rate card",
-            needs="whether you work a regular Monday to Friday schedule"))
+                   "their own overtime rules, and we do not have those yet",
+            needs="to know you work a regular Monday to Friday schedule"))
         return
     if stub.get("counted_absence") is None or stub.get("holidays") is None:
         report.skipped.append(Skipped(
@@ -344,6 +346,19 @@ def check_which_days(stub, card, report):
             needs="what the extra overtime was for"))
 
 
+def _unfamiliar(stub, card):
+    """Lines nobody has seen COLA or the premium worked out alongside.
+
+    A holiday week is the one that matters: if payroll pays either of them
+    on Holiday Pay, checking it on worked hours alone would call a correct
+    stub wrong.
+    """
+    known = {n.lower() for n in card.get("not_in_premium") or []}
+    return [o.get("name") or "an unnamed line"
+            for o in stub.get("other") or []
+            if (o.get("name") or "").strip().lower() not in known]
+
+
 def check_cola(stub, card, report):
     """COLA is paid on every paid hour, excess hours included.
 
@@ -354,6 +369,13 @@ def check_cola(stub, card, report):
         report.skipped.append(Skipped(
             "COLA", "the rate card does not say which hours COLA is paid on",
             needs="that rule"))
+        return
+    strange = _unfamiliar(stub, card)
+    if strange:
+        report.skipped.append(Skipped(
+            "COLA", f"this stub also has {', '.join(strange)}, and we do "
+                    f"not know whether COLA is paid on those hours",
+            needs="a stub from a week without those lines"))
         return
     got = _need(report, "COLA", stub, "cola_rate", "actual.hours",
                 "excess.hours", "cola")
@@ -391,9 +413,7 @@ def check_shift_premium(stub, card, report):
             f"the rate card has no premium recorded for shift {shift}",
             needs="any hours you worked outside your normal shift"))
         return
-    known = set(card.get("not_in_premium") or [])
-    strange = [o.get("name", "unnamed") for o in stub.get("other") or []
-               if o.get("name") not in known]
+    strange = _unfamiliar(stub, card)
     if strange:
         report.skipped.append(Skipped(
             check, f"this stub also has {', '.join(strange)}, and we do not "
@@ -447,3 +467,161 @@ def audit(stub, card):
     for check in CHECKS:
         check(stub, card, report)
     return report
+
+
+# ---------------------------------------------------------------------
+# From the page
+# ---------------------------------------------------------------------
+
+def load_card(path=Path(__file__).with_name("rate_card.json")):
+    return json.loads(Path(path).read_text())
+
+
+def shift_for(start):
+    """1, 2 or 3 from "14:00", by the start times in (85)(b)."""
+    hours, minutes = str(start).split(":")[:2]
+    at = int(hours) * 60 + int(minutes)
+    if not (0 <= int(minutes) < 60 and 0 <= at < 24 * 60):
+        raise ValueError("not a time of day")
+    if 4 * 60 <= at < 11 * 60:
+        return 1
+    return 2 if 11 * 60 <= at < 19 * 60 else 3
+
+
+SCHEDULES = {"regular": (False, False), "alternative": (True, False),
+             "seven_day": (False, True)}
+
+# Where each box on the page goes, the most it can hold, and whether the
+# statement leaves the line off when there is nothing in it. A box left
+# empty there means zero, and the report says so. A box left empty anywhere
+# else is a number we do not have.
+BOXES = {
+    "rate": ("rate", 500, False),
+    "cola_rate": ("cola_rate", 100, False),
+    "straight": ("hours.straight", 168, False),
+    "time_and_half": ("hours.time_and_half", 168, True),
+    "double": ("hours.double", 168, True),
+    "actual_hours": ("actual.hours", 168, False),
+    "actual_amount": ("actual.amount", 99999, False),
+    "excess_hours": ("excess.hours", 168, True),
+    "excess_amount": ("excess.amount", 99999, True),
+    "cola": ("cola", 99999, True),
+    "shift_premium": ("shift_premium", 99999, True),
+    "total": ("total", 99999, False),
+}
+MAX_OTHER = 12
+
+
+def _number(raw, most, least=0.0):
+    """A typed number, None if the box is empty, ValueError if neither."""
+    if raw is None:
+        return None
+    if isinstance(raw, bool) or not isinstance(raw, (str, int, float)):
+        raise ValueError("That isn't a number")
+    text = str(raw).replace("$", "").replace(",", "").strip()
+    if not text:
+        return None
+    try:
+        value = float(text)
+    except ValueError:
+        raise ValueError("That isn't a number") from None
+    if not math.isfinite(value):
+        raise ValueError("That isn't a number")
+    if value < least:
+        raise ValueError("That can't be less than zero" if least == 0
+                         else "That's too low")
+    if value > most:
+        raise ValueError("That looks too high. Check the decimal point")
+    return value
+
+
+def from_form(form):
+    """What a member typed, as a stub. Returns (stub, blanks, errors).
+
+    errors is {box: what is wrong with it}. blanks are the lines that were
+    left empty and counted as zero, so the report can say which.
+    """
+    form = form if isinstance(form, dict) else {}
+    stub, blanks, errors = {"hours": {}, "actual": {}, "excess": {}}, [], {}
+
+    for box, (path, most, optional) in BOXES.items():
+        try:
+            value = _number(form.get(box), most)
+        except ValueError as e:
+            errors[box] = str(e)
+            continue
+        if value is None:
+            if not optional:
+                errors[box] = "Copy this one from your stub"
+                continue
+            blanks.append(box)
+            value = 0.0
+        *walk, last = path.split(".")
+        at = stub
+        for part in walk:
+            at = at[part]
+        at[last] = value
+
+    stub["other"] = []
+    rows = form.get("other")
+    for i, row in enumerate((rows if isinstance(rows, list) else [])
+                            [:MAX_OTHER]):
+        row = row if isinstance(row, dict) else {}
+        name = str(row.get("name") or "").strip()[:60]
+        try:
+            amount = _number(row.get("amount"), 99999, least=-99999)
+        except ValueError as e:
+            errors[f"other-{i}"] = str(e)
+            continue
+        if amount is None and not name:
+            continue
+        if amount is None:
+            errors[f"other-{i}"] = "How much was this line?"
+            continue
+        stub["other"].append({"name": name, "amount": amount})
+
+    stub["shift"] = None
+    if form.get("start"):
+        try:
+            stub["shift"] = shift_for(form["start"])
+        except (ValueError, TypeError):
+            errors["start"] = "That isn't a time"
+
+    stub["alternative_schedule"], stub["seven_day"] = SCHEDULES.get(
+        str(form.get("schedule") or ""), (None, None))
+
+    given = form.get("days") if isinstance(form.get("days"), dict) else {}
+    days = {}
+    for day in DAYS:
+        try:
+            value = _number(given.get(day), 24)
+        except ValueError as e:
+            errors[f"day-{day}"] = str(e)
+            continue
+        if value is not None:
+            days[day] = value
+    stub["days"] = days or None
+    holidays = form.get("holidays")
+    stub["holidays"] = [d for d in DAYS if isinstance(holidays, list)
+                        and d in holidays]
+    try:
+        stub["counted_absence"] = _number(form.get("counted_absence"), 168)
+    except ValueError as e:
+        errors["counted_absence"] = str(e)
+    return stub, blanks, errors
+
+
+def as_dict(report, blanks=()):
+    """A report the page can draw. No totals are given without unpriced."""
+    return {
+        "findings": [{"check": f.check, "says": f.says,
+                      "difference": f.difference, "citation": f.citation}
+                     for f in report.findings],
+        "checked": list(report.checked),
+        "skipped": [{"check": k.check, "why": k.why, "needs": k.needs}
+                    for k in report.skipped],
+        "short_by": report.short_by,
+        "over_by": report.over_by,
+        "unpriced": len(report.unpriced),
+        "blanks": list(blanks),
+    }

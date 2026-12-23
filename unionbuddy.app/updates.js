@@ -246,6 +246,15 @@ document.getElementById('nav-updates')?.addEventListener('click', (e) => {
   document.body.classList.remove('sidebar-open');
 });
 
+// These put something in the chat, so the chat has to be on screen. From
+// any other view they used to work behind it and look like nothing happened.
+document.addEventListener('click', (e) => {
+  if (e.target.closest('#new-chat, .resource-link, #recent-chats .rail-item')
+      && document.querySelector('.chat-area')?.hidden) {
+    document.getElementById('nav-contract')?.click();
+  }
+}, true);
+
 // Leaving for either of the other two views. room.js owns its own nav
 // entry and shows its own view; this closes ours and moves the light.
 ['nav-contract', 'nav-room'].forEach(id => {

@@ -1,10 +1,12 @@
 {
   "_comment": [
-    "What the pay stub checker compares against. Nothing is checked until a",
-    "person has read each line against the book and set reviewed to true.",
+    "What the pay stub checker compares against.",
+    "A person read (85), (86), (87) and letter (73) against the book on",
+    "23 December 2026. Change a rule here and it needs reading again: set",
+    "reviewed to false until someone has.",
     "'practice' means it was seen on a real stub, not read in the agreement."
   ],
-  "reviewed": false,
+  "reviewed": true,
   "overtime": {
     "after_hours": 40,
     "citation": "(86) Time and One-Half; (87) Double Time",

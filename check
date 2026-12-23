@@ -26,13 +26,13 @@ set -uo pipefail
 cd "$(dirname "$0")"
 
 if [ "${1:-}" = "tests" ]; then
-  # Not a plain "pytest tests/": test_podcast_ui.py
-  # drives a real browser and needs playwright, which the Cloud Shell
+  # Not a plain "pytest tests/": the *_ui.py files
+  # drive a real browser and need playwright, which the Cloud Shell
   # does not have, so collecting the whole directory errors out on a
   # machine where everything that matters would otherwise pass.
   shift
-  # Everything but that one, so a new test file is never left out.
-  exec python3 -m pytest tests/ --ignore=tests/test_podcast_ui.py "$@"
+  # Everything but those, so a new test file is never left out.
+  exec python3 -m pytest tests/ --ignore-glob='*_ui.py' "$@"
 fi
 
 script=eval.py

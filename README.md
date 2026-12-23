@@ -58,8 +58,10 @@ It needs `.env.drafter` (copy `.env.drafter.example`) and
 - `main.py`: the website and the whole answer path
 - `draft_episode.py`: drafts, reviews and publishes episodes; `roster.json` holds
   the names captions get wrong
-- `stub_check.py`, `rate_card.json`: the pay stub checker. **Not on the site.**
-  It refuses to run until a person has checked the rate card and marked it reviewed
+- `stub_check.py`, `rate_card.json`: the pay stub checker, "Check my pay stub" on
+  the site. After changing a rule in the rate card, set `reviewed` to false until a
+  person has read it against the book; the page closes itself until then. Pay stubs
+  are never stored or logged
 - `pdf_to_markdown.py`, `lma_to_markdown.py`, `chunk_markdown.py`,
   `embed_to_firestore.py`: turn the books into the index;
   `load-benefit-books.sh` runs them in order

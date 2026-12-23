@@ -16,6 +16,8 @@ from google.cloud import firestore
 from google.cloud.firestore_v1.vector import Vector
 from google.cloud.firestore_v1.base_vector_query import DistanceMeasure
 
+import stub_check
+
 # The static site is served from this same container, so the browser calls
 # /chat on its own origin and no load balancer or CORS policy is needed.
 STATIC_DIR = "unionbuddy.app"
@@ -2250,6 +2252,32 @@ def chat():
     except Exception as e:
         log(f"Error in /chat: {e}\n{traceback.format_exc()}")
         return jsonify({"error": "Something went wrong handling that question."}), 500
+
+
+@app.route("/stub-check", methods=["POST"])
+def check_stub():
+    """One member's pay stub against the rate card.
+
+    Nothing about it is kept: not stored, and not logged either, including
+    when it fails. An error message can quote the value that caused it, so
+    only the kind of error is written down.
+    """
+    try:
+        if over_rate_limit(client_ip()):
+            return jsonify({"error": "Too many at once. Give it a minute "
+                                     "and try again."}), 429
+        stub, blanks, errors = stub_check.from_form(
+            request.get_json(silent=True))
+        if errors:
+            return jsonify({"errors": errors}), 400
+        report = stub_check.audit(stub, stub_check.load_card())
+        return jsonify(stub_check.as_dict(report, blanks))
+    except stub_check.CardNotReviewed:
+        return jsonify({"error": "The pay stub checker is closed while its "
+                                 "rules are checked against the book."}), 503
+    except Exception as e:
+        log(f"Error in /stub-check: {type(e).__name__}")
+        return jsonify({"error": "Something went wrong checking that."}), 500
 
 
 @app.route("/feedback", methods=["POST"])

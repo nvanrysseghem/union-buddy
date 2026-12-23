@@ -2906,3 +2906,51 @@ def test_a_second_ask_citing_by_name_is_kept():
                     "Vacation Time Off, p. 79) " + rest)
     out = main.generate_answer("how much time off do I get", TIME_OFF_BOOK)
     assert len(sent) == 2 and out.startswith("Second.")
+
+
+# --- the pay stub page ------------------------------------------------
+
+STUB_FORM = {"rate": "30", "cola_rate": "2", "straight": "40",
+             "actual_hours": "40", "actual_amount": "1200", "cola": "80",
+             "shift_premium": "64", "total": "1344", "start": "14:00",
+             "schedule": "regular"}
+
+
+def test_the_stub_page_gets_a_report():
+    main = load_main()
+    got = main.app.test_client().post("/stub-check", json=STUB_FORM)
+    assert got.status_code == 200
+    report = got.get_json()
+    assert report["findings"] == [] and "shift premium" in report["checked"]
+    assert any("Sunday" in k["check"] for k in report["skipped"])
+
+
+def test_a_bad_box_comes_back_by_name():
+    main = load_main()
+    got = main.app.test_client().post("/stub-check",
+                                      json=dict(STUB_FORM, rate="abc"))
+    assert got.status_code == 400 and set(got.get_json()["errors"]) == {"rate"}
+
+
+def test_nobodys_pay_reaches_the_log(monkeypatch):
+    main = load_main()
+    said = []
+    monkeypatch.setattr(main, "log", lambda *a, **k: said.append(str(a)))
+    client = main.app.test_client()
+    client.post("/stub-check", json=STUB_FORM)
+    client.post("/stub-check", json=dict(STUB_FORM, rate="abc"))
+
+    def broken(*a):
+        raise RuntimeError("could not add 1344.0 to 1200.0")
+    monkeypatch.setattr(main.stub_check, "audit", broken)
+    assert client.post("/stub-check", json=STUB_FORM).status_code == 500
+    assert len(said) == 1 and "RuntimeError" in said[0]
+    assert "1344" not in said[0] and "1200" not in said[0]
+
+
+def test_an_unreviewed_card_closes_the_page(monkeypatch):
+    main = load_main()
+    card = dict(main.stub_check.load_card(), reviewed=False)
+    monkeypatch.setattr(main.stub_check, "load_card", lambda: card)
+    got = main.app.test_client().post("/stub-check", json=STUB_FORM)
+    assert got.status_code == 503
