@@ -2836,3 +2836,73 @@ def test_the_full_path_is_shortened_in_what_a_member_reads():
     out = main.generate_answer("how do I bid on a job?", [chunk])
     assert "LEAVE OF ABSENCE" not in out
     assert "(79) Vacation Time Off, pp. 79-80)" in out
+
+
+def _named(title, n, source="National Agreement", page=79):
+    return {"source": source, "page": page, "id": f"{source}{n}", "text": "t",
+            "citation": f"{source} > PART > ({n}) {title}"}
+
+
+TIME_OFF_BOOK = [_named("Vacation Time Off", 79),
+                 _named("Holidays Designated", 95, page=93),
+                 _named("Payment Schedules", 104, page=100)]
+
+
+def test_a_section_cited_by_name_gets_its_number():
+    """Word for word what the second ask cited on 22 December, when it was
+    thrown away as no better."""
+    main = load_main()
+    said = ("(National Agreement, Vacation Time Off, p. 79; National "
+            "Agreement, Holidays Designated, pp. 93, 95; National "
+            "Agreement, Payment Schedules, pp. 100-105)")
+    assert not any(main.cites(said, n) for n in ("79", "95", "104"))
+    out = main.number_names(said, TIME_OFF_BOOK)
+    assert all(main.cites(out, n) for n in ("79", "95", "104"))
+    assert "National Agreement, (79) Vacation Time Off, p. 79;" in out
+    assert main.number_names(out, TIME_OFF_BOOK) == out
+    bare = main.number_names("(Vacation Time Off, p. 79)", TIME_OFF_BOOK)
+    assert bare == "((79) Vacation Time Off, p. 79)"
+
+
+def test_a_name_that_is_not_a_citation_is_left_alone():
+    main = load_main()
+    for said in ("Your vacation time off must be approved.",
+                 "Section 79, Vacation Time Off, p. 79",
+                 "National Agreement \u2014 (79) Vacation Time Off, p. 79",
+                 "National Agreement > PART > (79) Vacation Time Off"):
+        assert main.number_names(said, TIME_OFF_BOOK) == said
+
+
+def test_a_name_two_sections_share_is_not_guessed_at():
+    main = load_main()
+    # Two books: the book named settles it, and without one nothing does.
+    books = TIME_OFF_BOOK + [_named("Vacation Time Off", 12, "Local 1700")]
+    out = main.number_names("(National Agreement, Vacation Time Off, p. 79; "
+                            "Local 1700, Vacation Time Off, p. 4)", books)
+    assert "National Agreement, (79) Vacation" in out
+    assert "Local 1700, (12) Vacation" in out
+    bare = "(Vacation Time Off, p. 79)"
+    assert main.number_names(bare, books) == bare
+    # Twice in one book: not even the book settles it.
+    twice = TIME_OFF_BOOK + [_named("Vacation Time Off", 80)]
+    said = "(National Agreement, Vacation Time Off, p. 79)"
+    assert main.number_names(said, twice) == said
+
+
+def test_an_answer_citing_by_name_is_not_asked_again():
+    main = load_main()
+    sent = _answers(main, "All of it. (National Agreement, Vacation Time "
+                    "Off, p. 79; National Agreement, Holidays Designated, "
+                    "p. 93; National Agreement, Payment Schedules, p. 100)")
+    out = main.generate_answer("how much time off do I get", TIME_OFF_BOOK)
+    assert len(sent) == 1 and "(79) Vacation Time Off" in out
+
+
+def test_a_second_ask_citing_by_name_is_kept():
+    main = load_main()
+    rest = ("(National Agreement, Holidays Designated, p. 93; National "
+            "Agreement, Payment Schedules, p. 100)")
+    sent = _answers(main, "First. " + rest, "Second. (National Agreement, "
+                    "Vacation Time Off, p. 79) " + rest)
+    out = main.generate_answer("how much time off do I get", TIME_OFF_BOOK)
+    assert len(sent) == 2 and out.startswith("Second.")

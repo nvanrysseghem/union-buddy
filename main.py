@@ -1908,6 +1908,52 @@ def cites(answer, number):
         r"[Ss]ections\s+((?:[\d\s(),&]|and\b|or\b)+)", answer))
 
 
+def number_names(answer, chunks):
+    """Put the section number into a citation that gives only the name.
+
+    On 22 December the one miss in thirty was an answer citing "National
+    Agreement, Vacation Time Off, p. 79". That is (79), but everything
+    here looks for the number, so a complete answer was scored as missing
+    a section and a good second try was thrown away. A member wants the
+    number too: it is what they say to a steward.
+
+    Only where it reads as a citation -- the book in front, or a page
+    straight after -- never the same words in a sentence. A name that two
+    sections share is left alone.
+    """
+    names = {}
+    for c in chunks:
+        m = re.search(r"\((\d{1,3})\)\s*([^>]+)", c.get("citation") or "")
+        if m and len(m.group(2).strip()) > 5:
+            names.setdefault(m.group(2).strip().lower(), set()).add(
+                (c.get("source") or "", m.group(1)))
+    # Longest first, so "Holiday Pay Eligibility" is not read as "Holiday Pay".
+    for name in sorted(names, key=len, reverse=True):
+        title = r"\b" + re.escape(name) + r"(?!\w)"
+        for source, number in sorted(names[name]):
+            shapes = []
+            book = re.escape(BOOK_SUFFIX.sub("", source).strip())
+            if book and sum(s == source for s, _ in names[name]) == 1:
+                shapes.append(rf"(?P<book>\b{book}\s*[,>:\u2013\u2014-]\s*){title}")
+            if len(names[name]) == 1:
+                shapes.append(title + r"(?=,?\s+pp?\.\s*\d)")
+            if not shapes:
+                continue
+
+            def add(m, number=number, text=answer):
+                lead = m.groupdict().get("book") or ""
+                # "(79) Vacation Time Off" and "Section 79, Vacation Time
+                # Off" already say it.
+                if re.search(rf"(?:\(|[Ss]ection\s+){number}\)?"
+                             r"[\s,:\u2013\u2014-]*$",
+                             (text[:m.start()] + lead)[-40:]):
+                    return m.group(0)
+                return f"{lead}({number}) {m.group(0)[len(lead):]}"
+
+            answer = re.sub("|".join(shapes), add, answer, flags=re.I)
+    return answer
+
+
 def tidy(answer, chunks):
     """Two things the model does to an answer that make it hard to read."""
     # A citation on the line right under a table is drawn as one more row
@@ -2062,7 +2108,8 @@ def ask_again(question, answer, chunks, messages):
         log(f"The second ask failed, keeping the first: "
             f"{type(e).__name__}: {e}")
         return answer
-    second = restore_tables(second, chunks, question=question,
+    second = restore_tables(number_names(second, chunks), chunks,
+                            question=question,
                             required=floor_sections(question))
     if set(left_out(question, second, chunks)) < set(missing):
         log("The second ask covered it")
@@ -2090,7 +2137,8 @@ def generate_answer(question, chunks, language="en", books=None, history=None):
     answer = response.choices[0].message.content or ""
     # Tables first, then look for what is missing: a restored table brings
     # its citation with it, so only prose is ever asked for again.
-    answer = restore_tables(answer, chunks, question=question,
+    answer = restore_tables(number_names(answer, chunks), chunks,
+                            question=question,
                             required=floor_sections(question))
     answer = ask_again(question, answer, chunks, messages)
     return with_disclaimer(tidy(answer, chunks))
