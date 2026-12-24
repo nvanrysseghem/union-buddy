@@ -1104,13 +1104,22 @@ document.addEventListener('DOMContentLoaded', () => {
     const content = document.querySelector('.message.assistant:last-child .message-content');
     if (!content || content.querySelector('.sources')) return;
 
+    // Only what the answer cites. The rest was read and not used, and
+    // listed as a source it looked like Jury Duty had something to say
+    // about vacation. An answer that cites nothing we recognise still shows
+    // what was read, under a label that does not call it a source.
+    const cited = citations.filter(c => c && c.cited);
+    const list = cited.length ? cited : citations;
+
     // One chip per section, in the order retrieval ranked them.
     const seen = new Set();
     const items = [];
-    citations.forEach(c => {
+    list.forEach(c => {
       const section = ((c && c.citation) || '').split('>').pop().trim();
-      if (!section || seen.has(section)) return;
-      seen.add(section);
+      // By book as well: two books can each have a "Section 3. Eligibility".
+      const key = ((c && c.source) || '') + '|' + section;
+      if (!section || seen.has(key)) return;
+      seen.add(key);
       items.push({ section: section, page: c.page,
                    book: (c && c.source) || '', text: (c && c.text) || '' });
     });
@@ -1120,7 +1129,8 @@ document.addEventListener('DOMContentLoaded', () => {
     wrap.className = 'sources';
     const label = document.createElement('span');
     label.className = 'sources-label';
-    label.textContent = items.length === 1 ? 'Source' : 'Sources';
+    label.textContent = !cited.length ? 'Sections I looked at'
+      : items.length === 1 ? 'Source' : 'Sources';
     wrap.appendChild(label);
     // Up to eight: a cross-referenced section is appended after the five
     // the search returned, and those are exactly the ones a member could

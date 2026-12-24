@@ -302,3 +302,53 @@ def test_nothing_on_file_is_said_plainly(page):
     page.click("#nav-updates")
     page.wait_for_selector(".shelf-note:not(.shelf-loading)")
     assert "No summaries yet" in page.locator("#updates-body").inner_text()
+
+
+def _sources(page, cites):
+    page.unroute("**/chat")
+    page.route("**/chat", lambda r: r.fulfill(
+        status=200, content_type="application/json",
+        body=json.dumps({"answer": "An answer.", "citations": [
+            {"citation": f"{book} > {name}", "source": book, "page": 9,
+             "text": f"The words of {name}.", "cited": cited}
+            for book, name, cited in cites]})))
+    page.fill("#user-input", "what does the contract say about layoff")
+    page.press("#user-input", "Enter")
+    page.wait_for_selector(".message.assistant .sources", timeout=8000)
+    last = page.locator(".message.assistant").last
+    return (last.locator(".sources-label").inner_text().lower(),
+            last.locator(".source").all_inner_texts())
+
+
+def test_only_cited_sections_are_listed_as_sources(page):
+    label, chips = _sources(page, [
+        ("National Agreement", "(79) Vacation Time Off", True),
+        ("National Agreement", "(82) Jury Duty", False)])
+    assert label == "source" and len(chips) == 1 and "(79)" in chips[0]
+
+
+def test_an_answer_that_cites_nothing_does_not_claim_sources(page):
+    label, chips = _sources(page, [
+        ("National Agreement", "(79) Vacation Time Off", False),
+        ("National Agreement", "(82) Jury Duty", False)])
+    assert label == "sections i looked at" and len(chips) == 2
+
+
+def test_the_same_section_name_in_two_books_is_two_sources(page):
+    label, chips = _sources(page, [
+        ("Exhibit A", "Section 3. Eligibility", True),
+        ("Exhibit B", "Section 3. Eligibility", True)])
+    assert label == "sources" and len(chips) == 2
+
+
+def test_a_follow_up_carries_the_sections_that_were_not_shown(page):
+    _sources(page, [("National Agreement", "(79) Vacation Time Off", True),
+                    ("National Agreement", "(82) Jury Duty", False)])
+    sent = []
+    page.on("request", lambda r: sent.append(r.post_data or "")
+            if r.url.endswith("/chat") else None)
+    page.wait_for_timeout(800)
+    page.fill("#user-input", "say that simpler")
+    page.press("#user-input", "Enter")
+    page.wait_for_timeout(1500)
+    assert sent and "Jury Duty" in sent[-1]

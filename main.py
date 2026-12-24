@@ -1902,12 +1902,136 @@ def cites(answer, number):
     """Does the answer point at this section?
 
     "(79)", "Section 79", or anywhere in "Sections 79, 95 and 104". A bare
-    number is not a citation: 104 could be a page or a dollar figure.
+    number is not a citation: 104 could be a page or a dollar figure. Nor is
+    "sixty (60) days", which is how the book writes a quantity.
     """
-    if re.search(r"(?:\(|[Ss]ection\s+)" + re.escape(number) + r"\b", answer):
-        return True
-    return any(number in re.findall(r"\d+", run) for run in re.findall(
-        r"[Ss]ections\s+((?:[\d\s(),&]|and\b|or\b)+)", answer))
+    return any(n == number for n, _, _ in section_mentions(answer))
+
+
+# "sixty (60)", "twenty-four (24)": the number is the word before it again.
+SPELLED_OUT = re.compile(
+    r"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve"
+    r"|teen|ty|hundred)\s*$", re.I)
+# "Section 79" and "Sections 79, 95 and 104", in the languages the site
+# answers in. Only the plural takes a list: "Section 104, 95 hours" is one.
+SECTION_ONE = re.compile(
+    r"(?<!\w)(?:section|sec\.|secci[o\u00f3]n|letter|carta|lettre|\u00a7)"
+    r"\s*\(?(\d{1,3})\b", re.I)
+SECTION_LIST = re.compile(
+    r"(?<!\w)(?:sections|secciones|letters|cartas|lettres|\u00a7\u00a7)\s+"
+    r"((?:[\d\s(),&]|(?:and|or|y|et|ou)\b)+)", re.I)
+
+
+def section_mentions(answer):
+    """[(number, start, named)] for each place a section is pointed at.
+
+    `named` is whether the word Section (or Letter) is in front of it.
+    """
+    found = {}
+    for m in re.finditer(r"\((\d{1,3})\)", answer):
+        if not SPELLED_OUT.search(answer[max(0, m.start() - 12):m.start()]):
+            found[m.start(1)] = (m.group(1), m.start(1), False)
+    for m in SECTION_ONE.finditer(answer):
+        found[m.start(1)] = (m.group(1), m.start(1), True)
+    for run in SECTION_LIST.finditer(answer):
+        for n in re.finditer(r"\b\d{1,3}\b", run.group(1)):
+            at = run.start(1) + n.start()
+            found[at] = (n.group(0), at, True)
+    return [found[at] for at in sorted(found)]
+
+
+def cited_chunks(answer, chunks):
+    """Which excerpts the answer cites, as a set of positions in `chunks`.
+
+    Everything retrieved used to be listed under the answer as a source.
+    On 22 December a vacation answer offered Jury Duty and Travel Assist
+    that way: read, not used, and nothing to do with vacation.
+
+    A number alone does not settle it. The National Agreement and a letter
+    book can each have a (12), and every article of a benefit book has a
+    Section 3. So each mention goes to whichever excerpt agrees best with
+    what is written around it: the name, then the page and the book. If
+    nothing tells two apart, both are listed. A source too many is
+    clutter; one too few hides the clause a member was told to check.
+    """
+    def book_of(c):
+        return BOOK_SUFFIX.sub("", c.get("source") or "").strip().lower()
+
+    facts = []
+    for c in chunks:
+        crumb = (c.get("citation") or "").split(">")[-1].strip()
+        # Titles keep going past a second number: "(86) Time and One-Half;
+        # (87) Double Time" is both.
+        numbers = set(SECTION_KEY.findall(crumb))
+        numbers.update(re.findall(r"\bSection\s+(\d{1,3})\b", crumb, re.I))
+        if not numbers:
+            key = SECTION_KEY.search(c.get("citation") or "")
+            numbers = {key.group(1)} if key else set()
+        title = re.sub(r"^(?:\(\d+\)|Section\s+\d+\.?)\s*", "", crumb,
+                       flags=re.I).strip(" .").lower()
+        facts.append((numbers, title, c.get("page"), book_of(c)))
+    books = {b for _, _, _, b in facts if b}
+    low = answer.lower()
+
+    def on_page(text, page):
+        for m in re.finditer(r"\bpp?\.?\s*([\d\s,\u2013-]+)", text):
+            for lo, hi in re.findall(r"(\d+)(?:\s*[\u2013-]\s*(\d+))?",
+                                     m.group(1)):
+                if (isinstance(page, int)
+                        and int(lo) <= page <= int(hi or lo)):
+                    return True
+        return False
+
+    def last_book(at):
+        named = [(low.rfind(b, 0, at), b) for b in books]
+        at, book = max(named, default=(-1, ""))
+        return book if at >= 0 else ""
+
+    used, settled = set(), []
+    for number, at, named in section_mentions(answer):
+        rivals = [i for i, f in enumerate(facts) if number in f[0]]
+        if not rivals:
+            continue
+        before = re.split(r"[;\n]", low[max(0, at - 90):at])[-1]
+        after = re.split(r"[;\n]", low[at:at + 160])[0]
+        # The next citation's name and page belong to the next citation.
+        after = re.split(r"\)\s*[.,]?\s*\w|\(\d", after[len(number) + 1:])[0]
+
+        def score(i):
+            _, title, page, book = facts[i]
+            return ((4 if len(title) > 3 and title in after else 0)
+                    + (2 if on_page(after, page) else 0)
+                    + (2 if book and book in before else 0))
+        best = max(map(score, rivals))
+        # "(1) you apply, (2) they answer" is a list, not two sections.
+        if not best and not named and int(number) < 10:
+            continue
+        if not best and len(rivals) > 1:
+            book = last_book(at)
+            rivals = [i for i in rivals if facts[i][3] == book] or rivals
+        used.update(i for i in rivals if score(i) == best)
+        settled.append(at)
+
+    # What is left are the citations with no number in them: a name in
+    # brackets or with its page after it, or only a book and a page.
+    for m in re.finditer(r"\(([^()\n]*(?:\([^()\n]*\)[^()\n]*)*)\)", low):
+        if any(m.start() <= at < m.end() for at in settled):
+            continue
+        for part in m.group(1).split(";"):
+            named = [i for i, (_, title, _, _) in enumerate(facts)
+                     if len(title) > 5 and re.search(
+                         rf"(?<!\w){re.escape(title)}(?=\s*(?:$|[,.)]|pp?\.))",
+                         part)]
+            here = [i for i in named if on_page(part, facts[i][2])] or named
+            if not here and re.search(r"\bpp?\.", part):
+                here = [i for i, (_, _, page, book) in enumerate(facts)
+                        if on_page(part, page) and (not book or book in part)]
+            used.update(here)
+    # One section can be several excerpts, and the member sees one entry.
+    keys = {(chunks[i].get("source"), chunks[i].get("citation"))
+            for i in used}
+    return {i for i, c in enumerate(chunks)
+            if (c.get("source"), c.get("citation")) in keys}
 
 
 def number_names(answer, chunks):
@@ -2221,20 +2345,32 @@ def chat():
                 "books": books,
             })
 
+        answer = generate_answer(user_query, chunks, language, books, history)
+        try:
+            used = cited_chunks(answer, chunks)
+        except Exception as e:
+            # The answer is worth more than a tidy list under it.
+            log(f"Could not match citations: {type(e).__name__}: {e}")
+            used = set(range(len(chunks)))
+        log(f"Cited {len(used)} of {len(chunks)} excerpts")
         return jsonify({
-            "answer": generate_answer(user_query, chunks, language, books, history),
+            "answer": answer,
             # The excerpt rides along with the citation so a member can read
             # the clause instead of taking the summary on trust. A citation
             # asks to be believed; the paragraph underneath can be checked,
             # and checking is the whole point of naming the section.
+            #
+            # All of them go, because the browser hands them back when the
+            # next question is about this answer. `cited` is which to show.
             "citations": [
                 {
                     "citation": c.get("citation"),
                     "page": c.get("page"),
                     "source": c.get("source"),
                     "text": (c.get("text") or "")[:MAX_EXCERPT_CHARS],
+                    "cited": i in used,
                 }
-                for c in chunks
+                for i, c in enumerate(chunks)
             ],
             "books": books,
         })

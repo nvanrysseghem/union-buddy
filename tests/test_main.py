@@ -6,6 +6,8 @@
 import json
 import re
 
+import pytest
+
 from harness import (ROOT, Checks, FakeCollection, FakeDoc, citations_from,
                      fake_convert, fake_db, fake_openai, load_main)
 
@@ -2954,3 +2956,143 @@ def test_an_unreviewed_card_closes_the_page(monkeypatch):
     monkeypatch.setattr(main.stub_check, "load_card", lambda: card)
     got = main.app.test_client().post("/stub-check", json=STUB_FORM)
     assert got.status_code == 503
+
+
+# --- which sources are shown -------------------------------------------
+
+def _src(crumb, page, source="National Agreement"):
+    return {"source": source, "page": page, "text": "t", "id": crumb,
+            "citation": f"{source} > {crumb}"}
+
+
+LMA = "LMA Book"
+HEALTH = "Exhibit B (Health Care)"
+# What stood under "What else is there for vacation?" on 22 December.
+VACATION_READ = [
+    _src("LEAVE OF ABSENCE > (79) Vacation Time Off", 79),
+    _src("PAID ABSENCE ALLOWANCE > (104) Payment Schedules", 104),
+    _src("(12) Travel Assist", 79, "Exhibit A (Life Insurance)"),
+    _src("HOLIDAY PAY > (95) Holidays Designated", 93),
+    _src("(12) Procedure for Review of Denied Claims", 57, HEALTH),
+    _src("Section 5. Employee Optional Group Accident", 71,
+         "Exhibit A (Life Insurance)"),
+    _src("(45) Probationary Employee", 48),
+    _src("(82) Jury Duty", 86),
+    _src("(60) Recall", 66), _src("(30) Shop Rules", 30),
+]
+
+
+def _cited(answer, chunks=VACATION_READ):
+    main = load_main()
+    return [chunks[i]["citation"].split(" > ")[-1]
+            for i in sorted(main.cited_chunks(answer, chunks))]
+
+
+def test_the_vacation_answer_lists_only_what_it_cites():
+    said = ("The Christmas Holiday Period runs December 24 to January 1. "
+            "(National Agreement \u2014 (95) Holidays Designated, p. 93)\n\n"
+            "| 20 or more years | 160 hours | 40 hours |\n\n"
+            "(National Agreement \u2014 (104) Payment Schedules, p. 100)\n\n"
+            "The company must answer at least sixty (60) days before, or "
+            "thirty (30) days after you ask. (National Agreement \u2014 (79) "
+            "Vacation Time Off, pp. 79-80)")
+    assert _cited(said) == ["(79) Vacation Time Off",
+                            "(104) Payment Schedules",
+                            "(95) Holidays Designated"]
+
+
+@pytest.mark.parametrize("said, want", [
+    # Every way a citation has been seen written.
+    ("Yes. (Section 82, Jury Duty, p. 86)", ["(82) Jury Duty"]),
+    ("Yes, under Section 82.", ["(82) Jury Duty"]),
+    ("See Sections 79, 82 and 95.",
+     ["(79) Vacation Time Off", "(95) Holidays Designated",
+      "(82) Jury Duty"]),
+    ("S\u00ed. (Secci\u00f3n 82, p. 86)", ["(82) Jury Duty"]),
+    ("(National Agreement, Jury Duty, p. 86)", ["(82) Jury Duty"]),
+    ("(National Agreement, p. 86)", ["(82) Jury Duty"]),
+    # Same number, two books: the name, the page or the book settles it.
+    ("(Section 12, Travel Assist, p. 79)", ["(12) Travel Assist"]),
+    ("(Exhibit B, Section 12, p. 57)",
+     ["(12) Procedure for Review of Denied Claims"]),
+    ("(Exhibit A \u2014 (12), p. 80)", ["(12) Travel Assist"]),
+    # Nothing settles it: both, rather than hide the right one.
+    ("See Section 12.", ["(12) Travel Assist",
+                         "(12) Procedure for Review of Denied Claims"]),
+    # Not citations.
+    ("You get jury duty pay for eighty-two (82) hours.", []),
+    ("Three things: (5) apply, (6) wait.", []),
+    ("It takes 82 days.", []),
+    ("I couldn't find that in the contract excerpts I have.", []),
+])
+def test_what_counts_as_citing(said, want):
+    assert _cited(said) == want
+
+
+def test_a_later_citation_without_the_book_belongs_to_the_last_one_named():
+    chunks = [_src("ARTICLE I > Section 3. Eligibility", 10, HEALTH),
+              _src("ARTICLE I > Section 3. Definitions", 40, "Pension")]
+    main = load_main()
+    said = "First. (Exhibit B, Section 9, p. 2) Then that. (Section 3)"
+    assert main.cited_chunks(said, chunks) == {0}
+
+
+def test_both_halves_of_a_long_section_count_as_cited():
+    main = load_main()
+    two = [_src("(95) Holidays Designated", 93), _src("(82) Jury Duty", 86),
+           _src("(95) Holidays Designated", 95)]
+    assert main.cited_chunks("(Section 95, p. 93)", two) == {0, 2}
+
+
+def test_odd_excerpts_do_not_break_it():
+    main = load_main()
+    odd = [{}, {"citation": None, "source": None, "page": None},
+           {"citation": "Savings Plan", "source": "Savings Plan",
+            "page": "12"}]
+    assert main.cited_chunks("(Section 5, p. 12) (Savings Plan, p. 3)",
+                             odd) == {2}
+    main.cited_chunks("(" * 4000 + "p. 1" + ")" * 4000, VACATION_READ)
+
+
+def _ask(main, monkeypatch, said):
+    chunks = [dict(c) for c in VACATION_READ]
+    monkeypatch.setattr(main, "retrieve", lambda *a, **k: chunks)
+    monkeypatch.setattr(main, "follow_references", lambda c, **k: c)
+    monkeypatch.setattr(main, "available_books", lambda *a: ["x"])
+    monkeypatch.setattr(main, "generate_answer", lambda *a, **k: said)
+    got = main.app.test_client().post("/chat", json={"query": "jury duty?"})
+    assert got.status_code == 200
+    return got.get_json()["citations"]
+
+
+def test_everything_read_still_goes_back_for_the_next_question(monkeypatch):
+    """The browser returns these when asked to reword, so none may be cut."""
+    sent = _ask(load_main(), monkeypatch, "Yes. (Section 82, p. 86)")
+    assert len(sent) == len(VACATION_READ)
+    assert [c["citation"] for c in sent if c["cited"]] == [
+        "National Agreement > (82) Jury Duty"]
+
+
+def test_a_fault_in_matching_never_costs_the_answer(monkeypatch):
+    main = load_main()
+
+    def broken(*a):
+        raise ValueError("no")
+    monkeypatch.setattr(main, "cited_chunks", broken)
+    assert all(c["cited"] for c in _ask(main, monkeypatch, "Yes."))
+
+
+@pytest.mark.parametrize("said, want", [
+    ("(Section 3, Eligibility)", {0}),                  # only the name
+    ("(Section 3, p. 40)", {1}),                        # only the page
+    ("(Pension \u2014 Section 3, p. 9)", {2}),          # page tied, book not
+    # Only a book, named well before.
+    ("(Pension, Section 8, p. 2) " + "Then more is said. " * 8
+     + "See Section 3.", {2}),
+])
+def test_one_clue_is_enough_to_tell_two_sections_apart(said, want):
+    main = load_main()
+    chunks = [_src("ARTICLE I > Section 3. Eligibility", 9, HEALTH),
+              _src("ARTICLE II > Section 3. Definitions", 40, HEALTH),
+              _src("ARTICLE I > Section 3. Service", 9, "Pension")]
+    assert main.cited_chunks(said, chunks) == want
