@@ -119,11 +119,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Initialize the app
   const initApp = () => {
+    // First, because it resolves the member's plant from storage or the
+    // dropdown's default, and what is drawn next depends on it.
+    setupEventListeners();
     createWelcomeScreen();
     renderRecentChats();
-    // After setupEventListeners, which resolves the member's plant from
-    // storage or the dropdown's default. The channel rail depends on it.
-    setupEventListeners();
     renderChannels();
     setupRecentToggle();
 
@@ -288,9 +288,9 @@ document.addEventListener('DOMContentLoaded', () => {
       case 3:
         stepContent = `
           <h2>Set your plant</h2>
-          <p>Local agreements differ. The plant you pick at the bottom of the
-          sidebar decides which local language you are shown, so set it once
-          and the answers will be yours rather than someone else&rsquo;s.</p>
+          <p>Local agreements differ, so pick yours and the answers will be
+          yours rather than someone else&rsquo;s. You can change it any time.</p>
+          <select id="tour-plant" class="select-input" aria-label="Your plant"></select>
           <div class="onboarding-actions">
             <button id="prev-step" class="secondary-btn">Back</button>
             <button id="finish-tour" class="primary-btn">Start asking</button>
@@ -300,6 +300,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     
     onboardingContent.innerHTML = stepContent;
+    copyPlantList(document.getElementById('tour-plant'));
     
     // Add event listeners
     const skipButton = document.getElementById('skip-tour');
@@ -373,10 +374,13 @@ document.addEventListener('DOMContentLoaded', () => {
     // which is how the line went on naming three books for the weeks after
     // there were seven.
     welcomeMeta.textContent = 'The 2023 UAW\u2013Stellantis national agreement, the Letters, '
-      + 'Memoranda and Agreements book, your plant\u2019s local agreement, and the benefit '
-      + 'books \u2014 health care, SUB pay and profit sharing, savings and pension. Every '
-      + 'answer names the book, the section, and the page printed in it, and you can open '
-      + 'the clause it came from.';
+      + 'Memoranda and Agreements book, '
+      + (hasLocal() ? 'your plant\u2019s local agreement, ' : '')
+      + 'and the benefit books \u2014 health care, SUB pay and profit sharing, savings and '
+      + 'pension. Every answer names the book, the section, and the page printed in it, and '
+      + 'you can open the clause it came from.'
+      + (hasLocal() ? '' : ' Your plant\u2019s own local agreement isn\u2019t loaded yet, so '
+         + 'for anything local, ask your committeeperson.');
     welcomeScreen.appendChild(welcomeMeta);
 
     const promptsContainer = document.createElement('div');
@@ -475,6 +479,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (feedbackText) {
       feedbackText.value = '';
     }
+    const reasons = document.getElementById('feedback-reasons');
+    if (reasons) {
+      reasons.hidden = true;
+      reasons.querySelectorAll('input').forEach(i => { i.checked = false; });
+    }
     
     pendingFeedback = exchange || { question: '', answer: '' };
     
@@ -501,6 +510,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (selectedBtn) {
       selectedBtn.classList.add('selected');
     }
+    // Only an answer that was wrong has a reason it was wrong.
+    const reasons = document.getElementById('feedback-reasons');
+    if (reasons) reasons.hidden = rating !== '1';
   };
 
   // Submit feedback
@@ -508,14 +520,20 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!feedbackModal) return;
 
     if (!selectedRating) {
-      showToast('Pick helpful or not helpful first.');
+      showToast('Pick \u201cNot right\u201d or \u201cThis helped\u201d first.');
       return;
     }
 
     const box = document.getElementById('feedback-text');
+    // The reasons go in front of the comment, so they are read wherever
+    // comments already are.
+    const picked = selectedRating === '1'
+      ? [...document.querySelectorAll('#feedback-reasons input:checked')]
+        .map(i => i.value) : [];
     const body = {
       rating: selectedRating === '2' ? 'up' : 'down',
-      comment: box ? box.value : '',
+      comment: (picked.length ? `[${picked.join('; ')}] ` : '')
+        + (box ? box.value : ''),
       question: pendingFeedback.question,
       answer: pendingFeedback.answer,
       plant: userPlant || '',
@@ -574,14 +592,43 @@ document.addEventListener('DOMContentLoaded', () => {
   const handlePlantSelection = (event) => {
     userPlant = event.target.value;
     try { localStorage.setItem(PLANT_KEY, userPlant); } catch (e) { /* private mode */ }
+    showPlant();
     renderChannels();
+    // The welcome screen says whether this plant's own agreement is loaded.
+    if (chat && chat.classList.contains('is-welcome')) createWelcomeScreen();
 
     // The plant rides along on every question: retrieve() uses it to keep
     // one local's language out of another local's answers.
-    if (userPlant) {
-      const name = event.target.options[event.target.selectedIndex].text;
-      showToast(`Answers will use ${name}.`);
-    }
+    showToast(hasLocal()
+      ? `Answers will include the local agreement for ${plantName()}.`
+      : `${plantName()} is set. Its local agreement isn\u2019t loaded yet, so `
+        + 'answers come from the national books.');
+  };
+
+  const plantOption = () =>
+    plantSelector && plantSelector.options[plantSelector.selectedIndex];
+  const plantName = () => (plantOption() ? plantOption().text.trim() : '');
+  // Whether this plant's own agreement is in the index, which is how the
+  // list in index.html is already grouped.
+  const hasLocal = () => !!(plantOption()
+    && plantOption().closest('optgroup[data-local]'));
+
+  // Every copy of the plant list says the same thing. Local 1700 is the
+  // default, and it used to be shown only at the bottom of the menu: a
+  // member at Warren who never looked there got Sterling Heights' local
+  // rules and nothing on screen to say so.
+  const showPlant = () => {
+    document.querySelectorAll('#plant-selector, .plant-copy').forEach(
+      sel => { sel.value = userPlant; });
+    const name = document.getElementById('plant-now-name');
+    if (name) name.textContent = plantName();
+  };
+  const copyPlantList = (sel) => {
+    if (!sel || !plantSelector) return;
+    sel.innerHTML = plantSelector.innerHTML;
+    sel.classList.add('plant-copy');
+    sel.value = userPlant;
+    sel.addEventListener('change', handlePlantSelection);
   };
 
   // Handle language selection
@@ -714,6 +761,101 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   };
 
+  // Under every answer. Words, not only icons: the thumbs-up opened a form
+  // for saying an answer was wrong, which nobody could have guessed.
+  // Share is there only where the phone has somewhere to share to.
+  const ACTIONS = `
+            <button type="button" class="message-action-btn copy-btn">
+              <i class="fa-regular fa-clipboard" aria-hidden="true"></i><span>Copy</span>
+            </button>
+            ${navigator.share ? `<button type="button" class="message-action-btn share-btn">
+              <i class="fa-solid fa-share" aria-hidden="true"></i><span>Share</span>
+            </button>` : ''}
+            <button type="button" class="message-action-btn feedback-btn">
+              <i class="fa-regular fa-flag" aria-hidden="true"></i><span>Was this right?</span>
+            </button>`;
+
+  // An answer as a text message. textContent ran a table's cells together
+  // down the page with nothing saying which hours were which, and that is
+  // the part a member most wants to send somebody.
+  const asText = (root) => {
+    const flat = (n) => n.textContent.replace(/\s+/g, ' ').trim();
+    const out = [];
+    const walk = (node) => {
+      for (const n of node.children) {
+        if (n.tagName === 'TABLE') {
+          const heads = [...n.querySelectorAll('thead th')].map(flat);
+          out.push([...n.querySelectorAll('tbody tr')].map(tr => {
+            const [first, ...rest] = [...tr.children].map(flat);
+            return `- ${first}: ` + rest.map((cell, i) =>
+              // One value needs no label; two or more do.
+              rest.length > 1 && heads[i + 1] ? `${heads[i + 1]} ${cell}` : cell)
+              .join(', ');
+          }).join('\n'));
+        } else if (n.tagName === 'UL' || n.tagName === 'OL') {
+          out.push([...n.children].map((li, i) =>
+            `${n.tagName === 'OL' ? `${i + 1}.` : '-'} ${flat(li)}`).join('\n'));
+        } else if (n.querySelector('table, ul, ol')) {
+          walk(n);
+        } else if (flat(n)) {
+          out.push(flat(n));
+        }
+      }
+    };
+    walk(root);
+    // No elements means the markdown library never loaded and this is
+    // already plain text.
+    return out.length ? out.join('\n\n') : root.textContent.trim();
+  };
+
+  // The question an answer belongs to: the member's message just above it.
+  const questionFor = (msg) => {
+    let prev = msg.previousElementSibling;
+    while (prev && !prev.classList.contains('user')) {
+      prev = prev.previousElementSibling;
+    }
+    return prev ? prev.querySelector('.message-text').textContent.trim() : '';
+  };
+
+  const toSend = (msg) => {
+    const asked = questionFor(msg);
+    const day = new Date().toLocaleDateString('en-US',
+      { month: 'long', day: 'numeric', year: 'numeric' });
+    return (asked ? `Question: ${asked}\n\n` : '')
+      + asText(msg.querySelector('.message-text'))
+      + `\n\nFrom Union Buddy (unionbuddy.app), ${day}`;
+  };
+
+  // One listener for every answer there will ever be. They used to be added
+  // to the buttons each time a paragraph arrived, so an eight-paragraph
+  // answer copied itself eight times on one tap.
+  const handleAnswerAction = async (e) => {
+    const btn = e.target.closest('.message-action-btn');
+    const msg = btn && btn.closest('.message');
+    if (!msg) return;
+
+    if (btn.classList.contains('feedback-btn')) {
+      openFeedbackModal({
+        question: questionFor(msg),
+        answer: msg.querySelector('.message-text').textContent.trim()
+      });
+    } else if (btn.classList.contains('share-btn')) {
+      try {
+        await navigator.share({ text: toSend(msg) });
+      } catch (err) {
+        // Closing the share sheet lands here too, and is not a problem.
+        if (err.name !== 'AbortError') showToast('Could not share that. Try Copy.');
+      }
+    } else {
+      try {
+        await navigator.clipboard.writeText(toSend(msg));
+        showToast('Copied with the question and page numbers.');
+      } catch (err) {
+        showToast('Could not copy that.');
+      }
+    }
+  };
+
   const appendMessage = (sender, text, isStreaming = false,
                          extraClass = '') => {
     if (!chat) return;
@@ -758,12 +900,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="message-text"></div>
           </div>
           <div class="message-actions">
-            <button class="message-action-btn copy-btn" title="Copy to clipboard" aria-label="Copy message">
-              <i class="fa-regular fa-clipboard"></i>
-            </button>
-            <button class="message-action-btn feedback-btn" title="Give feedback" aria-label="Rate this response">
-              <i class="fa-regular fa-thumbs-up"></i>
-            </button>
+            ${ACTIONS}
           </div>
           <div class="message-timestamp">
             ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
@@ -806,12 +943,7 @@ document.addEventListener('DOMContentLoaded', () => {
               <div class="message-text">${marked.parse(noTags(text))}</div>
             </div>
             <div class="message-actions">
-              <button class="message-action-btn copy-btn" title="Copy to clipboard" aria-label="Copy message">
-                <i class="fa-regular fa-clipboard"></i>
-              </button>
-              <button class="message-action-btn feedback-btn" title="Give feedback" aria-label="Rate this response">
-                <i class="fa-regular fa-thumbs-up"></i>
-              </button>
+              ${ACTIONS}
             </div>
             <div class="message-timestamp">
               ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
@@ -824,12 +956,7 @@ document.addEventListener('DOMContentLoaded', () => {
               <div class="message-text">${noTags(text)}</div>
             </div>
             <div class="message-actions">
-              <button class="message-action-btn copy-btn" title="Copy to clipboard" aria-label="Copy message">
-                <i class="fa-regular fa-clipboard"></i>
-              </button>
-              <button class="message-action-btn feedback-btn" title="Give feedback" aria-label="Rate this response">
-                <i class="fa-regular fa-thumbs-up"></i>
-              </button>
+              ${ACTIONS}
             </div>
             <div class="message-timestamp">
               ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
@@ -850,50 +977,8 @@ document.addEventListener('DOMContentLoaded', () => {
       // what made it jump.
       sizeTailPad();
     }
-    
-    // Add event listeners for buttons
-    const copyButtons = msg.querySelectorAll('.copy-btn');
-    copyButtons.forEach(btn => {
-      btn.addEventListener('click', () => {
-        const messageText = btn.closest('.message').querySelector('.message-text').textContent.trim();
-        navigator.clipboard.writeText(messageText)
-          .then(() => {
-            // Show copied feedback
-            const originalIcon = btn.innerHTML;
-            btn.innerHTML = '<i class="fa-solid fa-check"></i>';
-            setTimeout(() => {
-              btn.innerHTML = originalIcon;
-            }, 2000);
-            
-            showToast('Message copied to clipboard');
-          })
-          .catch(err => {
-            console.error('Could not copy text: ', err);
-            showToast('Failed to copy message');
-          });
-      });
-    });
-    
-    const feedbackButtons = msg.querySelectorAll('.feedback-btn');
-    feedbackButtons.forEach(btn => {
-      btn.addEventListener('click', () => {
-        const el = btn.closest('.message');
-        const body = el.querySelector('.message-text');
-        // The question this answered is the user message just above it.
-        // A rating without it names nothing anyone could go and fix.
-        let prev = el.previousElementSibling;
-        while (prev && !prev.classList.contains('user')) {
-          prev = prev.previousElementSibling;
-        }
-        const asked = prev ? prev.querySelector('.message-text') : null;
-        openFeedbackModal({
-          answer: body ? body.textContent.trim() : '',
-          question: asked ? asked.textContent.trim() : ''
-        });
-      });
-    });
   };
-  
+
   // ---------------------------------------------------------------------
   // Recent conversations, kept in this browser.
   // ---------------------------------------------------------------------
@@ -1068,12 +1153,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="message-text"></div>
       </div>
       <div class="message-actions">
-        <button class="message-action-btn copy-btn" title="Copy to clipboard" aria-label="Copy message">
-          <i class="fa-regular fa-clipboard"></i>
-        </button>
-        <button class="message-action-btn feedback-btn" title="Give feedback" aria-label="Rate this response">
-          <i class="fa-regular fa-thumbs-up"></i>
-        </button>
+        ${ACTIONS}
       </div>
       <div class="message-timestamp">
         ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
@@ -1359,6 +1439,8 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
     
+    if (chat) chat.addEventListener('click', handleAnswerAction);
+
     // Feedback modal close button
     if (closeFeedbackModalButton) {
       closeFeedbackModalButton.addEventListener('click', closeFeedbackModal);
@@ -1393,6 +1475,8 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       userPlant = plantSelector.value;
       plantSelector.addEventListener('change', handlePlantSelection);
+      copyPlantList(document.getElementById('plant-now'));
+      showPlant();
     }
     
     // Language buttons

@@ -4,15 +4,11 @@ Not part of ./check tests: needs playwright and a chromium. Run it with
 python3 -m pytest tests/test_stub_ui.py. The numbers are invented.
 """
 import json
-import threading
 
 import pytest
 
 pytest.importorskip("playwright.sync_api")
-from playwright.sync_api import sync_playwright  # noqa: E402
-from werkzeug.serving import make_server  # noqa: E402
-
-from harness import load_main  # noqa: E402
+from conftest import nav  # noqa: E402
 
 BOXES = {"rate": "30", "cola_rate": "2", "straight": "40",
          "time_and_half": "2", "double": "8", "actual_hours": "50",
@@ -20,41 +16,6 @@ BOXES = {"rate": "30", "cola_rate": "2", "straight": "40",
          "excess_amount": "270", "cola": "118", "shift_premium": "94.40",
          "total": "1982.40", "counted_absence": "0"}
 DAYS = {"mon": 8, "tue": 8, "wed": 8, "thu": 8, "fri": 8, "sat": 2, "sun": 8}
-
-
-@pytest.fixture
-def page():
-    main = load_main()
-    main.RATE_PER_MIN = 1000
-    srv = make_server("127.0.0.1", 0, main.app, threaded=True)
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    with sync_playwright() as p:
-        browser = p.chromium.launch()
-        ctx = browser.new_context(viewport={"width": 360, "height": 740},
-                                  has_touch=True, is_mobile=True)
-        ctx.add_init_script(
-            "localStorage.setItem('unionBuddyPlant', 'sterling-heights');"
-            "localStorage.setItem('uawUnionBuddyHasVisited', 'true');"
-            "window.marked = { parse: s => s };")
-        # Only this server is reachable here; do not wait on the CDNs.
-        ctx.route(lambda url: "127.0.0.1" not in url, lambda r: r.abort())
-        ctx.set_default_timeout(5000)
-        pg = ctx.new_page()
-        pg.problems = []
-        pg.on("pageerror", lambda e: pg.problems.append(str(e)))
-        pg.goto(f"http://127.0.0.1:{srv.server_port}/")
-        pg.wait_for_selector("#local-channels .rail-item", state="attached")
-        yield pg
-        assert pg.problems == []
-        browser.close()
-    srv.shutdown()
-
-
-def nav(page, target):
-    page.click("#mobile-menu-btn")
-    page.wait_for_timeout(350)
-    page.click(target)
-    page.wait_for_timeout(350)
 
 
 @pytest.fixture

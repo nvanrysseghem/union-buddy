@@ -2,12 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <meta name="description" content="Union Buddy - Your AI assistant for contract information, benefits, and union resources" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="description" content="Ask the UAW&ndash;Stellantis agreements a question and get the answer with the book, section and page. Unofficial: not run by the UAW or Stellantis." />
   <meta name="theme-color" content="#10293C" />
   <meta name="color-scheme" content="dark" />
-  <title>Union Buddy | Smart Contract Assistant</title>
-  <link rel="stylesheet" href="styles.css?v=20261223b" />
+  <title>Union Buddy | UAW&ndash;Stellantis contract answers (unofficial)</title>
+  <link rel="stylesheet" href="styles.css?v=20261224b" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap" rel="stylesheet">
@@ -31,7 +31,17 @@
       <button id="mobile-menu-btn" aria-label="Menu">
         <i class="fa-solid fa-bars"></i>
       </button>
-      <h1 class="mobile-title">Union Buddy</h1>
+      <div class="mobile-title">
+        <h1>Union Buddy</h1>
+        <!-- Which plant the answers are for. A real select laid invisibly
+             over the words, so a tap opens the phone's own list; filled
+             from #plant-selector, which stays the only list of plants. -->
+        <label class="plant-now">
+          <select id="plant-now" aria-label="Your plant"></select>
+          <span id="plant-now-name"></span>
+          <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+        </label>
+      </div>
       <div class="mobile-actions">
         <button id="mobile-search-btn" aria-label="Search">
           <i class="fa-solid fa-magnifying-glass"></i>
@@ -157,7 +167,7 @@
       <div class="sidebar-footer">
         <div class="plant-selector">
           <select class="select-input" id="plant-selector" aria-label="Your plant">
-            <optgroup label="Local agreement loaded">
+            <optgroup label="Local agreement loaded" data-local>
               <option value="sterling-heights">Sterling Heights &mdash; Local 1700</option>
             </optgroup>
             <optgroup label="National agreement and letters only">
@@ -204,8 +214,9 @@
       <section class="shelf" id="updates" hidden>
         <header class="shelf-head">
           <h2 class="shelf-title">Plant updates</h2>
-          <p class="shelf-sub">What was said at the Local, summarised.
-            Not the Local speaking, and not contract language.</p>
+          <p class="shelf-sub">What was said at UAW Local 1700, Sterling
+            Heights, summarized. Not the Local speaking, and not contract
+            language.</p>
         </header>
         <div class="shelf-body" id="updates-body"></div>
       </section>
@@ -377,7 +388,7 @@
 
         <div class="room-body" id="room-body" hidden>
           <p class="room-notice">
-            Posts here are not private and not confidential. They are stored,
+            <strong>Posts here are not private and not confidential.</strong> They are stored,
             they can be read by whoever runs this site, and they could be
             obtained by the company in a grievance or legal dispute. Messages
             are deleted automatically after 30 days. Nothing posted here
@@ -439,10 +450,17 @@
             <span>This helped</span>
           </button>
         </div>
+        <fieldset class="reasons" id="feedback-reasons" hidden>
+          <legend>What was wrong? Pick any that fit</legend>
+          <label><input type="checkbox" value="Wrong section or page"><span>Wrong section or page</span></label>
+          <label><input type="checkbox" value="Something is missing"><span>Something is missing</span></label>
+          <label><input type="checkbox" value="Out of date"><span>Out of date</span></label>
+          <label><input type="checkbox" value="Different at my plant"><span>Different at my plant</span></label>
+        </fieldset>
         <div class="feedback-input">
-          <label for="feedback-text">What was wrong? (optional)</label>
+          <label for="feedback-text">Anything to add? (optional)</label>
           <textarea id="feedback-text" maxlength="2000"
-                    placeholder="Which part didn't match the book?"></textarea>
+                    placeholder="What should it have said?"></textarea>
           <p class="modal-note">Your question and the answer go with this, so it
           can be checked against the book. Nothing identifies you.</p>
         </div>
@@ -463,7 +481,7 @@
   </div>
 
   <!-- Script -->
-  <script src="script.js?v=20261224a"></script>
+  <script src="script.js?v=20261224b"></script>
   <script type="module" src="room.js?v=20261215c"></script>
   <script type="module" src="updates.js?v=20261223a"></script>
   <script type="module" src="stub.js?v=20261223b"></script>
