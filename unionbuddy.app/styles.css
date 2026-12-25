@@ -911,6 +911,38 @@ button.rail-head {
   margin-right: 2px;
 }
 
+.source-group {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 5px;
+}
+
+/* A book's name with its cover beside it. */
+.book-tag {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--ui);
+  font-size: .8rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ink-soft);
+}
+.book-tag::before {
+  content: "";
+  flex: none;
+  width: 13px;
+  height: 17px;
+  border-radius: 2px 3px 3px 2px;
+  background: var(--book-cover, transparent);
+  /* The spine, and an edge so the grey and lavender covers hold up on
+     cream. */
+  box-shadow: inset 3px 0 0 rgba(0, 0, 0, .22), inset 0 0 0 1px rgba(20, 22, 26, .4);
+}
+
 .source {
   padding: 5px 10px;
   background: #EAE5D8;
@@ -936,9 +968,10 @@ summary.source::after {
   display: inline-block;
   transition: transform .18s ease;
 }
+/* Dark, not red: red is the National Agreement's colour now. */
 .source-detail[open] > summary.source {
-  background: var(--union);
-  color: var(--on-accent);
+  background: var(--ink);
+  color: var(--page);
 }
 .source-detail[open] > summary.source::after { transform: rotate(90deg); }
 summary.source:focus-visible {
@@ -951,7 +984,7 @@ summary.source:focus-visible {
   margin: 8px 0 2px;
   padding: 12px 14px;
   background: #F3EFE3;
-  border-left: 3px solid var(--union);
+  border-left: 5px solid var(--book-cover, var(--page-edge));
   border-radius: 0 6px 6px 0;
   font-size: .84rem;
   line-height: 1.6;
@@ -1823,3 +1856,137 @@ summary.source:focus-visible {
   border-top: 1px solid var(--page-edge);
 }
 .stub-result .stub-actions button { padding: 0; }
+
+/* ----------------------------------------------------------------- doors --
+   The two screens that are not a question, on the way in. */
+.doors { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 18px; }
+.door {
+  min-height: 52px;
+  padding: 8px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  border: 1px solid var(--shop-line);
+  border-radius: var(--radius);
+  background: var(--shop);
+  color: var(--on-shop);
+  font: 600 .9rem/1.25 var(--ui);
+  cursor: pointer;
+}
+.door i { color: var(--steel); }
+.door:active { background: var(--shop-raised); }
+.door:focus-visible { outline: 2px solid var(--on-shop); outline-offset: 2px; }
+
+/* -------------------------------------------------------------- time off --
+   Pages from the book, so on the book's paper. The one loud thing is the
+   number somebody came for. */
+.off-card {
+  max-width: 36rem;
+  margin: 0 auto 14px;
+  padding: 16px;
+  border-radius: var(--radius);
+  background: var(--page);
+  color: var(--ink);
+  line-height: 1.5;
+}
+.off-card h3 { margin: 0 0 12px; font-size: 1.05rem; line-height: 1.3; }
+.off-card h4 { margin: 18px 0 2px; font-size: .9rem; color: var(--ink-soft); }
+.off-card ul { margin: 0; padding: 0; list-style: none; }
+.off-card strong {
+  display: block;
+  font-family: var(--book);
+  font-size: 1.55rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.off-label { display: block; font-size: .85rem; color: var(--ink-soft); }
+.off-next span { display: block; }
+.off-days, .off-list small { font-size: .85rem; color: var(--ink-soft); }
+.off-list small { display: block; }
+.off-list li {
+  display: grid;
+  grid-template-columns: 8.6rem minmax(0, 1fr);
+  gap: 10px;
+  padding: 9px 0;
+  border-top: 1px solid var(--page-edge);
+  font-size: .95rem;
+}
+.off-when { font-weight: 600; font-variant-numeric: tabular-nums; }
+.off-note { margin: 12px 0 0; font-size: .87rem; color: var(--ink-soft); }
+.off-source { margin: 14px 0 0; padding-top: 11px; border-top: 1px solid var(--page-edge); }
+
+.off-card label { display: block; margin-bottom: 6px; font-size: .9rem; color: var(--ink-soft); }
+.off-pick {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 10px;
+  border: 1px solid #A39C8B;
+  border-radius: 7px;
+  background: #FFF;
+  color: var(--ink);
+  color-scheme: light;
+  font: 500 16px var(--ui);
+}
+.off-pick:focus-visible, .off-ask:focus-visible, .off-fold summary:focus-visible {
+  outline: 2px solid var(--union);
+  outline-offset: 2px;
+}
+.off-mine { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.off-mine:not(:empty) { margin: 16px 0 4px; }
+.off-mine span:last-child { font-size: .85rem; color: var(--ink-soft); }
+
+.off-table { width: 100%; margin-top: 14px; border-collapse: collapse; font-size: .92rem; }
+.off-table th { padding: 0 6px 6px; text-align: left; border-bottom: 2px solid var(--ink); }
+.off-table td { padding: 9px 6px; border-bottom: 1px solid var(--page-edge); vertical-align: top; }
+.off-table td + td { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.off-table .mine td { background: #EAE5D8; font-weight: 700; }
+
+.off-fold { margin-top: 10px; border-top: 1px solid var(--page-edge); }
+.off-fold summary {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: .95rem;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.off-fold summary::-webkit-details-marker { display: none; }
+.off-fold summary::after { content: "\203a"; font-size: 1.3rem; transition: transform .18s ease; }
+.off-fold[open] summary::after { transform: rotate(90deg); }
+.off-fold .off-note { margin: 0 0 12px; }
+.off-steps li {
+  display: flex;
+  justify-content: space-between;
+  padding: 7px 6px;
+  border-top: 1px solid var(--page-edge);
+  font-size: .92rem;
+  font-variant-numeric: tabular-nums;
+}
+.off-text {
+  margin: 0 0 12px;
+  padding: 4px 0 4px 14px;
+  border-left: 5px solid var(--book-cover, var(--page-edge));
+  font-family: var(--book);
+  font-size: 1rem;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.off-ask {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 0;
+  border: 0;
+  border-top: 1px solid var(--page-edge);
+  background: none;
+  color: var(--union-ink);
+  text-align: left;
+  font: 600 .95rem/1.35 var(--ui);
+  cursor: pointer;
+}
+.shelf-note .off-ask { color: var(--on-shop); border-color: var(--shop-line); }

@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#10293C" />
   <meta name="color-scheme" content="dark" />
   <title>Union Buddy | UAW&ndash;Stellantis contract answers (unofficial)</title>
-  <link rel="stylesheet" href="styles.css?v=20261224b" />
+  <link rel="stylesheet" href="styles.css?v=20261224c" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap" rel="stylesheet">
@@ -95,6 +95,12 @@
           </a>
         </li>
 
+        <li class="nav-item">
+          <a href="#" id="nav-timeoff">
+            <i class="fa-regular fa-calendar"></i>
+            <span>My time off</span>
+          </a>
+        </li>
         <li class="nav-item">
           <a href="#" id="nav-stub">
             <i class="fa-solid fa-receipt"></i>
@@ -219,6 +225,18 @@
             language.</p>
         </header>
         <div class="shelf-body" id="updates-body"></div>
+      </section>
+
+      <!-- Holidays and hours read from the contract's own tables by
+           time_off.py, so there is nothing about time off written here. -->
+      <section class="shelf" id="timeoff" hidden>
+        <header class="shelf-head">
+          <h2 class="shelf-title">My time off</h2>
+          <p class="shelf-sub">Read straight from the contract, with no AI
+            involved. This is what the contract gives, not what you have
+            left.</p>
+        </header>
+        <div class="shelf-body" id="timeoff-body"></div>
       </section>
 
       <!-- Pay stub checker. The boxes follow the order of the FCA weekly
@@ -481,9 +499,12 @@
   </div>
 
   <!-- Script -->
-  <script src="script.js?v=20261224b"></script>
+  <script src="books.js?v=20261224c"></script>
+  <script src="script.js?v=20261224c"></script>
   <script type="module" src="room.js?v=20261215c"></script>
   <script type="module" src="updates.js?v=20261223a"></script>
-  <script type="module" src="stub.js?v=20261223b"></script>
+  <script type="module" src="stub.js?v=20261224c"></script>
+  <script type="module" src="views.js?v=20261224c"></script>
+  <script type="module" src="timeoff.js?v=20261224c"></script>
 </body>
 </html>

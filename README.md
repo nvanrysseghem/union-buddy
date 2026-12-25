@@ -58,6 +58,13 @@ It needs `.env.drafter` (copy `.env.drafter.example`) and
 - `main.py`: the website and the whole answer path
 - `draft_episode.py`: drafts, reviews and publishes episodes; `roster.json` holds
   the names captions get wrong
+- `time_off.py`, `unionbuddy.app/timeoff.js`: the My time off page. Holidays and hours
+  are read out of sections (95) and (104) as loaded, with no model and nothing about
+  the contract typed into the code. A table that isn't all there is left off and said
+  to be. After loading a new agreement, run `./check timeoff` before deploying
+- `unionbuddy.app/books.js`: each book's cover color, for sources. A new book needs a
+  line here
+- `unionbuddy.app/views.js`: switching between screens. A new screen is one line
 - `stub_check.py`, `rate_card.json`: the pay stub checker, "Check my pay stub" on
   the site. After changing a rule in the rate card, set `reviewed` to false until a
   person has read it against the book; the page closes itself until then. Pay stubs

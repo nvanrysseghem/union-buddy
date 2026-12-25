@@ -17,6 +17,7 @@ from google.cloud.firestore_v1.vector import Vector
 from google.cloud.firestore_v1.base_vector_query import DistanceMeasure
 
 import stub_check
+import time_off
 
 # The static site is served from this same container, so the browser calls
 # /chat on its own origin and no load balancer or CORS policy is needed.
@@ -2388,6 +2389,51 @@ def chat():
     except Exception as e:
         log(f"Error in /chat: {e}\n{traceback.format_exc()}")
         return jsonify({"error": "Something went wrong handling that question."}), 500
+
+
+_time_off_cache = {"at": None, "sections": None}
+
+
+def time_off_sections():
+    """Every chunk of the three time-off sections, in reading order.
+
+    Kept as long as the index is, since only a reload changes them. Never
+    kept in part: a chunk that failed to load is an error, not a shorter
+    list of holidays.
+    """
+    index = read_index()
+    if (_time_off_cache["sections"]
+            and _time_off_cache["at"] == index["at"]):
+        return _time_off_cache["sections"]
+    out = {}
+    for number in time_off.SECTIONS:
+        ids = index["sections"].get((time_off.BOOK, number))
+        if not ids:
+            raise LookupError(f"no section ({number}) in the index")
+        out[number] = [load_chunk(i) for i in ids]
+        if None in out[number]:
+            raise LookupError(f"a chunk of ({number}) is gone")
+    _time_off_cache.update(at=index["at"], sections=out)
+    return out
+
+
+@app.route("/time-off", methods=["GET"])
+def time_off_page():
+    """Holidays and vacation hours off the contract's own tables. No model."""
+    if over_rate_limit(client_ip()):
+        return jsonify({"error": "Too many at once. Give it a minute and "
+                                 "try again."}), 429
+    try:
+        page = time_off.build(time_off_sections(),
+                              datetime.now(PLANT_TZ).date(), log)
+    except Exception as e:
+        log(f"Error in /time-off: {type(e).__name__}: {e}")
+        return jsonify({"error": "We can't reach the contract right now. "
+                                 "Try again in a minute."}), 503
+    res = jsonify(page)
+    # "Still to come" is worked out from today, so yesterday's copy is wrong.
+    res.headers["Cache-Control"] = "no-store"
+    return res
 
 
 @app.route("/stub-check", methods=["POST"])

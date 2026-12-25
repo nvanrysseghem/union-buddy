@@ -18,6 +18,7 @@
 #   ./check --targets    check every question aims at exactly one section
 #   ./check context "Q"  everything the model is handed for one question
 #   ./check section 79   every chunk of a section, and which one is reachable
+#   ./check timeoff      what the My time off page reads from the contract
 #   ./check tests        the unit tests (no browser, no key, no spend)
 #
 # The whole run, unfiltered, stays in ~/.check.log.
@@ -66,6 +67,13 @@ elif [ "${1:-}" = "section" ]; then
   filter=no
   needs_key=no
   shift
+elif [ "${1:-}" = "timeoff" ]; then
+  matched=yes
+  # What the My time off page reads out of the contract's tables, or
+  # which table it could not. No model, so no spend.
+  script=show_time_off.py
+  filter=no
+  shift
 elif [ "${1:-}" = "context" ]; then
   matched=yes
   # The whole point of this one is the full text. Filtering it would
@@ -85,7 +93,7 @@ case "$first" in
   ""|-*) ;;
   *) [ "$matched" = yes ] && : || {
      echo "./check: no mode called '$first'." >&2
-     echo "Modes: probe, phrasing, section, context, tests." >&2
+     echo "Modes: probe, phrasing, section, timeoff, context, tests." >&2
      echo "Flags for the eval start with -- (e.g. ./check --answers)." >&2
      echo "If you expected '$first' to exist, you may need: git pull" >&2
      exit 2; } ;;

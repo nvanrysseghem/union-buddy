@@ -7,7 +7,6 @@
 
 import { CannotRead, readFile } from './stub-pdf.js?v=20261223b';
 
-const VIEW = document.getElementById('stub');
 const FORM = document.getElementById('stub-form');
 const RESULT = document.getElementById('stub-result');
 const ERROR = document.getElementById('stub-error');
@@ -338,21 +337,3 @@ FORM.addEventListener('submit', async (e) => {
 });
 document.getElementById('stub-add').addEventListener(
   'click', () => addLine().focus());
-
-/* ---------- getting here and leaving ------------------------------------- */
-
-document.getElementById('nav-stub').addEventListener('click', (e) => {
-  e.preventDefault();
-  ['updates', 'room'].forEach(
-    id => document.getElementById(id)?.setAttribute('hidden', ''));
-  ['.chat-area', '.chat-input-area'].forEach(
-    q => document.querySelector(q)?.setAttribute('hidden', ''));
-  VIEW.hidden = false;
-  document.querySelectorAll('.nav-menu .nav-item').forEach(li =>
-    li.classList.toggle('active', !!li.querySelector('#nav-stub')));
-  document.body.classList.remove('sidebar-open');
-});
-// The view being opened shows itself; this one only has to get out of the way.
-['nav-contract', 'nav-room', 'nav-updates'].forEach(id =>
-  document.getElementById(id)?.addEventListener(
-    'click', () => { VIEW.hidden = true; }));

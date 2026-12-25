@@ -383,6 +383,25 @@ document.addEventListener('DOMContentLoaded', () => {
          + 'for anything local, ask your committeeperson.');
     welcomeScreen.appendChild(welcomeMeta);
 
+    // The two things here that are not a question. Both are in the menu,
+    // which a member with a question never opens. views.js does the rest.
+    const doors = document.createElement('div');
+    doors.className = 'doors';
+    [['nav-timeoff', 'fa-regular fa-calendar', 'My time off'],
+     ['nav-stub', 'fa-solid fa-receipt', 'Check my pay stub']]
+      .forEach(([nav, icon, text]) => {
+        const door = document.createElement('button');
+        door.type = 'button';
+        door.className = 'door';
+        door.dataset.open = nav;
+        const i = document.createElement('i');
+        i.className = icon;
+        i.setAttribute('aria-hidden', 'true');
+        door.append(i, text);
+        doors.appendChild(door);
+      });
+    welcomeScreen.appendChild(doors);
+
     const promptsContainer = document.createElement('div');
     promptsContainer.className = 'example-prompts';
     
@@ -1212,6 +1231,23 @@ document.addEventListener('DOMContentLoaded', () => {
     label.textContent = !cited.length ? 'Sections I looked at'
       : items.length === 1 ? 'Source' : 'Sources';
     wrap.appendChild(label);
+
+    // Under the book each came from, in the book's own colour. A section
+    // number means nothing until you know which book to open.
+    const shelves = new Map();
+    const shelfFor = (book) => {
+      if (!shelves.has(book)) {
+        const group = document.createElement('div');
+        group.className = 'source-group';
+        if (book) {
+          group.appendChild(window.unionBooks.tag(book));
+          window.unionBooks.paint(group, book);
+        }
+        wrap.appendChild(group);
+        shelves.set(book, group);
+      }
+      return shelves.get(book);
+    };
     // Up to eight: a cross-referenced section is appended after the five
     // the search returned, and those are exactly the ones a member could
     // not have found on their own. Cutting the list at four hid them.
@@ -1224,7 +1260,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const chip = document.createElement('span');
         chip.className = 'source';
         chip.textContent = it.page ? it.section + ' \u00b7 p.' + it.page : it.section;
-        wrap.appendChild(chip);
+        shelfFor(it.book).appendChild(chip);
         return;
       }
       const box = document.createElement('details');
@@ -1238,7 +1274,8 @@ document.addEventListener('DOMContentLoaded', () => {
       if (it.book) {
         const bk = document.createElement('div');
         bk.className = 'source-book';
-        bk.textContent = it.page ? it.book + ', page ' + it.page : it.book;
+        const book = window.unionBooks.named(it.book);
+        bk.textContent = it.page ? book + ', page ' + it.page : book;
         body.appendChild(bk);
       }
       const para = document.createElement('p');
@@ -1247,7 +1284,7 @@ document.addEventListener('DOMContentLoaded', () => {
       para.textContent = it.text;
       body.appendChild(para);
       box.appendChild(body);
-      wrap.appendChild(box);
+      shelfFor(it.book).appendChild(box);
     });
     content.appendChild(wrap);
   };
