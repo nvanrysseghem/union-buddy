@@ -1,7 +1,7 @@
 // Union Buddy: what each book is called and what colour its cover is.
 //
 // Members know these by colour: it is how you pick one off the shelf. The
-// colours are sampled from the 2023 covers, so a source here and the book
+// colours are sampled from the covers, so a source here and the book
 // in your hand match. Keyed on the name each book is stored under, which is
 // the list in load-benefit-books.sh.
 //
@@ -21,6 +21,9 @@
       name: 'Exhibits C\u2013F: SUB, Profit Sharing, Legal', color: '#FA951F' },
     'Pension Agreement': { color: '#9E9FA1' },
     'Savings Plan': { color: '#9795B6' },
+    // All but the same red as the national. The gold frame on its cover is
+    // how you tell them apart, so the frame comes too.
+    'Local 1700 Agreement': { color: '#98012D', trim: '#A29161' },
   };
 
   const named = (source) => (BOOKS[source] && BOOKS[source].name) || source;
@@ -35,8 +38,9 @@
     return el;
   };
   const paint = (el, source) => {
-    const color = BOOKS[source] && BOOKS[source].color;
+    const { color, trim } = BOOKS[source] || {};
     if (color) el.style.setProperty('--book-cover', color);
+    if (trim) el.style.setProperty('--book-trim', trim);
   };
 
   window.unionBooks = { named, tag, paint };

@@ -170,7 +170,8 @@ def test_sources_sit_under_their_book_in_its_colour(page):
     cites = [("National Agreement", "(79) Vacation Time Off", 79),
              ("LMA Book", "(73) Pay Practices", 120),
              ("National Agreement", "(95) Holidays Designated", 93),
-             ("Local 1700 Agreement", "Lunch", 4)]
+             ("Local 1700 Agreement", "Lunch", 4),
+             ("A Book Nobody Added", "Something", 2)]
     page.route("**/chat", lambda r: r.fulfill(
         status=200, content_type="application/json",
         body=json.dumps({"answer": "An answer.", "citations": [
@@ -182,14 +183,19 @@ def test_sources_sit_under_their_book_in_its_colour(page):
     groups = page.locator(".source-group")
     assert groups.locator(".book-tag").all_inner_texts() == [
         "National Agreement", "Letters, Memoranda and Agreements (LMA)",
-        "Local 1700 Agreement"]
+        "Local 1700 Agreement", "A Book Nobody Added"]
     assert groups.nth(0).locator(".source").count() == 2
     cover = "e => getComputedStyle(e, '::before').backgroundColor"
     tags = page.locator(".source-group .book-tag")
     assert tags.nth(0).evaluate(cover) == "rgb(159, 0, 58)"
     assert tags.nth(1).evaluate(cover) == "rgb(3, 83, 107)"
+    # The local's red is the national's, near enough. Its gold frame is not.
+    frame = "e => getComputedStyle(e, '::before').outlineColor"
+    assert tags.nth(2).evaluate(cover) == "rgb(152, 1, 45)"
+    assert tags.nth(2).evaluate(frame) == "rgb(162, 145, 97)"
+    assert tags.nth(0).evaluate(frame) == "rgba(0, 0, 0, 0)"
     # No cover on file: an outline, not somebody else's colour.
-    assert tags.nth(2).evaluate(cover) == "rgba(0, 0, 0, 0)"
+    assert tags.nth(3).evaluate(cover) == "rgba(0, 0, 0, 0)"
     # Opened, the clause is edged in the same colour, and the button is not
     # red, which would say National Agreement whatever it was.
     groups.nth(1).locator("summary").click()

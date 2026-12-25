@@ -244,6 +244,5 @@ def test_every_loaded_book_has_its_cover():
                             (root / "load-benefit-books.sh").read_text(), re.M))
     assert len(loaded) >= 6
     covers = (root / "unionbuddy.app" / "books.js").read_text()
-    main = load_main()
-    for name in (loaded | {"LMA Book"}) - main.PLANT_SPECIFIC:
+    for name in loaded | {"LMA Book"} | load_main().PLANT_SPECIFIC:
         assert f"'{name}': {{" in covers, name

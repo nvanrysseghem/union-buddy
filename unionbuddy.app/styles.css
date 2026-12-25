@@ -938,6 +938,10 @@ button.rail-head {
   height: 17px;
   border-radius: 2px 3px 3px 2px;
   background: var(--book-cover, transparent);
+  /* A gold frame where the cover has one, set in from the edge as it is on
+     the book. */
+  outline: 1.5px solid var(--book-trim, transparent);
+  outline-offset: -4px;
   /* The spine, and an edge so the grey and lavender covers hold up on
      cream. */
   box-shadow: inset 3px 0 0 rgba(0, 0, 0, .22), inset 0 0 0 1px rgba(20, 22, 26, .4);
@@ -985,6 +989,7 @@ summary.source:focus-visible {
   padding: 12px 14px;
   background: #F3EFE3;
   border-left: 5px solid var(--book-cover, var(--page-edge));
+  box-shadow: inset 3px 0 0 var(--book-trim, transparent);
   border-radius: 0 6px 6px 0;
   font-size: .84rem;
   line-height: 1.6;
@@ -1970,6 +1975,7 @@ summary.source:focus-visible {
   margin: 0 0 12px;
   padding: 4px 0 4px 14px;
   border-left: 5px solid var(--book-cover, var(--page-edge));
+  box-shadow: inset 3px 0 0 var(--book-trim, transparent);
   font-family: var(--book);
   font-size: 1rem;
   line-height: 1.6;
