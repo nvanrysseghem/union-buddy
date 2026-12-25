@@ -34,7 +34,7 @@ import sys
 
 import main
 
-PLANT = "plants.sterling-heights"
+PLANT = "sterling-heights"
 
 # The marker is what the answer has to contain to count as answered: the
 # fact a member came for. Checking for a refusal phrase alone is not

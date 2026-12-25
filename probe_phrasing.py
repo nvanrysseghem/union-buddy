@@ -50,7 +50,7 @@ import sys
 
 import main
 
-PLANT = "plants.sterling-heights"
+PLANT = "sterling-heights"
 
 # The three things a member means by "days off". Nicholas named these
 # on 16 December: holidays, PAA days, vacation days. They are also

@@ -522,3 +522,18 @@ def test_the_summary_and_the_run_lines_use_the_same_classifier(capsys):
     out = capsys.readouterr().out
     assert "UNCITED" in out
     assert "x DROPPED" not in out, "summary still calls an UNCITED run DROPPED"
+
+
+def test_every_checking_tool_asks_as_a_plant_the_site_knows():
+    """show_context.py said "plants.sterling-heights", which matches nothing,
+    so ./check context left the local agreement out without a word."""
+    import re
+    from pathlib import Path
+    from harness import load_main
+    known = set(load_main().LOCAL_AGREEMENTS)
+    root = Path(__file__).resolve().parent.parent
+    for tool in ("eval.py", "probe_answers.py", "probe_phrasing.py",
+                 "show_context.py"):
+        named = re.findall(r'"([\w.-]*sterling-heights)"',
+                           (root / tool).read_text())
+        assert set(named) <= known, (tool, named)

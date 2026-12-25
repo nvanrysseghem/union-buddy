@@ -19,7 +19,7 @@ import sys
 
 import main
 
-PLANT = "plants.sterling-heights"
+PLANT = "sterling-heights"
 
 SECTION_OF = re.compile(r"\((\d{1,3})\)")
 EMPTY = type("NoMatch", (), {"group": staticmethod(lambda _n: None)})()
