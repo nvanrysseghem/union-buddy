@@ -1214,7 +1214,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const seen = new Set();
     const items = [];
     list.forEach(c => {
-      const section = ((c && c.citation) || '').split('>').pop().trim();
+      const section = (c && c.label)
+        || ((c && c.citation) || '').split('>').pop().trim();
       // By book as well: two books can each have a "Section 3. Eligibility".
       const key = ((c && c.source) || '') + '|' + section;
       if (!section || seen.has(key)) return;

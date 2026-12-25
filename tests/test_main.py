@@ -66,11 +66,11 @@ def test_citations_are_short():
              "source": "Exhibits C-F (SUB, Profit Sharing, Legal)", "page": 126,
              "citation": "Exhibits C-F (SUB, Profit Sharing, Legal) > "
                          "ARTICLE II DEFINITION OF TERMS, 2.10"}),
-         "Exhibits C-F — ARTICLE II DEFINITION OF TERMS, 2.10, p. 126")
+         "Exhibits C-F — Article II Definition of Terms, 2.10, p. 126")
     c.ok("a bare crumb keeps its parent",
          main.short_citation({"source": "Pension Agreement", "page": 1,
                               "citation": "Pension Agreement > APPENDIX B > (4)"}),
-         "Pension Agreement — APPENDIX B, (4), p. 1")
+         "Pension Agreement — Appendix B, (4), p. 1")
     c.ok("book only, no section",
          main.short_citation({"source": "Savings Plan", "citation": "Savings Plan"}),
          "Savings Plan")
@@ -3096,3 +3096,81 @@ def test_one_clue_is_enough_to_tell_two_sections_apart(said, want):
               _src("ARTICLE II > Section 3. Definitions", 40, HEALTH),
               _src("ARTICLE I > Section 3. Service", 9, "Pension")]
     assert main.cited_chunks(said, chunks) == want
+
+
+# --- headings a member can read ----------------------------------------
+
+SHIFT_B = ("EXHIBIT B - SHIFT PREFERENCE AGREEMENT - NON-SKILLED STERLING "
+           "HEIGHTS ASSEMBLY PLANT")
+SHIFT_C = ("EXHIBIT C - SHIFT PREFERENCE AGREEMENT - SKILLED TRADES STERLING "
+           "HEIGHTS ASSEMBLY PLANT")
+LOCAL = "Local 1700 Agreement"
+SHIFT_READ = [_src(SHIFT_C, 9, LOCAL), _src(SHIFT_B, 8, LOCAL),
+              _src("(55) Shift Preference", 55)]
+
+
+@pytest.mark.parametrize("book, heading, want", [
+    (LOCAL, SHIFT_B, "Exhibit B - Shift Preference Agreement - Non-Skilled"),
+    (LOCAL, "EXHIBIT D - UNDERSTANDING ON OVERTIME",
+     "Exhibit D - Understanding on Overtime"),
+    ("Savings Plan", "UAW SAVINGS PLAN", "UAW Savings Plan"),
+    ("Pension Agreement", "APPENDIX I REDUCTION FACTORS AT SELECTED AGES",
+     "Appendix I Reduction Factors at Selected Ages"),
+    ("X", "ARTICLE IV THE EMPLOYEE\u2019S SUB PLAN",
+     "Article IV the Employee\u2019s SUB Plan"),
+    # Already in ordinary type, so already as the book means it.
+    ("National Agreement", "(86) Time and One-Half; (87) Double Time",
+     "(86) Time and One-Half; (87) Double Time"),
+    # Only the local book's own plant is dropped, and never the whole name.
+    ("LMA Book", "STERLING HEIGHTS ASSEMBLY PLANT",
+     "Sterling Heights Assembly Plant"),
+    (LOCAL, "STERLING HEIGHTS ASSEMBLY PLANT",
+     "Sterling Heights Assembly Plant"),
+])
+def test_a_heading_in_capitals_is_put_in_ordinary_type(book, heading, want):
+    assert load_main().readable(heading, book) == want
+
+
+def test_the_shift_notice_answer_of_24_december():
+    """Both exhibits cited, however the model writes the heading."""
+    main = load_main()
+    said = (f"Production gets seven (7) days. (Local 1700 Agreement, "
+            f"{SHIFT_B}, p. 8)\n\nTrades are told by Friday. "
+            f"({SHIFT_C}, p. 9)")
+    out = main.tidy(said, SHIFT_READ)
+    assert "STERLING" not in out
+    assert ("(Local 1700 Agreement, Exhibit B - Shift Preference Agreement - "
+            "Non-Skilled, p. 8)") in out
+    for text in (said, out):
+        assert main.cited_chunks(text, SHIFT_READ) == {0, 1}
+    # Neither one's page, so only the name can settle it.
+    one = "(Exhibit C - Shift Preference Agreement - Skilled Trades, p. 2)"
+    assert main.cited_chunks(one, SHIFT_READ) == {0}
+
+
+def test_the_browser_is_sent_the_readable_name(monkeypatch):
+    main = load_main()
+    monkeypatch.setitem(globals(), "VACATION_READ", SHIFT_READ)
+    sent = _ask(main, monkeypatch, "(Local 1700 Agreement, p. 8)")
+    assert [c["label"] for c in sent] == [
+        "Exhibit C - Shift Preference Agreement - Skilled Trades",
+        "Exhibit B - Shift Preference Agreement - Non-Skilled",
+        "(55) Shift Preference"]
+    # The real one still goes, because a follow-up is matched on it.
+    assert sent[1]["citation"].endswith(SHIFT_B)
+
+
+def test_the_model_is_told_to_lead_with_the_figure():
+    prompt = " ".join(load_main().PROMPT.split())
+    assert "the first sentence carries the figure" in prompt
+    assert "give production first" in prompt
+
+
+def test_a_numbered_section_after_a_local_heading_is_still_told_apart():
+    """The plant's name is blanked before matching, and nothing may move."""
+    main = load_main()
+    chunks = [_src(SHIFT_B, 8, LOCAL),
+              _src("ARTICLE I > Section 3. Eligibility", 9, HEALTH),
+              _src("ARTICLE I > Section 3. Service", 9, "Pension")]
+    said = f"Notice. ({SHIFT_B}, p. 8) Benefits. (Section 3, Service)"
+    assert main.cited_chunks(said, chunks) == {0, 2}

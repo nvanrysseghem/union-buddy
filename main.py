@@ -1512,6 +1512,13 @@ Never open with definitions or with the contract's own scaffolding, and \
 never open with what the excerpts do not hold: "your contract excerpts do \
 not list a personal day-off bank" is the first thing a member reads and it \
 gives them nothing. Lead with what they do get.
+   A question that asks how much, how long, how many or how much notice is \
+asking for a figure, so the first sentence carries the figure and says whose \
+it is; the steps and forms around it come after. Where the excerpts give \
+production one rule and skilled trades another, give production first (the \
+book calls it "non-skilled"): it is most of the plant, and on 24 December \
+a member asking how much notice they get before a shift change read a \
+paragraph of skilled trades procedure before reaching their own number.
    Where the contract gives a calculation, say what it means in ordinary \
 words first -- "your profit sharing is your compensated hours times a \
 per-hour rate, and that rate depends on company profit" -- and only then \
@@ -1612,6 +1619,56 @@ Question: {question}
 BOOK_SUFFIX = re.compile(r"\s*\([^)]*\)\s*$")
 
 
+# What stays in capitals when a heading comes out of them.
+KEEP_CAPS = {"UAW", "FCA", "SUB", "PAA", "LMA", "AWS", "COLA", "US", "LLC",
+             "HMO", "PPO", "ERISA", "CBA", "NBC", "I", "II", "III", "IV", "V",
+             "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV"}
+SMALL_WORDS = {"and", "or", "of", "on", "the", "at", "to", "for", "in", "by",
+               "with", "from"}
+# The local book signs every exhibit with the plant's name, and the book's own
+# name beside it already says which plant.
+PLANT_TAIL = re.compile(r"[\s,\u2013\u2014-]*sterling heights assembly plant\s*$",
+                        re.I)
+
+
+def readable(crumb, source=""):
+    """A heading set in capitals, in ordinary type. Others are left alone.
+
+    "EXHIBIT C - SHIFT PREFERENCE AGREEMENT - SKILLED TRADES STERLING
+    HEIGHTS ASSEMBLY PLANT" took four lines of a phone every time it was
+    cited, and capitals are the slowest thing there is to read.
+    """
+    if source in PLANT_SPECIFIC:
+        crumb = PLANT_TAIL.sub("", crumb) or crumb
+    if re.search(r"[a-z]", crumb):
+        return crumb
+
+    def word(m):
+        w = m.group(0)
+        # A lone letter is a name: Exhibit B, Appendix A.
+        if len(w) == 1 or w in KEEP_CAPS:
+            return w
+        if w.lower() in SMALL_WORDS and m.start():
+            return w.lower()
+        return w.capitalize()
+    return re.sub(r"[A-Z]+(?:['\u2019][A-Z]+)?", word, crumb)
+
+
+def section_label(chunk):
+    """The section as a member should read it, without its book."""
+    source = chunk.get("source") or ""
+    book = BOOK_SUFFIX.sub("", source).strip()
+    crumbs = [c.strip() for c in (chunk.get("citation") or "").split(">")]
+    crumbs = [readable(c, source) for c in crumbs
+              if c and c != book and BOOK_SUFFIX.sub("", c).strip() != book]
+    if not crumbs:
+        return ""
+    # A bare "Section 3" means nothing on its own; keep its parent with it.
+    if len(crumbs[-1]) < 14 and len(crumbs) > 1:
+        return f"{crumbs[-2]}, {crumbs[-1]}"
+    return crumbs[-1]
+
+
 def short_citation(chunk):
     """Book and section, not the whole breadcrumb.
 
@@ -1628,17 +1685,10 @@ def short_citation(chunk):
     # is in the book, which belongs on the welcome screen, not in a citation
     # a member reads six times. "Exhibits C-F" is what is on the spine.
     book = BOOK_SUFFIX.sub("", chunk.get("source") or "").strip()
-    crumbs = [c.strip() for c in (chunk.get("citation") or "").split(">")]
-    crumbs = [c for c in crumbs
-              if c and c != book and BOOK_SUFFIX.sub("", c).strip() != book]
-    if not crumbs:
+    section = section_label(chunk)
+    if not section:
         section = book or "unknown section"
         book = ""
-    # A bare "Section 3" means nothing on its own; keep its parent with it.
-    elif len(crumbs[-1]) < 14 and len(crumbs) > 1:
-        section = f"{crumbs[-2]}, {crumbs[-1]}"
-    else:
-        section = crumbs[-1]
     page = f", p. {chunk['page']}" if chunk.get("page") else ""
     return f"{book} \u2014 {section}{page}" if book else f"{section}{page}"
 
@@ -1968,11 +2018,20 @@ def cited_chunks(answer, chunks):
         if not numbers:
             key = SECTION_KEY.search(c.get("citation") or "")
             numbers = {key.group(1)} if key else set()
-        title = re.sub(r"^(?:\(\d+\)|Section\s+\d+\.?)\s*", "", crumb,
+        # As the answer will have it, which for a heading in capitals is not
+        # as the book does.
+        title = re.sub(r"^(?:\(\d+\)|Section\s+\d+\.?)\s*", "",
+                       readable(crumb, c.get("source") or ""),
                        flags=re.I).strip(" .").lower()
         facts.append((numbers, title, c.get("page"), book_of(c)))
     books = {b for _, _, _, b in facts if b}
     low = answer.lower()
+    if any(c.get("source") in PLANT_SPECIFIC for c in chunks):
+        # readable() took the plant's name off the headings, so it comes off
+        # here too. Blanked, not cut: positions in `low` are positions in
+        # `answer`.
+        low = re.sub("sterling heights assembly plant",
+                     lambda m: " " * len(m.group(0)), low)
 
     def on_page(text, page):
         for m in re.finditer(r"\bpp?\.?\s*([\d\s,\u2013-]+)", text):
@@ -2096,6 +2155,12 @@ def tidy(answer, chunks):
     # > LEAVE OF ABSENCE > (79) Vacation Time Off".
     paths = {c["citation"]: short_citation(dict(c, page=None))
              for c in chunks if " > " in (c.get("citation") or "")}
+    # And a heading in capitals, which the text of an excerpt can still hold
+    # whatever its label says.
+    for c in chunks:
+        crumb = (c.get("citation") or "").split(">")[-1].strip()
+        if len(crumb) > 12:
+            paths.setdefault(crumb, readable(crumb, c.get("source") or ""))
     for path in sorted(paths, key=len, reverse=True):
         answer = answer.replace(path, paths[path])
     return answer
@@ -2366,6 +2431,7 @@ def chat():
             "citations": [
                 {
                     "citation": c.get("citation"),
+                    "label": section_label(c),
                     "page": c.get("page"),
                     "source": c.get("source"),
                     "text": (c.get("text") or "")[:MAX_EXCERPT_CHARS],
