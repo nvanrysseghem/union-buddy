@@ -3254,3 +3254,97 @@ def test_nothing_is_added_to_an_answer_that_left_nothing_out():
         _named("Vacation Time Off", 79),
         _named("Holidays Designated", 95), _named("Payment Schedules", 104)])
     assert "See also" not in out
+
+
+# --- citations as page numbers -----------------------------------------
+
+def _notes(said, chunks):
+    """{the text replaced: [(label, positions)]}"""
+    return {n["text"]: [(x["label"], x["of"]) for x in n["notes"]]
+            for n in load_main().footnotes(said, chunks)}
+
+
+SHIFT_SHOWN = ("(Exhibit B - Shift Preference Agreement - Non-Skilled, p. 8, "
+               "Local 1700 Agreement)")
+
+
+def test_the_citations_on_his_phone_become_page_numbers():
+    """The answers in the screenshots of 24 and 25 December."""
+    said = f"Seven (7) calendar days before the move. {SHIFT_SHOWN}"
+    assert _notes(said, SHIFT_READ) == {SHIFT_SHOWN: [("p. 8", [1])]}
+    table = "(National Agreement \u2014 (104) Payment Schedules, p. 103)"
+    long = ("(National Agreement > LEAVE OF ABSENCE > (79) Vacation Time Off, "
+            "pp. 79-80)")
+    got = _notes(f"| a | b |\n\n{table}\n\nAsk early. {long}", VACATION_READ)
+    assert got == {table: [("p. 103", [1])], long: [("p. 79-80", [0])]}
+
+
+@pytest.mark.parametrize("said, want", [
+    ("(Section 82, Jury Duty, p. 86)", [("p. 86", [7])]),
+    ("(Section 82)", [("p. 86", [7])]),              # the page it starts on
+    ("(Secci\u00f3n 82, p. 86)", [("p. 86", [7])]),
+    ("(Section (104)(e)(ii), p. 104)", [("p. 104", [1])]),
+    ("(National Agreement, Jury Duty, p. 86; Holidays Designated, pp. 93, 95)",
+     [("p. 86", [7]), ("p. 93, 95", [3])]),
+])
+def test_every_shape_of_citation_is_shortened(said, want):
+    assert _notes(f"Yes. {said}", VACATION_READ) == {said: want}
+
+
+@pytest.mark.parametrize("said", [
+    "(82)", "(with pay)", "(vacation time off)", "sixty (60) days",
+    "(unless you volunteer, Section 82, p. 86)",     # says something as well
+    "(Section 82 pays for eight hours)",
+    "(Sections 79, 82 and 95)",                      # three at once
+    "(Section 12)",                                  # two books have one
+    "(Section 82, p. 86; Section 999, p. 4)",        # half of it unknown
+    "(Section 999, p. 4)", "(see p. 400)",
+    "Section 82, Jury Duty, p. 86",
+])
+def test_anything_less_than_certain_stays_as_written(said):
+    got = _notes(f"Well {said} then.", VACATION_READ)
+    assert got == {}
+
+
+def test_the_same_words_for_two_books_are_not_shortened():
+    main = load_main()
+    chunks = [_src("ARTICLE I > Section 3. Eligibility", 9, HEALTH),
+              _src("ARTICLE I > Section 3. Service", 40, "Pension")]
+    said = ("(Exhibit B, Section 3, Eligibility, p. 9) and more (Section 3). "
+            "(Pension, Section 3, Service, p. 40) and more (Section 3).")
+    texts = [n["text"] for n in main.footnotes(said, chunks)]
+    assert "(Section 3)" not in texts and len(texts) == 2
+
+
+def test_the_browser_gets_the_notes_and_every_section_they_open(monkeypatch):
+    main = load_main()
+    monkeypatch.setattr(main, "RATE_PER_MIN", 1000)
+    monkeypatch.setitem(globals(), "VACATION_READ", SHIFT_READ)
+    chunks = [dict(c) for c in SHIFT_READ]
+    monkeypatch.setattr(main, "retrieve", lambda *a, **k: chunks)
+    monkeypatch.setattr(main, "follow_references", lambda c, **k: c)
+    monkeypatch.setattr(main, "available_books", lambda *a: ["x"])
+    monkeypatch.setattr(main, "generate_answer",
+                        lambda *a, **k: f"Seven. {SHIFT_SHOWN}")
+    client = main.app.test_client()
+    got = client.post("/chat", json={"query": "shift?"}).get_json()
+    # The answer itself is whole: it is what gets copied, saved and sent back.
+    assert SHIFT_SHOWN in got["answer"]
+    (note,) = got["footnotes"][0]["notes"]
+    assert note == {"label": "p. 8", "source": LOCAL, "of": [1]}
+    assert all(got["citations"][i]["cited"] for i in note["of"])
+
+    def broken(*a):
+        raise ValueError("no")
+    monkeypatch.setattr(main, "footnotes", broken)
+    got = client.post("/chat", json={"query": "shift?"}).get_json()
+    assert got["footnotes"] == [] and SHIFT_SHOWN in got["answer"]
+
+
+def test_a_pathological_answer_does_not_hang():
+    import time
+    main = load_main()
+    start = time.time()
+    main.footnotes("(" * 3000 + "p. 1" + ")" * 3000 + "(a; " * 2000,
+                   VACATION_READ)
+    assert time.time() - start < 5

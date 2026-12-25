@@ -2098,6 +2098,77 @@ def cited_chunks(answer, chunks):
             if (c.get("source"), c.get("citation")) in keys}
 
 
+PAGES = re.compile(r"\b(?:pages?|pp?\.?)\s*(\d+(?:\s*(?:,|&|and|-|\u2013)\s*\d+)*)",
+                   re.I)
+# Words a citation is made of besides the names in it.
+CITING_WORDS = {"section", "sections", "sec", "letter", "letters", "book",
+                "the", "and", "of", "secci\u00f3n", "secciones", "seccion",
+                "carta", "cartas", "lettre", "lettres", "y", "et"}
+
+
+def footnotes(answer, chunks):
+    """The citations in an answer, each with the section it points at.
+
+    [{"text": "(Local 1700 Agreement, Exhibit B ..., p. 8)",
+      "notes": [{"label": "p. 8", "source": ..., "of": [0, 3]}]}]
+
+    The page puts "p. 8" where the citation was. Written out, they took
+    more of a phone than the answer did, and a member said so on Christmas
+    morning. `of` is positions in `chunks`: what to open when it is tapped.
+
+    Only a bracket that is a citation and nothing else, all of it resolved,
+    each part to one section. Anything short of that stays as written,
+    because swapping it would take words out of the answer.
+    """
+    names = {BOOK_SUFFIX.sub("", c.get("source") or "").strip().lower()
+             for c in chunks} - {""}
+    low = answer.lower()
+    found, spoiled = {}, set()
+    for m in re.finditer(r"\(([^()\n]*(?:\([^()\n]*\)[^()\n]*)*)\)", answer):
+        # "fourteen (14) days", and "the ones designated in (95)", where a
+        # page number would leave the sentence with a hole in it.
+        if m.group(1).strip().isdigit():
+            continue
+        notes, at = [], m.start(1)
+        for part in m.group(1).split(";"):
+            # A book is named once and then taken as read.
+            named = max(((low.rfind(n, 0, at + len(part)), n)
+                         for n in names), default=(-1, ""))
+            lead = (f"{named[1]}. " if 0 <= named[0] < at else "")
+            at += len(part) + 1
+            pages = PAGES.search(part)
+            if not pages and not section_mentions(f"({part})"):
+                break
+            of = sorted(cited_chunks(f"{lead}({part})", chunks))
+            sections = {(chunks[i].get("source"), chunks[i].get("citation"))
+                        for i in of}
+            if len(sections) != 1:
+                break
+            (source, citation), = sections
+            known = set(re.findall(r"\w+", " ".join(
+                [source or "", citation or "", section_label(chunks[of[0]])]
+            ).lower()))
+            rest = set(re.findall(r"\w+", PAGES.sub(" ", part).lower()))
+            # "(b)" and "(ii)" are where in the section, not words.
+            rest -= set(re.findall(r"\(([a-z]|[ivx]+)\)", part.lower()))
+            if rest - known - CITING_WORDS:
+                break
+            page = (re.sub(r"\s+", " ", pages.group(1)) if pages
+                    else chunks[of[0]].get("page"))
+            number = SECTION_KEY.search(citation or "")
+            if not page and not number:
+                break
+            notes.append({"label": f"p. {page}" if page
+                          else f"({number.group(1)})",
+                          "source": source, "of": of})
+        else:
+            text = m.group(0)
+            if found.setdefault(text, notes) != notes:
+                spoiled.add(text)     # same words, two meanings
+    return [{"text": t, "notes": n} for t, n in found.items()
+            if t not in spoiled]
+
+
 def number_names(answer, chunks):
     """Put the section number into a citation that gives only the name.
 
@@ -2472,9 +2543,16 @@ def chat():
             # The answer is worth more than a tidy list under it.
             log(f"Could not match citations: {type(e).__name__}: {e}")
             used = set(range(len(chunks)))
+        try:
+            notes = footnotes(answer, chunks)
+            used |= {i for n in notes for x in n["notes"] for i in x["of"]}
+        except Exception as e:
+            log(f"Could not shorten citations: {type(e).__name__}: {e}")
+            notes = []
         log(f"Cited {len(used)} of {len(chunks)} excerpts")
         return jsonify({
             "answer": answer,
+            "footnotes": notes,
             # The excerpt rides along with the citation so a member can read
             # the clause instead of taking the summary on trust. A citation
             # asks to be believed; the paragraph underneath can be checked,

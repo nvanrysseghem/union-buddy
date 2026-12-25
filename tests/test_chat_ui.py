@@ -231,3 +231,130 @@ def test_it_fits_a_small_phone(page, width):
         assert box["height"] >= 48 and box["x"] + box["width"] <= width
     nav(page, "#nav-updates")
     assert "Local 1700" in page.inner_text(".shelf-sub >> nth=0")
+
+
+# --- citations as page numbers -----------------------------------------
+
+LOCAL, NATIONAL = "Local 1700 Agreement", "National Agreement"
+B8 = "(Exhibit B - Shift Preference - Non-Skilled, p. 8, Local 1700 Agreement)"
+TWO = "(National Agreement, (104) Payment Schedules, p. 102; (95) Holidays, p. 93)"
+
+
+def noted(page, html, answer, notes, cites):
+    """Ask, and get this answer with these footnotes. `html` is what the
+    markdown library makes of the text, given the text."""
+    page.evaluate("f => { window.marked = { parse: eval(f) }; }", html)
+    page.route("**/chat", lambda r: r.fulfill(
+        status=200, content_type="application/json",
+        body=json.dumps({"answer": answer, "footnotes": notes, "citations": [
+            {"id": f"n-{i}", "citation": f"{b} > {s}", "source": b, "page": p,
+             "text": t, "cited": True}
+            for i, (b, s, p, t) in enumerate(cites)]})))
+    page.fill("#user-input", "how much notice")
+    page.press("#user-input", "Enter")
+    page.wait_for_selector(".sources", timeout=9000)
+
+
+PARAS = "t => t.split('\\n\\n').map(p => `<p>${p}</p>`).join('')"
+CITES = [(LOCAL, "Exhibit B", 8, "Seven days."),
+         (NATIONAL, "(104) Payment Schedules", 100, "First page. " * 60),
+         (NATIONAL, "(104) Payment Schedules", 102, "Second page."),
+         (NATIONAL, "(95) Holidays", 93, "The holidays.")]
+NOTES = [{"text": B8, "notes": [{"label": "p. 8", "source": LOCAL,
+                                 "of": [0]}]},
+         {"text": TWO, "notes": [
+             {"label": "p. 102", "source": NATIONAL, "of": [1, 2]},
+             {"label": "p. 93", "source": NATIONAL, "of": [3]}]}]
+
+
+def shift(page):
+    noted(page, PARAS, f"Seven days. {B8}\n\nAnd hours. {TWO}\n\nUnofficial",
+          NOTES, CITES)
+
+
+def test_a_citation_is_a_page_number_and_not_a_line_of_text(page):
+    shift(page)
+    text = page.inner_text(".message.assistant .message-text")
+    assert "Exhibit B" not in text and "Payment Schedules" not in text
+    assert page.locator(".note").all_inner_texts() == ["p. 8", "p. 102",
+                                                       "p. 93"]
+    covers = page.locator(".note .book-cover").evaluate_all(
+        "es => es.map(e => getComputedStyle(e).backgroundColor)")
+    assert covers == ["rgb(152, 1, 45)", "rgb(159, 0, 58)", "rgb(159, 0, 58)"]
+    assert "Local 1700 Agreement, p. 8" in page.get_attribute(
+        ".note >> nth=0", "aria-label")
+    assert page.evaluate(FAINT) == []
+
+
+def test_tapping_one_opens_the_clause_under_that_sentence(page):
+    shift(page)
+    page.click(".note >> nth=0")
+    panel = page.locator(".note-text")
+    assert panel.count() == 1
+    assert panel.evaluate("e => e.previousElementSibling.textContent"
+                          ).startswith("Seven days.")
+    said = panel.inner_text()
+    assert "Local 1700 Agreement" in said and "Exhibit B" in said
+    assert "Seven days." in said
+    assert page.evaluate(FAINT) == []
+    # Another one replaces it, and opens at the page that was cited.
+    page.click(".note >> nth=1")
+    assert panel.count() == 1 and "Payment Schedules" in panel.inner_text()
+    seen = panel.evaluate("""p => { const h = p.querySelector('[data-page="102"]')
+        .getBoundingClientRect(), b = p.getBoundingClientRect();
+        return h.top >= b.top - 1 && h.bottom <= b.bottom + 1; }""")
+    assert seen
+    # The same one again shuts it.
+    page.click(".note >> nth=1")
+    assert panel.count() == 0
+    assert page.locator(".note[aria-expanded=true]").count() == 0
+
+
+def test_copy_and_reports_still_have_the_whole_citation(page):
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    shift(page)
+    page.click(".note >> nth=0")
+    page.click(".copy-btn")
+    page.wait_for_selector(".toast.show")
+    got = page.evaluate("navigator.clipboard.readText()")
+    assert f"Seven days. {B8}\n\nAnd hours. {TWO}" in got
+    assert "Read the section" not in got and got.count("Seven days.") == 1
+    sent = []
+    page.route("**/feedback", lambda r: (sent.append(r.request.post_data_json),
+                                         r.fulfill(json={"ok": True})))
+    page.click(".feedback-btn")
+    page.click("[data-rating='2']")
+    page.click("#submit-feedback")
+    page.wait_for_timeout(300)
+    assert B8 in sent[0]["answer"]
+
+
+def test_a_note_in_a_list_opens_inside_its_own_bullet(page):
+    noted(page, "t => `<ul><li>${t}</li><li>other</li></ul>`",
+          f"Seven days. {B8}", NOTES[:1], CITES[:1])
+    page.click(".note")
+    assert page.locator("li").filter(has_text="Seven days.").locator(
+        ".note-text").count() == 1
+
+
+def test_an_answer_with_no_footnotes_is_shown_as_written(page):
+    noted(page, PARAS, f"Seven days. {B8}", [], CITES[:1])
+    assert B8 in page.inner_text(".message.assistant .message-text")
+    assert page.locator(".note").count() == 0
+
+
+def test_a_saved_chat_reopens_with_its_citations_written_out(page):
+    """The clauses are not saved, so there would be nothing to open."""
+    shift(page)
+    nav(page, "#new-chat")
+    page.evaluate("document.querySelector('#recent-chats .rail-item').click()")
+    page.wait_for_selector(".message.assistant")
+    assert B8 in page.inner_text(".message.assistant .message-text")
+
+
+def test_notes_fit_a_small_phone(page):
+    page.set_viewport_size({"width": 320, "height": 640})
+    shift(page)
+    page.click(".note >> nth=1")
+    chat = "document.getElementById('chat')"
+    assert page.evaluate(f"{chat}.scrollWidth <= {chat}.clientWidth")

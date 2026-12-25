@@ -411,7 +411,7 @@ document.addEventListener('DOMContentLoaded', () => {
       { text: 'What are my vacation hours after 15 years?' },
       { text: 'Which days are paid holidays this year?' },
       { text: 'How do I file a grievance?' },
-      { text: 'How much notice before my shift changes?' },
+      { text: 'How much notice before a shift preference move?' },
       { text: 'What counts as my immediate family?' }
     ];
 
@@ -794,10 +794,21 @@ document.addEventListener('DOMContentLoaded', () => {
               <i class="fa-regular fa-flag" aria-hidden="true"></i><span>Was this right?</span>
             </button>`;
 
+  // An answer with its citations written out again and any clause opened
+  // among the words taken away. On screen "p. 8" is a button; in a text to
+  // a committeeperson it has to say which book.
+  const written = (shown) => {
+    const root = shown.cloneNode(true);
+    root.querySelectorAll('.note-text').forEach(n => n.remove());
+    root.querySelectorAll('.notes').forEach(n => n.replaceWith(n.dataset.full));
+    return root;
+  };
+
   // An answer as a text message. textContent ran a table's cells together
   // down the page with nothing saying which hours were which, and that is
   // the part a member most wants to send somebody.
-  const asText = (root) => {
+  const asText = (shown) => {
+    const root = written(shown);
     const flat = (n) => n.textContent.replace(/\s+/g, ' ').trim();
     const out = [];
     const walk = (node) => {
@@ -856,7 +867,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (btn.classList.contains('feedback-btn')) {
       openFeedbackModal({
         question: questionFor(msg),
-        answer: msg.querySelector('.message-text').textContent.trim()
+        answer: written(msg.querySelector('.message-text')).textContent.trim()
       });
     } else if (btn.classList.contains('share-btn')) {
       try {
@@ -875,8 +886,77 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   };
 
+  // Citations go through the markdown as single private-use characters
+  // around a number, and come out as buttons. Matched before the markdown
+  // is rendered, so nothing it does to the text can hide one.
+  const markNotes = (text, notes) => notes.reduce((t, n, i) =>
+    t.split(n.text).join(`\uE000${i}\uE001`), text);
+  const placeNotes = (root, notes) => {
+    if (!notes.length) return;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    while (walker.nextNode()) {
+      if (walker.currentNode.data.includes('\uE000')) nodes.push(walker.currentNode);
+    }
+    nodes.forEach(node => {
+      const parts = node.data.split(/\uE000(\d+)\uE001/);
+      node.replaceWith(...parts.map((part, i) => {
+        if (i % 2 === 0) return part;
+        const span = document.createElement('span');
+        span.className = 'notes';
+        span.dataset.full = notes[part].text;
+        notes[part].notes.forEach(n => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'note';
+          b.dataset.of = n.of.join(' ');
+          b.dataset.page = (/\d+/.exec(n.label) || [''])[0];
+          b.setAttribute('aria-expanded', 'false');
+          b.setAttribute('aria-label',
+            `${window.unionBooks.named(n.source)}, ${n.label}. Read the section`);
+          b.append(window.unionBooks.cover(n.source), n.label);
+          span.appendChild(b);
+        });
+        return span;
+      }));
+    });
+  };
+
+  // The clause opens under the sentence it backs up, so checking it does
+  // not cost a member their place. One at a time, and a second tap shuts it.
+  const handleNote = (e) => {
+    const note = e.target.closest('.note');
+    const msg = note && note.closest('.message');
+    if (!msg) return;
+    const wasOpen = note.getAttribute('aria-expanded') === 'true';
+    msg.querySelectorAll('.note-text').forEach(n => n.remove());
+    msg.querySelectorAll('.note').forEach(
+      n => n.setAttribute('aria-expanded', 'false'));
+    const [first] = note.dataset.of.split(' ');
+    const box = [...msg.querySelectorAll('.source-detail')].find(
+      d => d.dataset.of.split(' ').includes(first));
+    if (wasOpen || !box) return;
+
+    const panel = box.querySelector('.source-text').cloneNode(true);
+    panel.classList.add('note-text');
+    const title = document.createElement('div');
+    title.className = 'note-title';
+    title.append(window.unionBooks.tag(box.dataset.book), box.dataset.section);
+    panel.prepend(title);
+    window.unionBooks.paint(panel, box.dataset.book);
+    const item = note.closest('li');
+    if (item) item.appendChild(panel);
+    else (note.closest('table') || note.closest('p') || note.parentNode).after(panel);
+    note.setAttribute('aria-expanded', 'true');
+    // Straight to the page that was cited, when the section starts earlier.
+    const at = panel.querySelector(`[data-page="${note.dataset.page}"]`);
+    if (at && at !== panel.querySelector('[data-page]')) {
+      panel.scrollTop = at.offsetTop - panel.offsetTop - 8;
+    }
+  };
+
   const appendMessage = (sender, text, isStreaming = false,
-                         extraClass = '') => {
+                         extraClass = '', notes = []) => {
     if (!chat) return;
     
     // Remove welcome screen if present
@@ -935,7 +1015,8 @@ document.addEventListener('DOMContentLoaded', () => {
         // old code logged and rendered nothing, so the member got an empty
         // bubble where the contract should be. Plain text beats silence.
         if (typeof marked !== 'undefined') {
-          content.innerHTML = marked.parse(noTags(text));
+          content.innerHTML = marked.parse(noTags(markNotes(text, notes)));
+          placeNotes(content, notes);
           outward(content);
         } else {
           content.textContent = text;
@@ -1321,6 +1402,10 @@ document.addEventListener('DOMContentLoaded', () => {
       // Plain <details>, so it reads correctly to a screen reader.
       const box = document.createElement('details');
       box.className = 'source-detail';
+      // What a page number in the answer finds this by.
+      box.dataset.of = parts.map(p => citations.indexOf(p)).join(' ');
+      box.dataset.book = it.book;
+      box.dataset.section = it.section;
       box.open = items.size === 1;   // one tap, when there is only one to read
       const sum = document.createElement('summary');
       sum.className = 'source';
@@ -1334,6 +1419,7 @@ document.addEventListener('DOMContentLoaded', () => {
           const at = document.createElement('div');
           at.className = 'source-book';
           at.textContent = `Page ${p.page}`;
+          at.dataset.page = p.page;
           body.appendChild(at);
           page = p.page;
         }
@@ -1357,7 +1443,8 @@ document.addEventListener('DOMContentLoaded', () => {
   // never mistakes one for a clause. Anything else renders as usual.
   const classFor = (kind) => (kind === 'plant_info' ? 'plant-info' : '');
 
-  const simulateStreamingResponse = async (response, citations, kind) => {
+  const simulateStreamingResponse = async (response, citations, kind,
+                                           notes = []) => {
     isGenerating = true;
     toggleSendButton(isGenerating);
 
@@ -1376,7 +1463,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!isGenerating) break; // Allow stopping generation
       
       const paragraph = paragraphs.slice(0, i + 1).join('\n\n');
-      appendMessage('assistant', paragraph, true, extra);
+      appendMessage('assistant', paragraph, true, extra, notes);
       
       // Random delay between paragraphs
       await new Promise(resolve => setTimeout(resolve, 300 + Math.random() * 500));
@@ -1470,7 +1557,8 @@ document.addEventListener('DOMContentLoaded', () => {
         // Kept so the next turn can hand them back if it only asks to
         // reword this answer. Replaced every turn, never accumulated.
         lastCitations = Array.isArray(data.citations) ? data.citations : [];
-        simulateStreamingResponse(data.answer, data.citations, data.kind);
+        simulateStreamingResponse(data.answer, data.citations, data.kind,
+          Array.isArray(data.footnotes) ? data.footnotes : []);
       } else {
         console.warn('No answer in API response, using fallback response');
         const fallbackResponse = "I apologize, but I couldn't retrieve information from the contract database. Please try again later or contact your union representative for immediate assistance.";
@@ -1539,6 +1627,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     
     if (chat) chat.addEventListener('click', handleAnswerAction);
+    if (chat) chat.addEventListener('click', handleNote);
 
     // Feedback modal close button
     if (closeFeedbackModalButton) {
