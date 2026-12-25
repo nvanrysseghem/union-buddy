@@ -30,6 +30,17 @@ Other modes: `./check tests`, `./check context "question"`, `./check section 79`
 `./check probe`, `./check --answers`. Each kind keeps its last run, as in
 `~/.check-phrasing.log`, and `~/.check.log` is the latest of any kind.
 
+## What members say about the answers (Cloud Shell)
+
+```
+./check feedback             # reports nobody has dealt with
+./check feedback done k3fz   # dealt with, stop listing it
+```
+
+These come from "Was this right?" under an answer. No names, deleted after 180 days,
+and never written to a log. A report that turns out to be a wrong answer belongs in
+`eval_questions.json`, so it can't come back.
+
 ## Podcast episodes (Cloud Shell)
 
 The Pi drafts new episodes every six hours and never publishes one.
