@@ -891,25 +891,32 @@ button.rail-head {
   color: var(--steel-dim);
 }
 
-/* Where the answer came from. The citation is the point of the product,
-   so it gets its own line rather than hiding inside the prose. */
-.sources {
+/* The clauses behind the answer. One line until somebody wants them: the
+   footnotes have already said which sections and which pages. */
+.sources { margin-top: 8px; border-top: 1px solid var(--page-edge); }
+.sources-open {
+  min-height: 48px;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  margin-top: 11px;
-  padding: 11px 0 3px;
-  border-top: 1px solid var(--page-edge);
+  gap: 9px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+  color: var(--ink-soft);
 }
-
-.sources-label {
-  font-size: .72rem;
-  font-weight: 600;
-  letter-spacing: .04em;
-  color: var(--note);
-  margin-right: 2px;
+.sources-open::-webkit-details-marker { display: none; }
+.sources-open::after {
+  content: "\203a";
+  margin-left: auto;
+  padding: 0 4px;
+  font-size: 1.25rem;
+  transition: transform .18s ease;
 }
+.sources[open] > .sources-open::after { transform: rotate(90deg); }
+.sources-open:focus-visible { outline: 2px solid var(--union); outline-offset: 2px; }
+.sources-covers { display: flex; gap: 4px; }
+.sources-covers:empty { display: none; }
+.sources-label { font-size: .9rem; font-weight: 600; }
 
 .source-group {
   flex-basis: 100%;
@@ -919,7 +926,7 @@ button.rail-head {
   margin-bottom: 5px;
 }
 
-/* A book's name with its cover beside it. */
+/* A book's name with its cover beside it, and the cover by itself. */
 .book-tag {
   flex-basis: 100%;
   display: flex;
@@ -931,7 +938,7 @@ button.rail-head {
   line-height: 1.35;
   color: var(--ink-soft);
 }
-.book-tag::before {
+.book-tag::before, .book-cover {
   content: "";
   flex: none;
   width: 13px;
@@ -997,9 +1004,13 @@ summary.source:focus-visible {
   max-height: 22rem;
   overflow-y: auto;
 }
-.source-text p { margin: 0; white-space: pre-wrap; }
+.source-text p { margin: 0 0 .8em; white-space: pre-wrap; }
+.source-text > :last-child { margin-bottom: 0; }
+.source-text table { width: 100%; margin: 0 0 .8em; border-collapse: collapse; }
+.source-text td { padding: 5px 8px 5px 0; border-top: 1px solid var(--page-edge); vertical-align: top; }
+.source-text .source-cut { font-style: italic; }
 .source-book {
-  margin-bottom: 7px;
+  margin: 0 0 7px;
   font-size: .72rem;
   font-weight: 600;
   letter-spacing: .03em;

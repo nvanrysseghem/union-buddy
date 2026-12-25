@@ -37,11 +37,18 @@
     paint(el, source);
     return el;
   };
+  // The cover alone, for where the name is said some other way.
+  const cover = (source) => {
+    const el = document.createElement('span');
+    el.className = 'book-cover';
+    paint(el, source);
+    return el;
+  };
   const paint = (el, source) => {
     const { color, trim } = BOOKS[source] || {};
     if (color) el.style.setProperty('--book-cover', color);
     if (trim) el.style.setProperty('--book-trim', trim);
   };
 
-  window.unionBooks = { named, tag, paint };
+  window.unionBooks = { named, tag, cover, paint };
 }());

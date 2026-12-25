@@ -1198,6 +1198,43 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   
   // Simulate streaming text (in a real app, you'd use a proper streaming API)
+  // Ids are "<book>-00042" and count through the book. Without them, by page.
+  const inBookOrder = (parts) => [...parts].sort((a, b) =>
+    (a.id && b.id ? a.id.localeCompare(b.id) : (a.page || 0) - (b.page || 0)));
+
+  // Contract text, exactly as the book has it: textContent, never innerHTML.
+  // A table comes from the index with its columns marked by pipes, so it is
+  // drawn as one. Excerpts overlap by a paragraph, and `before` is the last
+  // one's, so the overlap is not printed twice.
+  const addClause = (body, text, before) => {
+    const paras = text.split(/\n\s*\n/).map(t => t.trim()).filter(Boolean);
+    let skip = 0;
+    for (let n = Math.min(before.length, paras.length); n > 0; n -= 1) {
+      if (before.slice(-n).join('\n\n') === paras.slice(0, n).join('\n\n')) {
+        skip = n;
+        break;
+      }
+    }
+    paras.slice(skip).forEach(para => {
+      const lines = para.split('\n');
+      if (lines.length > 1 && lines.every(l => /^\s*\|.*\|\s*$/.test(l))) {
+        const table = document.createElement('table');
+        lines.filter(l => !/^[\s|:-]+$/.test(l)).forEach(l => {
+          const tr = table.insertRow();
+          l.trim().slice(1, -1).split('|').forEach(cell => {
+            tr.insertCell().textContent = cell.trim();
+          });
+        });
+        body.appendChild(table);
+        return;
+      }
+      const p = document.createElement('p');
+      p.textContent = para;
+      body.appendChild(p);
+    });
+    return paras;
+  };
+
   const renderCitations = (citations) => {
     if (!Array.isArray(citations) || !citations.length) return;
     const content = document.querySelector('.message.assistant:last-child .message-content');
@@ -1210,28 +1247,43 @@ document.addEventListener('DOMContentLoaded', () => {
     const cited = citations.filter(c => c && c.cited);
     const list = cited.length ? cited : citations;
 
-    // One chip per section, in the order retrieval ranked them.
-    const seen = new Set();
-    const items = [];
+    // One entry per section, holding every piece of it the answer had. A
+    // long section is several excerpts, and opening whichever one the
+    // search met first showed page 104 to a member sent to page 102.
+    const items = new Map();
     list.forEach(c => {
       const section = (c && c.label)
         || ((c && c.citation) || '').split('>').pop().trim();
+      if (!section) return;
       // By book as well: two books can each have a "Section 3. Eligibility".
-      const key = ((c && c.source) || '') + '|' + section;
-      if (!section || seen.has(key)) return;
-      seen.add(key);
-      items.push({ section: section, page: c.page,
-                   book: (c && c.source) || '', text: (c && c.text) || '' });
+      const key = (c.source || '') + '|' + section;
+      if (!items.has(key)) {
+        items.set(key, { section: section, book: c.source || '', parts: [] });
+      }
+      items.get(key).parts.push(c);
     });
-    if (!items.length) return;
+    if (!items.size) return;
 
-    const wrap = document.createElement('div');
+    // Shut, and one line, because the answer has already named every section
+    // and page in its footnotes. What this adds is the words themselves, for
+    // the member who wants to read them.
+    const wrap = document.createElement('details');
     wrap.className = 'sources';
+    const open = document.createElement('summary');
+    open.className = 'sources-open';
+    const covers = document.createElement('span');
+    covers.className = 'sources-covers';
+    covers.setAttribute('aria-hidden', 'true');
+    new Set([...items.values()].map(it => it.book)).forEach(book => {
+      if (book) covers.appendChild(window.unionBooks.cover(book));
+    });
     const label = document.createElement('span');
     label.className = 'sources-label';
-    label.textContent = !cited.length ? 'Sections I looked at'
-      : items.length === 1 ? 'Source' : 'Sources';
-    wrap.appendChild(label);
+    label.textContent = !cited.length ? 'See what I looked at'
+      : items.size === 1 ? 'Read the section'
+        : `Read the ${Math.min(items.size, 8)} sections`;
+    open.append(covers, label);
+    wrap.appendChild(open);
 
     // Under the book each came from, in the book's own colour. A section
     // number means nothing until you know which book to open.
@@ -1252,39 +1304,48 @@ document.addEventListener('DOMContentLoaded', () => {
     // Up to eight: a cross-referenced section is appended after the five
     // the search returned, and those are exactly the ones a member could
     // not have found on their own. Cutting the list at four hid them.
-    items.slice(0, 8).forEach(function (it) {
-      // A chip that carries the clause is a button, not a label: a citation
-      // asks to be believed, the paragraph under it can be checked. Plain
-      // <details> so it works with no JS and reads correctly to a screen
-      // reader; the chip stays a chip when there is no text behind it.
-      if (!it.text) {
+    [...items.values()].slice(0, 8).forEach(it => {
+      const parts = inBookOrder(it.parts);
+      const pages = parts.map(p => p.page).filter(Boolean);
+      const first = Math.min(...pages);
+      const last = Math.max(...pages);
+      const title = it.section + (!pages.length ? ''
+        : ` \u00b7 p.${first}${last > first ? `\u2013${last}` : ''}`);
+      if (!parts.some(p => p.text)) {
         const chip = document.createElement('span');
         chip.className = 'source';
-        chip.textContent = it.page ? it.section + ' \u00b7 p.' + it.page : it.section;
+        chip.textContent = title;
         shelfFor(it.book).appendChild(chip);
         return;
       }
+      // Plain <details>, so it reads correctly to a screen reader.
       const box = document.createElement('details');
       box.className = 'source-detail';
+      box.open = items.size === 1;   // one tap, when there is only one to read
       const sum = document.createElement('summary');
       sum.className = 'source';
-      sum.textContent = it.page ? it.section + ' \u00b7 p.' + it.page : it.section;
-      box.appendChild(sum);
+      sum.textContent = title;
       const body = document.createElement('div');
       body.className = 'source-text';
-      if (it.book) {
-        const bk = document.createElement('div');
-        bk.className = 'source-book';
-        const book = window.unionBooks.named(it.book);
-        bk.textContent = it.page ? book + ', page ' + it.page : book;
-        body.appendChild(bk);
-      }
-      const para = document.createElement('p');
-      // textContent, never innerHTML: this is contract text straight from
-      // the index and it is shown exactly as the book has it.
-      para.textContent = it.text;
-      body.appendChild(para);
-      box.appendChild(body);
+      let page = null;
+      let before = [];
+      parts.forEach(p => {
+        if (p.page && p.page !== page) {
+          const at = document.createElement('div');
+          at.className = 'source-book';
+          at.textContent = `Page ${p.page}`;
+          body.appendChild(at);
+          page = p.page;
+        }
+        before = addClause(body, p.text || '', before);
+        if (p.cut) {
+          const more = document.createElement('p');
+          more.className = 'source-cut';
+          more.textContent = 'There is more on this page in the book.';
+          body.appendChild(more);
+        }
+      });
+      box.append(sum, body);
       shelfFor(it.book).appendChild(box);
     });
     content.appendChild(wrap);

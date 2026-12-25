@@ -179,7 +179,14 @@ def test_sources_sit_under_their_book_in_its_colour(page):
              "text": "The words.", "cited": True} for b, s, p in cites]})))
     page.fill("#user-input", "how much vacation do I get")
     page.press("#user-input", "Enter")
-    page.wait_for_selector(".source-group", timeout=9000)
+    page.wait_for_selector(".sources", timeout=9000)
+    # Shut, it is one line with the four covers on it.
+    cover = "e => getComputedStyle(e).backgroundColor"
+    assert page.locator(".sources-covers .book-cover").evaluate_all(
+        f"es => es.map({cover})") == [
+        "rgb(159, 0, 58)", "rgb(3, 83, 107)", "rgb(152, 1, 45)",
+        "rgba(0, 0, 0, 0)"]
+    page.click(".sources-open")
     groups = page.locator(".source-group")
     assert groups.locator(".book-tag").all_inner_texts() == [
         "National Agreement", "Letters, Memoranda and Agreements (LMA)",
@@ -200,9 +207,52 @@ def test_sources_sit_under_their_book_in_its_colour(page):
     # red, which would say National Agreement whatever it was.
     groups.nth(1).locator("summary").click()
     text = groups.nth(1).locator(".source-text")
-    assert "Letters, Memoranda" in text.inner_text()
+    assert text.inner_text().split("\n")[0] == "Page 120"
     assert text.evaluate("e => getComputedStyle(e).borderLeftColor") == \
         "rgb(3, 83, 107)"
     assert groups.nth(1).locator("summary").evaluate(
         "e => getComputedStyle(e).backgroundColor") == "rgb(20, 22, 26)"
     assert page.evaluate(FAINT) == []
+
+
+def cite(page, *parts):
+    """An answer citing one section made of these (id, page, text, cut)."""
+    page.route("**/chat", lambda r: r.fulfill(
+        status=200, content_type="application/json",
+        body=json.dumps({"answer": "An answer.", "citations": [
+            {"id": i, "citation": "National Agreement > (104) Schedules",
+             "source": "National Agreement", "page": p, "text": t,
+             "cut": cut, "cited": True} for i, p, t, cut in parts]})))
+    page.fill("#user-input", "how much vacation do I get")
+    page.press("#user-input", "Enter")
+    page.wait_for_selector(".sources", timeout=9000)
+    page.click(".sources-open")
+    return page.locator(".source-text")
+
+
+def test_a_section_opens_whole_and_in_the_books_order(page):
+    """Footnotes said pages 102 and 103; the button opened page 104, the
+    piece the search happened to meet first."""
+    text = cite(page,
+                ("n-9", 104, "Last rule.", False),
+                ("n-7", 102, "Seam.\n\n|  |  |\n| --- | --- |\n"
+                             "| 26 or more | 100% |\n| 25 | 96% |", False),
+                ("n-6", 100, "First rule.\n\nSeam.", False),
+                ("n-8", 102, "Middle rule.", True))
+    # The only section, so already open.
+    assert text.is_visible()
+    assert "p.100\u2013104" in page.inner_text("summary.source")
+    assert text.locator("div, p, tr").all_inner_texts() == [
+        "Page 100", "First rule.", "Seam.",
+        "Page 102", "26 or more\t100%", "25\t96%", "Middle rule.",
+        "There is more on this page in the book.",
+        "Page 104", "Last rule."]
+    assert page.evaluate(FAINT) == []
+
+
+def test_contract_text_is_never_markup(page):
+    text = cite(page, ("n-1", 5, "<img src=x>\n\n| <b>a</b> | b |\n"
+                                 "| c | d |", False))
+    assert "<img src=x>" in text.inner_text() and "<b>a</b>" in \
+        text.inner_text()
+    assert text.locator("img, b").count() == 0

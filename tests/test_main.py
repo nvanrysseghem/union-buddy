@@ -3174,3 +3174,14 @@ def test_a_numbered_section_after_a_local_heading_is_still_told_apart():
               _src("ARTICLE I > Section 3. Service", 9, "Pension")]
     said = f"Notice. ({SHIFT_B}, p. 8) Benefits. (Section 3, Service)"
     assert main.cited_chunks(said, chunks) == {0, 2}
+
+
+def test_a_long_excerpt_is_marked_as_cut(monkeypatch):
+    main = load_main()
+    long = dict(VACATION_READ[0], text="x" * (main.MAX_EXCERPT_CHARS + 1))
+    monkeypatch.setitem(globals(), "VACATION_READ", [long, VACATION_READ[1]])
+    sent = _ask(main, monkeypatch, "Yes.")
+    assert [c["cut"] for c in sent] == [True, False]
+    assert sent[0]["id"] == long["id"]
+    # Room for the longest table in the book, (95) at 3,758.
+    assert main.MAX_EXCERPT_CHARS >= 3758

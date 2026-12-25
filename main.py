@@ -71,9 +71,10 @@ NEIGHBORS = int(os.environ.get("NEIGHBOR_COUNT", "6"))
 # budget to spend. A contract question is a sentence; 1000 characters is
 # generous for one and refuses a pasted book.
 MAX_QUERY_CHARS = int(os.environ.get("MAX_QUERY_CHARS", "1000"))
-# Long enough for a whole clause or a rate table, short enough that five of
-# them do not make the reply unwieldy on a phone.
-MAX_EXCERPT_CHARS = int(os.environ.get("MAX_EXCERPT_CHARS", "2500"))
+# Long enough for the longest table there is, which is (95)'s holidays at
+# 3,758. It was 2,500, which cut that list off in the middle of 2026 with
+# nothing to say so; anything longer now goes out marked as cut.
+MAX_EXCERPT_CHARS = int(os.environ.get("MAX_EXCERPT_CHARS", "4000"))
 RATE_PER_MIN = int(os.environ.get("RATE_LIMIT_PER_MINUTE", "12"))
 # The plants this serves are on Eastern time; "today" should mean their today.
 PLANT_TZ = ZoneInfo(os.environ.get("PLANT_TIMEZONE", "America/Detroit"))
@@ -2430,11 +2431,13 @@ def chat():
             # next question is about this answer. `cited` is which to show.
             "citations": [
                 {
+                    "id": c.get("id"),
                     "citation": c.get("citation"),
                     "label": section_label(c),
                     "page": c.get("page"),
                     "source": c.get("source"),
                     "text": (c.get("text") or "")[:MAX_EXCERPT_CHARS],
+                    "cut": len(c.get("text") or "") > MAX_EXCERPT_CHARS,
                     "cited": i in used,
                 }
                 for i, c in enumerate(chunks)

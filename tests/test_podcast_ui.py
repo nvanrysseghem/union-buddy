@@ -316,6 +316,10 @@ def _sources(page, cites):
     page.press("#user-input", "Enter")
     page.wait_for_selector(".message.assistant .sources", timeout=8000)
     last = page.locator(".message.assistant").last
+    # One line until it is opened: the footnotes already name the sections.
+    assert last.locator(".sources").bounding_box()["height"] <= 52
+    assert not last.locator(".source").first.is_visible()
+    last.locator(".sources-open").evaluate("e => e.click()")
     return (last.locator(".sources-label").inner_text().lower(),
             last.locator(".source").all_inner_texts())
 
@@ -324,21 +328,21 @@ def test_only_cited_sections_are_listed_as_sources(page):
     label, chips = _sources(page, [
         ("National Agreement", "(79) Vacation Time Off", True),
         ("National Agreement", "(82) Jury Duty", False)])
-    assert label == "source" and len(chips) == 1 and "(79)" in chips[0]
+    assert label == "read the section" and len(chips) == 1 and "(79)" in chips[0]
 
 
 def test_an_answer_that_cites_nothing_does_not_claim_sources(page):
     label, chips = _sources(page, [
         ("National Agreement", "(79) Vacation Time Off", False),
         ("National Agreement", "(82) Jury Duty", False)])
-    assert label == "sections i looked at" and len(chips) == 2
+    assert label == "see what i looked at" and len(chips) == 2
 
 
 def test_the_same_section_name_in_two_books_is_two_sources(page):
     label, chips = _sources(page, [
         ("Exhibit A", "Section 3. Eligibility", True),
         ("Exhibit B", "Section 3. Eligibility", True)])
-    assert label == "sources" and len(chips) == 2
+    assert label == "read the 2 sections" and len(chips) == 2
 
 
 def test_a_follow_up_carries_the_sections_that_were_not_shown(page):
