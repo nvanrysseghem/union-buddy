@@ -41,6 +41,20 @@ These come from "Was this right?" under an answer. No names, deleted after 180 d
 and never written to a log. A report that turns out to be a wrong answer belongs in
 `eval_questions.json`, so it can't come back.
 
+## How much it gets used (Cloud Shell)
+
+```
+./check usage                # the last 30 days; ./check usage 7 for a week
+```
+
+Daily totals from `usage.py`: questions, plants, languages, sections. No row for a
+question or a person. Google Analytics (`counting.js`) is separate and only sees which
+screens were opened. "Count my visits" on the Privacy page turns both off in that
+browser, so turn it off on any phone or computer used for testing.
+
+If any of this changes, or what is logged or kept does, change the Privacy page in
+`index.html` too.
+
 ## Podcast episodes (Cloud Shell)
 
 The Pi drafts new episodes every six hours and never publishes one.

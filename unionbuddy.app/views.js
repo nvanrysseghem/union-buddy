@@ -4,7 +4,8 @@
 // Each of these used to carry its own list of what to hide, and every new
 // screen meant finding all the others' lists. Here a screen is one line.
 
-const SCREENS = { 'nav-timeoff': 'timeoff', 'nav-stub': 'stub' };
+const SCREENS = { 'nav-timeoff': 'timeoff', 'nav-stub': 'stub',
+                  'nav-privacy': 'privacy' };
 // These show themselves, in script.js, updates.js and room.js.
 const OTHERS = ['nav-contract', 'nav-room', 'nav-updates'];
 
@@ -34,6 +35,9 @@ document.addEventListener('click', (e) => {
   const door = e.target.closest('[data-open]');
   if (door) byId(door.dataset.open)?.click();
 });
+
+// unionbuddy.app/#privacy, for anywhere that asks for the address of one.
+if (location.hash === '#privacy') byId('nav-privacy').click();
 
 // Put a question in the chat from another screen. If an answer is still
 // arriving the button there means "stop", so the question waits in the box.

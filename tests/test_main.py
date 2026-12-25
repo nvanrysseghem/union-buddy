@@ -2938,8 +2938,12 @@ def test_nobodys_pay_reaches_the_log(monkeypatch):
     main = load_main()
     said = []
     monkeypatch.setattr(main, "log", lambda *a, **k: said.append(str(a)))
+    coll = FakeCollection()
+    main.db = fake_db(coll)
     client = main.app.test_client()
     client.post("/stub-check", json=STUB_FORM)
+    # Counted, and the count is all that is written.
+    assert [sorted(row) for _, row in coll.written] == [["day", "stubs"]]
     client.post("/stub-check", json=dict(STUB_FORM, rate="abc"))
 
     def broken(*a):

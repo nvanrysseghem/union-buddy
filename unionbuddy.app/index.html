@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#10293C" />
   <meta name="color-scheme" content="dark" />
   <title>Union Buddy | UAW&ndash;Stellantis contract answers (unofficial)</title>
-  <link rel="stylesheet" href="styles.css?v=20261225b" />
+  <link rel="stylesheet" href="styles.css?v=20261225c" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap" rel="stylesheet">
@@ -200,6 +200,7 @@
           <button class="language-btn" data-lang="es">ES</button>
           <button class="language-btn" data-lang="fr">FR</button>
         </div>
+        <a href="#" id="nav-privacy" class="quiet-link">Privacy</a>
       </div>
     </nav>
     
@@ -390,6 +391,97 @@
         </div>
       </section>
 
+      <!-- What is said here has to stay true of the code: main.py's log and
+           feedback, usage.py, counting.js, stub.js and firestore.rules. -->
+      <section class="shelf" id="privacy" hidden>
+        <header class="shelf-head">
+          <h2 class="shelf-title">Privacy</h2>
+          <p class="shelf-sub">What Union Buddy keeps, who else sees it, and
+            for how long. Last changed December 25, 2026.</p>
+        </header>
+        <div class="shelf-body">
+          <div class="off-card words">
+            <h3>In short</h3>
+            <p>You don't need a name or an account to ask a question. There
+              are no ads, and nothing about you is sold. Your pay stub numbers
+              are never saved.</p>
+            <label class="count-me"><input type="checkbox" id="count-me" checked>
+              <span>Count my visits
+                <small>Turn this off and this browser is left out of every
+                  count described below.</small></span></label>
+          </div>
+          <div class="off-card words">
+            <h3>When you ask a question</h3>
+            <p>Your question, your plant, your language and the last few
+              messages go to our server. The question and those messages then
+              go to OpenAI, the company whose AI writes the answer. OpenAI can
+              keep them for up to 30 days to check for misuse, or longer if
+              the law requires it.</p>
+            <p>Our server's log keeps the start of your question and your
+              plant, so a wrong answer can be traced and fixed. Google hosts
+              the site, and its log keeps the internet address each request
+              came from. Both logs are deleted after 30 days.</p>
+            <p>Your recent conversations are saved in your own browser, up to
+              20 of them. Clearing this site's data in your browser removes
+              them.</p>
+            <p><b>Leave out names, C-IDs and medical details.</b> The contract
+              answer is the same without them.</p>
+          </div>
+          <div class="off-card words">
+            <h3>Check my pay stub</h3>
+            <p>A PDF is read on your own phone or computer and is never
+              uploaded. The numbers go to our server to be checked, and are
+              gone when the answer comes back. They are not saved or
+              logged.</p>
+          </div>
+          <div class="off-card words">
+            <h3>When you say an answer was right or wrong</h3>
+            <p>We keep the question, the answer, what you wrote, your plant
+              and your language for 180 days. Your name isn't asked for or
+              kept.</p>
+          </div>
+          <div class="off-card words">
+            <h3>Member chat</h3>
+            <p>This is the one part that knows who you are. You sign in with
+              Google, and we keep the name and email on that account. Approved
+              members can read what you post, and so can whoever runs this
+              site. Posts are deleted after 30 days. The company could obtain
+              them in a grievance or legal dispute.</p>
+          </div>
+          <div class="off-card words">
+            <h3>How visits are counted</h3>
+            <p>We add up daily totals: how many questions, from which plants,
+              in which languages, about which sections, and how often My time
+              off and the pay stub check are used. They are totals only, so
+              they can't show who asked what.</p>
+            <div id="privacy-google" hidden>
+              <p>We also use Google Analytics to see how many people visit and
+                which screens they open. It puts a cookie with a random number
+                in your browser, so a second visit isn't counted as a new
+                person. Google also gets your type of phone or browser, the
+                site that sent you here, and your rough location, such as your
+                city.</p>
+              <p>We don't send it your question, the answer, your plant,
+                anything from your pay stub, or that you opened the member
+                chat. Its advertising features are off. It stays off if your
+                browser sends a Global Privacy Control signal.
+                <a href="https://policies.google.com/technologies/partner-sites"
+                   target="_blank" rel="noopener">How Google uses this
+                  information</a></p>
+            </div>
+          </div>
+          <div class="off-card words">
+            <h3>Other companies</h3>
+            <p>If you talk instead of typing, your browser's own speech
+              service turns it into words. The page gets its fonts, icons and
+              some code from Google, Cloudflare and jsDelivr, which see your
+              internet address when it does.</p>
+            <p>Union Buddy is built by a UAW member on personal time. It isn't
+              run by the UAW or Stellantis.</p>
+          </div>
+        </div>
+      </section>
+
       <!-- Member chat room -->
       <section class="room" id="room" hidden>
         <header class="room-head">
@@ -442,7 +534,8 @@
           </div>
         </form>
         <div class="chat-footer">
-          <p>Not official. For anything urgent, go to your committeeperson.</p>
+          <p>Not official. For anything urgent, go to your committeeperson.
+            <button type="button" class="quiet-link" data-open="nav-privacy">Privacy</button></p>
         </div>
       </div>
     </main>
@@ -499,12 +592,15 @@
   </div>
 
   <!-- Script -->
+  <!-- data-google is the Analytics measurement ID, "G-" and ten letters and
+       numbers. It is public by design. Empty: nothing loads from it. -->
+  <script src="counting.js?v=20261225a" data-google=""></script>
   <script src="books.js?v=20261225a"></script>
-  <script src="script.js?v=20261225b"></script>
+  <script src="script.js?v=20261225c"></script>
   <script type="module" src="room.js?v=20261215c"></script>
   <script type="module" src="updates.js?v=20261223a"></script>
-  <script type="module" src="stub.js?v=20261224c"></script>
-  <script type="module" src="views.js?v=20261224c"></script>
-  <script type="module" src="timeoff.js?v=20261224c"></script>
+  <script type="module" src="stub.js?v=20261225c"></script>
+  <script type="module" src="views.js?v=20261225c"></script>
+  <script type="module" src="timeoff.js?v=20261225c"></script>
 </body>
 </html>

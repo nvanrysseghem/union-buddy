@@ -2035,3 +2035,42 @@ summary.source:focus-visible {
   cursor: pointer;
 }
 .shelf-note .off-ask { color: var(--on-shop); border-color: var(--shop-line); }
+
+/* ---------------------------------------------------------------- privacy */
+.words p { margin: 0 0 12px; }
+.words p:last-child { margin-bottom: 0; }
+.words h3 { margin-bottom: 8px; }
+.words a { color: var(--union-ink); }
+.off-card .count-me {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  margin: 4px 0 0;
+  padding: 14px 0 0;
+  border-top: 1px solid var(--page-edge);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+}
+.count-me input { width: 24px; height: 24px; margin: 0; accent-color: var(--union); }
+.count-me small { display: block; font-size: .87rem; font-weight: 400; color: var(--ink-soft); }
+
+.quiet-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.sidebar-footer .quiet-link {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: .85rem;
+  color: var(--steel);
+}

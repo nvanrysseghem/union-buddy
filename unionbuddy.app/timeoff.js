@@ -5,7 +5,7 @@
 // here is only how to show it. A part the server could not read whole comes
 // as null, and the page says so instead of showing what it has of it.
 
-import { ask } from './views.js?v=20261224c';
+import { ask } from './views.js?v=20261225c';
 
 const BODY = document.getElementById('timeoff-body');
 const BAND_KEY = 'unionBuddySeniority';
@@ -254,7 +254,8 @@ async function load() {
       'Opening the contract\u2026'));
   }
   try {
-    const res = await fetch('/time-off');
+    const res = await fetch('/time-off',
+      { headers: window.UnionBuddyCount?.headers() || {} });
     const page = await res.json();
     if (!res.ok) throw new Error(page.error);
     if (mine === asked) draw(page);

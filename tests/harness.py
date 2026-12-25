@@ -47,6 +47,7 @@ class FakeCollection:
         self.docs = docs or {}
         self.nearest = nearest or []
         self.added = []
+        self.written = []   # (doc id, data) for each set()
 
     def add(self, data):
         self.added.append(data)
@@ -68,7 +69,8 @@ class FakeCollection:
         doc = self.docs.get(doc_id)
         return types.SimpleNamespace(
             get=lambda: FakeDoc(doc_id, doc) if doc
-            else types.SimpleNamespace(exists=False))
+            else types.SimpleNamespace(exists=False),
+            set=lambda data, **_kw: self.written.append((doc_id, data)))
 
     def find_nearest(self, **_kw):
         # get(**_kw) because the real one takes a timeout, and a double

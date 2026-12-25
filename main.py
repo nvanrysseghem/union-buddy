@@ -18,6 +18,7 @@ from google.cloud.firestore_v1.base_vector_query import DistanceMeasure
 
 import stub_check
 import time_off
+import usage
 
 # The static site is served from this same container, so the browser calls
 # /chat on its own origin and no load balancer or CORS policy is needed.
@@ -2461,6 +2462,16 @@ def generate_answer(question, chunks, language="en", books=None, history=None):
     return with_disclaimer(tidy(answer, chunks))
 
 
+def count(*what, **about):
+    """Add to today's totals. Never the reason an answer does not arrive."""
+    if request.headers.get("X-Not-Counted"):
+        return
+    try:
+        usage.add(db, datetime.now(PLANT_TZ).date(), *what, **about)
+    except Exception as e:
+        log(f"Could not count that: {type(e).__name__}")
+
+
 @app.route("/chat", methods=["POST"])
 def chat():
     try:
@@ -2492,6 +2503,7 @@ def chat():
         # looking like contract language. kind marks it so the browser can
         # render it as what it is.
         if FOOD_TRUCK_RE.search(user_query):
+            count("updates")
             return jsonify({
                 "answer": food_truck_answer(plant),
                 "citations": [],
@@ -2499,6 +2511,7 @@ def chat():
             })
 
         if PODCAST_RE.search(user_query) or PODCAST_LIST_RE.search(user_query):
+            count("updates")
             return jsonify({
                 "answer": podcast_answer(question=user_query),
                 "citations": [],
@@ -2524,6 +2537,7 @@ def chat():
             f" -> {len(chunks)} chunks")
 
         if not chunks:
+            count("questions", "unsourced", plant=plant, language=language)
             have = ", ".join(books) if books else "no books"
             return jsonify({
                 "answer": "I couldn't find anything in the contract for that. "
@@ -2550,6 +2564,14 @@ def chat():
             log(f"Could not shorten citations: {type(e).__name__}: {e}")
             notes = []
         log(f"Cited {len(used)} of {len(chunks)} excerpts")
+        # Excerpts the browser handed back are the browser's word for what
+        # was cited, so they are not counted as sections.
+        count("questions", *([] if used else ["unsourced"]),
+              plant=plant, language=language,
+              sections=[] if carried else [
+                  f"{section_label(chunks[i])}, "
+                  f"{BOOK_SUFFIX.sub('', chunks[i].get('source') or '')}"
+                  for i in used if section_label(chunks[i])])
         return jsonify({
             "answer": answer,
             "footnotes": notes,
@@ -2582,12 +2604,14 @@ def chat():
         # member their question was the problem and leaves them
         # rewording a question that was fine.
         log(f"Firestore unreachable in /chat: {type(e).__name__}: {e}")
+        count("questions", "failed")
         return jsonify({"error": "I can't reach the contract right now. "
                                  "That's a problem on my end, not your "
                                  "question — try again in a minute."}), 503
 
     except Exception as e:
         log(f"Error in /chat: {e}\n{traceback.format_exc()}")
+        count("questions", "failed")
         return jsonify({"error": "Something went wrong handling that question."}), 500
 
 
@@ -2630,6 +2654,7 @@ def time_off_page():
         log(f"Error in /time-off: {type(e).__name__}: {e}")
         return jsonify({"error": "We can't reach the contract right now. "
                                  "Try again in a minute."}), 503
+    count("time_off")
     res = jsonify(page)
     # "Still to come" is worked out from today, so yesterday's copy is wrong.
     res.headers["Cache-Control"] = "no-store"
@@ -2653,6 +2678,7 @@ def check_stub():
         if errors:
             return jsonify({"errors": errors}), 400
         report = stub_check.audit(stub, stub_check.load_card())
+        count("stubs")
         return jsonify(stub_check.as_dict(report, blanks))
     except stub_check.CardNotReviewed:
         return jsonify({"error": "The pay stub checker is closed while its "

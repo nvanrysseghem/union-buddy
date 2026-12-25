@@ -320,7 +320,8 @@ FORM.addEventListener('submit', async (e) => {
   try {
     const res = await fetch('/stub-check', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json',
+                 ...window.UnionBuddyCount?.headers() },
       body: JSON.stringify(read()),
     });
     const data = await res.json().catch(() => ({}));

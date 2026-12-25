@@ -150,6 +150,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (mobileMenuBtn) {
       mobileMenuBtn.addEventListener('click', toggleSidebar);
     }
+    // Plant, language and privacy are at the foot of the menu.
+    mobileSettingsBtn?.addEventListener('click', () => {
+      openSidebar();
+      if (sidebar) sidebar.scrollTop = sidebar.scrollHeight;
+    });
     
     // Initialize submenu toggles
     const menuToggles = document.querySelectorAll('.menu-toggle');
@@ -570,6 +575,8 @@ document.addEventListener('DOMContentLoaded', () => {
         body: JSON.stringify(body)
       });
       if (!res.ok) throw new Error(`feedback returned ${res.status}`);
+      window.UnionBuddyCount?.event('answer_rated',
+        { helped: body.rating === 'up' ? 'yes' : 'no' });
       showToast('Sent. Thanks \u2014 this is how the answers get better.');
     } catch (err) {
       console.error('Feedback failed:', err);
@@ -1513,7 +1520,8 @@ document.addEventListener('DOMContentLoaded', () => {
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',
-          'Accept': 'application/json'
+          'Accept': 'application/json',
+          ...window.UnionBuddyCount?.headers()
         },
         body: JSON.stringify({
           query: text,
@@ -1557,6 +1565,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // Kept so the next turn can hand them back if it only asks to
         // reword this answer. Replaced every turn, never accumulated.
         lastCitations = Array.isArray(data.citations) ? data.citations : [];
+        window.UnionBuddyCount?.event('question_answered');
         simulateStreamingResponse(data.answer, data.citations, data.kind,
           Array.isArray(data.footnotes) ? data.footnotes : []);
       } else {
