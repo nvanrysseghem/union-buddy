@@ -114,7 +114,11 @@ fi
 # $HOME, not /tmp: a Cloud Shell VM restart wipes /tmp, and the
 # restart that recovers a broken shell is exactly when the last
 # run's log is the thing you wanted to read.
-LOG="$HOME/.check.log"
+# One per kind of check, because running a second one used to wipe the
+# first one's log while it was still wanted. ~/.check.log is the latest.
+case "$first" in ""|-*) kind=eval ;; *) kind="$first" ;; esac
+LOG="$HOME/.check-$kind.log"
+ln -sf "$LOG" "$HOME/.check.log"
 echo "running $script $* — full output in $LOG"
 echo
 

@@ -537,3 +537,18 @@ def test_every_checking_tool_asks_as_a_plant_the_site_knows():
         named = re.findall(r'"([\w.-]*sterling-heights)"',
                            (root / tool).read_text())
         assert set(named) <= known, (tool, named)
+
+
+def test_a_section_the_code_had_to_name_is_not_counted_as_answered():
+    """Otherwise the safety net would hide what it is there to catch."""
+    load_main_key()
+    import probe_phrasing as p
+    whole = {"reached": True, "cited": True, "rows": 0, "carried": 0}
+    assert p.state_of(dict(whole, pointed=False)) == "ok"
+    assert p.state_of(dict(whole, pointed=True)) == "POINTED"
+    assert p.label(dict(whole, pointed=True)) == "POINTED"
+
+
+def load_main_key():
+    from harness import load_main
+    return load_main()

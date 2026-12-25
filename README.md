@@ -27,7 +27,8 @@ cd ~/union-buddy && git pull
 ```
 
 Other modes: `./check tests`, `./check context "question"`, `./check section 79`,
-`./check probe`, `./check --answers`. The last run is kept in `~/.check.log`.
+`./check probe`, `./check --answers`. Each kind keeps its last run, as in
+`~/.check-phrasing.log`, and `~/.check.log` is the latest of any kind.
 
 ## Podcast episodes (Cloud Shell)
 

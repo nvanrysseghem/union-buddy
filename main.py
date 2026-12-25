@@ -1519,7 +1519,10 @@ it is; the steps and forms around it come after. Where the excerpts give \
 production one rule and skilled trades another, give production first (the \
 book calls it "non-skilled"): it is most of the plant, and on 24 December \
 a member asking how much notice they get before a shift change read a \
-paragraph of skilled trades procedure before reaching their own number.
+paragraph of skilled trades procedure before reaching their own number. \
+"How much notice" means the warning the member is given, so open with that \
+many days; what they have to file, and how long the plant has to act on it, \
+come after.
    Where the contract gives a calculation, say what it means in ordinary \
 words first -- "your profit sharing is your compensated hours times a \
 per-hour rate, and that rate depends on company profit" -- and only then \
@@ -2265,7 +2268,55 @@ def left_out(question, answer, chunks):
             if key in held and not cites(answer, key[1])]
 
 
-def ask_again(question, answer, chunks, messages):
+SEE_ALSO = {"en": "See also", "es": "Vea tambi\u00e9n", "fr": "Voir aussi"}
+
+
+def point_to(answer, missing, chunks, language="en"):
+    """Cite what the model would not, after it has been asked twice.
+
+    Two cases. The model printed a section's table and did not say whose it
+    was, so the citation goes under that table. Or it said nothing of a
+    section at all, and then the member is at least told it exists and
+    where: one line, claiming nothing about what it says. An answer that
+    leaves out how vacation is scheduled, without a word, reads as if there
+    were no rule.
+    """
+    pointers = []
+    for key in missing:
+        mine = [c for c in chunks if c.get("source") == key[0]
+                and (m := SECTION_KEY.search(c.get("citation") or ""))
+                and m.group(1) == key[1]]
+        rows = {row: c for c in mine
+                for table in markdown_tables(c.get("text") or "")
+                for row in table_rows(table)}
+        lines, after, whose = answer.splitlines(), None, None
+        for table in markdown_tables(answer):
+            hit = next((rows[r] for r in table_rows(table) if r in rows), None)
+            if hit:
+                # The end of that table, where its citation belongs.
+                size = len(table)
+                after = next(i + size for i in range(len(lines))
+                             if [x.rstrip() for x in lines[i:i + size]]
+                             == table)
+                whose = hit
+        if whose:
+            lines[after:after] = ["", f"({short_citation(whose)})", ""]
+            answer = "\n".join(lines)
+        elif mine:
+            # Where the section starts, not whichever piece came first.
+            pointers.append(short_citation(
+                min(mine, key=lambda c: c.get("page") or 0)))
+    if not pointers:
+        return answer
+    body, _, tail = answer.rstrip().rpartition("\n")
+    if "Unofficial" not in tail:
+        body, tail = answer.rstrip(), ""
+    word = SEE_ALSO.get(language, SEE_ALSO["en"])
+    line = f"{word}: {'; '.join(pointers)}"
+    return f"{body.rstrip()}\n\n{line}\n\n{tail}".rstrip()
+
+
+def ask_again(question, answer, chunks, messages, language="en"):
     """One more try, when the answer skipped a section it was given.
 
     A dropped table can be put back in code. (79) Vacation Time Off is
@@ -2300,17 +2351,19 @@ def ask_again(question, answer, chunks, messages):
     except Exception as e:
         log(f"The second ask failed, keeping the first: "
             f"{type(e).__name__}: {e}")
-        return answer
+        return point_to(answer, missing, chunks, language)
     second = restore_tables(number_names(second, chunks), chunks,
                             question=question,
                             required=floor_sections(question))
-    if set(left_out(question, second, chunks)) < set(missing):
-        log("The second ask covered it")
-        return second
+    still = left_out(question, second, chunks)
+    if set(still) < set(missing):
+        log("The second ask covered it" if not still else
+            "The second ask covered some of it")
+        return point_to(second, still, chunks, language)
     log("The second ask was no better, keeping the first. It cited: "
         + "; ".join(re.findall(r"\([^()\n]*(?:\(\w+\)[^()\n]*)*\)",
                               second)[:6])[:300])
-    return answer
+    return point_to(answer, missing, chunks, language)
 
 
 def generate_answer(question, chunks, language="en", books=None, history=None):
@@ -2333,7 +2386,7 @@ def generate_answer(question, chunks, language="en", books=None, history=None):
     answer = restore_tables(number_names(answer, chunks), chunks,
                             question=question,
                             required=floor_sections(question))
-    answer = ask_again(question, answer, chunks, messages)
+    answer = ask_again(question, answer, chunks, messages, language)
     return with_disclaimer(tidy(answer, chunks))
 
 

@@ -143,6 +143,11 @@ def inspect(question, k, runs):
             result["sections"][number] = {
                 "reached": bool(mine),
                 "cited": cites(answer, number),
+                # Only in the line the code adds after two misses.
+                "pointed": not cites("\n".join(
+                    x for x in answer.splitlines()
+                    if not x.startswith(tuple(main.SEE_ALSO.values()))),
+                    number),
                 "rows": len(expected),
                 "carried": len(carried),
             }
@@ -171,6 +176,8 @@ def state_of(section):
         return "LOST"        # retrieval and the floor both missed it
     if not section["cited"]:
         return "DROPPED"     # in context, absent from the answer
+    if section.get("pointed"):
+        return "POINTED"     # left out twice; the code named it instead
     if section["rows"] and section["carried"] < section["rows"]:
         return "THIN"        # cited, but rows went missing
     return "ok"
@@ -255,6 +262,7 @@ def main_(argv=None):
         print("\n    LOST     never reached context -- retrieval or the floor")
         print("    DROPPED  was in context, answer never cited it -- prompt")
         print("    UNCITED  rows reached the answer, the citation did not")
+        print("    POINTED  left out twice, so the site added a See also line")
         print("    THIN     cited, but table rows went missing -- "
               "prompt or restore_tables")
 

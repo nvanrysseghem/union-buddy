@@ -3185,3 +3185,72 @@ def test_a_long_excerpt_is_marked_as_cut(monkeypatch):
     assert sent[0]["id"] == long["id"]
     # Room for the longest table in the book, (95) at 3,758.
     assert main.MAX_EXCERPT_CHARS >= 3758
+
+
+# --- when the bot leaves a section out twice ---------------------------
+
+def _twice(answer, language="en"):
+    """The model gives this answer, and gives it again when asked again."""
+    main = load_main()
+    sent = _answers(main, answer, answer)
+    chunks = [_named("Vacation Time Off", 79, page=80),
+              _named("Vacation Time Off", 79, page=79),
+              dict(HOLIDAYS), _named("Payment Schedules", 104, page=100)]
+    out = main.generate_answer("what days off do I have", chunks, language)
+    assert len(sent) == 2
+    return main, chunks, out
+
+
+def test_a_section_left_out_twice_is_still_named():
+    """(79), 25 December: the bot skipped it, was told, and skipped it."""
+    main, chunks, out = _twice(
+        "Holidays. (Section 95)\n\nHours. (Section 104)\n\n"
+        "_Unofficial \u2014 verify with your committeeperson or the contract "
+        "itself._")
+    line = "See also: National Agreement \u2014 (79) Vacation Time Off, p. 79"
+    assert line in out
+    # Before the last line, which stays last, and only once.
+    assert out.index(line) < out.index("Unofficial")
+    assert out.rstrip().endswith("itself._") and out.count("See also") == 1
+    # So it is among the sections a member can open.
+    assert {0, 1} <= main.cited_chunks(out, chunks)
+
+
+def test_a_table_with_no_citation_is_given_its_own():
+    """(95) UNCITED: the holidays were there and nothing said whose."""
+    table = "\n".join(["| When | What |", "| --- | --- |",
+                       "| December 24, 2099 | Christmas Holiday Period |"])
+    main = load_main()
+    chunk = dict(HOLIDAYS, text=table)
+    said = f"Your holidays:\n\n{table}\nMore words.\n\nUnofficial"
+    out = main.point_to(said, H95, [chunk])
+    assert (f"{table}\n\n(National Agreement \u2014 (95) Holidays Designated, "
+            "p. 93)\n\nMore words.") in out
+    assert "See also" not in out
+
+
+def test_the_added_line_is_in_the_members_language():
+    assert "Vea tambi\u00e9n: National" in _twice(
+        "(Section 95) (Section 104)", "es")[2]
+
+
+def test_a_second_try_that_fixes_half_gets_the_rest_added():
+    main = load_main()
+    _answers(main, "Hours. (Section 104)", "Hours. (Section 104) Time off. "
+             "(Section 79)")
+    chunks = [_named("Vacation Time Off", 79),
+              _named("Holidays Designated", 95, page=93),
+              _named("Payment Schedules", 104, page=100)]
+    out = main.generate_answer("what days off do I have", chunks)
+    assert out.startswith("Hours. (Section 104) Time off.")
+    assert "See also: National Agreement \u2014 (95) Holidays Designated" in out
+    assert "(79) Vacation" not in out.split("See also")[1]
+
+
+def test_nothing_is_added_to_an_answer_that_left_nothing_out():
+    main = load_main()
+    _answers(main, "All. (Sections 79, 95 and 104)")
+    out = main.generate_answer("what days off do I have", [
+        _named("Vacation Time Off", 79),
+        _named("Holidays Designated", 95), _named("Payment Schedules", 104)])
+    assert "See also" not in out
