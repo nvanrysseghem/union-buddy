@@ -86,7 +86,11 @@ function draw(page) {
     ...page.groups.map(g => {
       const box = fold(g.title, g.hint, g.people);
       if (g.key === 'eap') box.firstChild.after(crisis());
-      if (g.note) box.firstChild.after(el('p', 'who-now', g.note));
+      if (g.key === 'attendance') {
+        box.firstChild.after(el('div', 'who', el('b', '', 'Call off work'),
+          el('span', '', page.not_a_rep),
+          el('div', 'who-calls', call(page.call_off, true))));
+      }
       return box;
     }));
   const hall = el('section', 'off-card', el('h3', '', 'Not sure? Call the hall'),

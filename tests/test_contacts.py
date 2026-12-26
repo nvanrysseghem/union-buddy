@@ -19,7 +19,7 @@ def who(name, role, *phones, **more):
 
 ROSTER = {
     "public": True, "as_of": "2026-12-09", "hall": "555-010-0000",
-    "people": [
+    "call_off": "555-010-0099", "people": [
         who("Local 1700 Hall", "Union hall switchboard", "555-010-0000",
             aliases=["the hall", "the local"]),
         who("Pat President", "President", "555-010-0001",
@@ -108,6 +108,11 @@ def test_no_email_address_is_in_the_file():
     assert "@" not in json.dumps(REAL["people"])
 
 
+def test_the_call_off_line():
+    """From Nicholas, 25 December 2026. Locals 1166 and 1264 list the same."""
+    assert REAL["call_off"] == "800-810-2271"
+
+
 def test_a_role_nobody_planned_for_is_still_shown():
     other = contacts.page(ROSTER)["groups"][-1]
     assert other["key"] == "other"
@@ -162,11 +167,39 @@ def test_the_answer_can_be_dialled_and_says_where_it_is_from():
     assert said.count("555-010-0000") == 1
 
 
-def test_an_attendance_rep_is_not_taken_for_the_call_in_line():
+OFF = "**To call off work, call [555-010-0099](tel:+15550100099).**"
+
+
+@pytest.mark.parametrize("asked", [
+    "what's the call off number", "Call in number?", "number to call off",
+    "whats the number for calling in sick", "how do I call off",
+    "how do i call off work tomorrow?", "How do I call in sick",
+    "who do I call to call off", "who do i call if im sick",
+    "who do I call if I can\u2019t make it in", "report off line"])
+def test_calling_off_gets_the_line_and_not_a_rep(asked):
+    said = contacts.answer(asked, ROSTER)
+    assert said.startswith(OFF) and names(said) == []
+    assert "isn't the same as calling off" in said
+
+
+@pytest.mark.parametrize("asked", [
+    "how much is call in pay", "what happens if I don't call in",
+    "how many times can I call off", "do I get points if I call off",
+    "what's the number of times I can call off before I'm fired",
+    "how long before my shift do I have to call in",
+    "can they call me in on my day off", "who can call off on a holiday",
+    "how do I call off without getting points",
+    "who do I contact about sick leave", "who do I call about my day off",
+    "how does call-in and call-back pay work"])
+def test_the_rules_for_calling_off_stay_with_the_contract(asked):
+    assert contacts.answer(asked, ROSTER) is None
+
+
+def test_the_attendance_rep_comes_with_the_line():
     said = contacts.answer("who is our attendance rep", ROSTER)
     assert names(said) == ["Ann Tend"]
-    assert said.index("may not count as calling in") < said.index("Ann Tend")
-    assert "calling in" not in contacts.answer("who are the eap reps", ROSTER)
+    assert said.index(OFF) < said.index("Ann Tend")
+    assert OFF not in contacts.answer("who are the eap reps", ROSTER)
 
 
 def test_the_chat_answers_without_the_contract(site):

@@ -17,9 +17,10 @@ PLANT = "sterling-heights"      # whose list this is
 
 # key, title, hint, the roles in it, what a member calls it. First match wins.
 GROUPS = [
+    ("attendance", "Attendance", "Call off work, or reach your rep",
+     r"Attendance", r"attendance"),
     ("benefits", "Benefits", "Health care, SUB, pension", r"Benefit Rep",
      r"benefits?|insurance|health ?care|dental|vision|sub pay|pension"),
-    ("attendance", "Attendance", "", r"Attendance", r"attendance"),
     ("eap", "Personal or family trouble",
      "Stress, alcohol, drugs, family (EAP)", r"\bEAP\b",
      r"e\.?a\.?p\.?|employee assistance|alcohol|drinking|drugs?|addiction"
@@ -36,9 +37,8 @@ GROUPS = [
     ("training", "Training and plant programs", "",
      r"Trainer|Facilitator|Pillar|TPM", r"training|trainer|facilitator"),
 ]
-# Said with the group, on the page and in the chat.
-NOTES = {"attendance": "Reporting off? Use the plant's call-in number. "
-                       "Talking to a rep may not count as calling in."}
+# Calling a rep is not calling off, and a member who thinks so gets points.
+NOT_A_REP = "Calling your attendance rep isn't the same as calling off."
 OFFICER = re.compile(
     r"President|Secretary|Trustee|Sergeant|Guide|Board Member|Chairperson")
 DIVISION = re.compile(r"Committeeman,? Division (\d+) \(Depts? ([^)]*)\)")
@@ -63,6 +63,7 @@ def person(p):
 def page(roster):
     """Everybody once, sorted by what a member would come looking for."""
     out = {"as_of": roster["as_of"], "hall": roster["hall"],
+           "call_off": roster["call_off"], "not_a_rep": NOT_A_REP,
            "divisions": [], "groups": [], "officers": []}
     groups = {key: [] for key, *_ in GROUPS}
     other = []
@@ -86,7 +87,6 @@ def page(roster):
     for key, title, hint, *_ in GROUPS:
         if groups[key]:
             out["groups"].append({"key": key, "title": title, "hint": hint,
-                                  "note": NOTES.get(key, ""),
                                   "people": groups[key]})
     if other:
         out["groups"].append({"key": "other", "title": "Other reps",
@@ -113,6 +113,24 @@ WHO_IS = re.compile(
 HALL = re.compile(r"\b(?:union |local )?hall\b", re.I)
 
 
+# Wanting the number to call off work. Not the rules for it, which are the
+# contract's, nor call-in pay, nor how many times before there is trouble.
+CALL_OFF = re.compile(
+    r"\b(?:call|report)(?:ing)?[- ]?(?:off|in|out)[- ](?:sick |phone )?"
+    r"(?:number|line|hotline)\b"
+    r"|\b(?:number|line)\b(?! of)[^?.!]{0,30}\b(?:call|report)(?:ing)?[- ]"
+    r"(?:off|out|in sick)\b"
+    r"|\bwho (?:do|should|can) (?:i|we) (?:call|contact|tell)\b[^?.!]{0,40}"
+    r"\b(?:(?:call|report)(?:ing)? (?:off|out|in sick)|i['\u2019]?m sick"
+    r"|miss(?:ing)? work|(?:can['\u2019]?t|not) (?:make it|come|coming) in)\b"
+    r"|\bhow (?:do|can|should) (?:i|we) (?:call|report) (?:off|out|in sick)"
+    r"(?: (?:from |of )?work| today| tonight| tomorrow)*\s*[?.!]*$", re.I)
+
+
+def call_off(roster):
+    return f"**To call off work, call {link(roster['call_off'])}.**"
+
+
 def link(number):
     return f"[{number}](tel:+1{re.sub(r'[^0-9]', '', number)})"
 
@@ -127,6 +145,8 @@ def answer(question, roster):
     """The people a member asked for, or None to leave it to the contract."""
     if not roster:
         return None
+    if CALL_OFF.search(question):
+        return f"{call_off(roster)}\n\n{NOT_A_REP}"
     data = page(roster)
     asking, note = CALL.search(question), ""
     named = [p for p in roster["people"] if p["name"] != "Local 1700 Hall"
@@ -151,7 +171,9 @@ def answer(question, roster):
                     if re.search(rf"\b(?:{said})\b", question, re.I)), None)
         group = next((g for g in data["groups"] if g["key"] == key), None)
         if group:
-            title, people, note = group["title"], group["people"], group["note"]
+            title, people = group["title"], group["people"]
+            if key == "attendance":
+                note = f"{call_off(roster)} {NOT_A_REP}"
         elif asking and HALL.search(question):
             title, people = "", [{"name": "Local 1700 hall",
                                   "role": "switchboard",

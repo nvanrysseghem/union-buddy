@@ -61,7 +61,7 @@ If any of this changes, or what is logged or kept does, change the Privacy page 
 ("who's my committeeman in Trim?"). Nothing shows while the file says `"public": false`.
 To turn it off, set that to `false` and put `hidden` on the `nav-contacts` entry in
 `index.html`; a test fails if only one is done. After an election or a new appointment,
-change the person and `as_of`.
+change the person and `as_of`. `call_off` is the number for calling off work.
 
 `contacts.crisis()` answers somebody who may hurt themselves with 988 before anything else
 runs. It works whatever `public` says, and such a message is never logged, counted, saved
