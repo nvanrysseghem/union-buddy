@@ -61,7 +61,7 @@ def test_a_quiet_week_asks_for_nothing(weekly):
     assert "Questions   12" in said and "full output in" not in said
     # Everything the README's weekly list has, and nothing that publishes.
     assert calls == ["draft_episode.py fetch", "draft_episode.py approve",
-                     "check feedback", "check usage 7"]
+                     "check feedback", "check usage 7", "check backups"]
 
 
 def test_what_is_waiting_is_said_at_the_end(weekly):
@@ -75,8 +75,8 @@ def test_what_is_waiting_is_said_at_the_end(weekly):
 def test_one_thing_failing_does_not_stop_the_rest(weekly):
     said, left, calls = weekly(PULL_FAILS="1", FETCH_FAILS="1",
                                CHECK_FAILS="1")
-    assert len(calls) == 4
-    for part in "1234":
+    assert len(calls) == 5
+    for part in "12345":
         assert f"what part {part} says" in left
 
 

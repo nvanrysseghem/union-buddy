@@ -83,6 +83,25 @@ a shift.
 runs. It works whatever `public` says, and such a message is never logged, counted, saved
 in Recent or sent on.
 
+## Database backups (Cloud Shell)
+
+```
+./check backups              # is a copy being made every night?
+```
+
+Google makes one copy a day and keeps each for 14 days. `backups.py` has the command that
+turned them on. A restore never touches the live database: it makes a second one beside it.
+
+```
+gcloud firestore backups list
+gcloud firestore databases restore --source-backup=<name from the list> \
+  --destination-database=restored
+```
+
+A copy does not carry the policies that delete old posts and reports, and a restored
+database has its own security rules. Set both before anything points at it, and delete it
+when done.
+
 ## Podcast episodes (Cloud Shell)
 
 The Pi drafts new episodes every six hours and never publishes one.

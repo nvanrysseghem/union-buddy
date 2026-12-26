@@ -512,3 +512,46 @@ def test_notes_fit_a_small_phone(page):
     page.click(".note >> nth=1")
     chat = "document.getElementById('chat')"
     assert page.evaluate(f"{chat}.scrollWidth <= {chat}.clientWidth")
+
+
+# --- the message box ----------------------------------------------------
+
+def test_the_message_box_lines_up_and_has_no_scrollbar(page):
+    """On a phone that shows scrollbars, an empty box had one: a grey strip
+    beside the send button. Playwright hides them unless told not to."""
+    browser = page.context.browser.browser_type.launch(
+        ignore_default_args=["--hide-scrollbars"])
+    ctx = browser.new_context(viewport={"width": 360, "height": 740})
+    ctx.add_init_script("localStorage.setItem('uawUnionBuddyHasVisited', '1')")
+    ctx.route(lambda url: "127.0.0.1" not in url, lambda r: r.abort())
+    bars = ctx.new_page()
+    bars.goto(page.url)
+    strip = "e => e.offsetWidth - e.clientWidth"
+    box = bars.locator("#user-input")
+
+    def at(selector):
+        return bars.locator(selector).bounding_box()
+    assert box.evaluate(strip) == 0
+    # Its left edge is the page's, its right side the send button's height.
+    assert at(".input-container")["x"] == at(".doors")["x"]
+    assert at(".input-container")["y"] == at("#send-button")["y"]
+    assert at(".input-container")["height"] == at("#send-button")["height"]
+    mic, whole = at("#voice-button"), at(".input-container")
+    assert mic["width"] >= 44 and mic["height"] >= 44
+    assert whole["x"] + whole["width"] - (mic["x"] + mic["width"]) <= 2
+    # It grows without one, and gets one only when it stops growing.
+    box.fill("one\ntwo\nthree")
+    tall = at("#user-input")["height"]
+    assert tall == 92 and box.evaluate(strip) == 0
+    box.fill("line\n" * 12)
+    assert at("#user-input")["height"] == 120 and box.evaluate(strip) > 0
+    box.fill("")
+    assert at("#user-input")["height"] == 48 and box.evaluate(strip) == 0
+    browser.close()
+
+
+def test_a_sent_question_leaves_the_box_one_line_tall(page):
+    let = later(page)
+    put(page, "a long one\nover\nthree lines")
+    assert page.locator("#user-input").bounding_box()["height"] == 48
+    let("Answer.")

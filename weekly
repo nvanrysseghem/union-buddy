@@ -4,7 +4,8 @@
 #   cd ~/union-buddy && ./weekly
 #
 # Gets the latest code, brings in podcast drafts, and shows what is waiting,
-# what members reported and how much the site was used. It publishes nothing
+# what members reported, how much the site was used and whether the database
+# is being backed up. It publishes nothing
 # and deploys nothing; it ends with a list of what is left for you to do.
 # In the first week of a month that list includes the monthly checks.
 #
@@ -19,7 +20,7 @@ part() { printf '\n========== %s\n\n' "$1"; }
 # All in a function, so bash has read the whole file before the pull can
 # replace it underneath.
 main() {
-  part "1 of 4   Latest code"
+  part "1 of 5   Latest code"
   before=$(git rev-parse HEAD)
   if git pull --ff-only --quiet; then
     if [ "$before" = "$(git rev-parse HEAD)" ]; then
@@ -32,7 +33,7 @@ main() {
     todo+=("The code did not update. Send Claude what part 1 says.")
   fi
 
-  part "2 of 4   Podcast episodes"
+  part "2 of 5   Podcast episodes"
   if ! python3 draft_episode.py fetch; then
     todo+=("Podcast drafts could not be read. Send Claude what part 2 says.")
   fi
@@ -42,7 +43,7 @@ main() {
     todo+=("Review the episode(s) in part 2:  python3 draft_episode.py approve <id>")
   fi
 
-  part "3 of 4   What members said"
+  part "3 of 5   What members said"
   if reports=$(./check feedback); then
     printf '%s\n' "$reports"
     grep -q "^  0 to look at" <<<"$reports" ||
@@ -52,9 +53,13 @@ main() {
     todo+=("Reports could not be read. Send Claude what part 3 says.")
   fi
 
-  part "4 of 4   The last 7 days"
+  part "4 of 5   The last 7 days"
   ./check usage 7 | grep -v "full run:\|full output in" ||
     todo+=("Usage could not be read. Send Claude what part 4 says.")
+
+  part "5 of 5   Database backups"
+  ./check backups | grep -v "full run:\|full output in" ||
+    todo+=("Backups need a look. Do what part 5 says, or send it to Claude.")
 
   if [ "$(date +%-d)" -le 7 ]; then
     todo+=("Monthly:  ./check            (want 36 of 36)")

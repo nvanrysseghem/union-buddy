@@ -174,8 +174,7 @@ document.addEventListener('DOMContentLoaded', () => {
         .join('');
       
       input.value = transcript;
-      input.style.height = 'auto';
-      input.style.height = Math.min(input.scrollHeight, 120) + 'px';
+      fitInput();
     };
     
     speechRecognition.onerror = (event) => {
@@ -1482,8 +1481,7 @@ document.addEventListener('DOMContentLoaded', () => {
     showNewChat();
     input.value = '';
     
-    // Reset input height
-    input.style.height = 'auto';
+    fitInput();
     
     // Show loading indicator
     showLoading();
@@ -1566,6 +1564,16 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   };
 
+  // As tall as what is typed, up to MAX_INPUT, and a scrollbar only past
+  // that. Left to itself, Android drew one beside a single empty line.
+  const MAX_INPUT = 120;
+  const fitInput = () => {
+    input.style.height = 'auto';
+    const wants = input.scrollHeight;
+    input.style.height = `${Math.min(wants, MAX_INPUT)}px`;
+    input.style.overflowY = wants > MAX_INPUT ? 'auto' : 'hidden';
+  };
+
   // Check viewport height and adjust if needed
   const adjustViewportHeight = () => {
     // Set viewport height
@@ -1589,11 +1597,7 @@ document.addEventListener('DOMContentLoaded', () => {
     
     // Input auto-resize
     if (input) {
-      input.addEventListener('input', () => {
-        input.style.height = 'auto';
-        const newHeight = Math.min(input.scrollHeight, 120); // Limit max height
-        input.style.height = newHeight + 'px';
-      });
+      input.addEventListener('input', fitInput);
     }
     
     // New chat functionality

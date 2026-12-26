@@ -783,11 +783,16 @@ button.rail-head {
   margin: 0 auto;
   display: flex;
   align-items: flex-end;
-  gap: 4px;
+  gap: 8px;
 }
 
+/* The microphone is inside the box with the words it types, so the box
+   starts where everything else on the page does. */
 .input-container {
   flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-end;
   background: var(--shop-deep);
   border: 1px solid var(--shop-line);
   border-radius: var(--radius);
@@ -801,19 +806,20 @@ button.rail-head {
 }
 
 #user-input {
-  display: block;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   height: 48px;          /* one line; JS grows it as you type */
   min-height: 48px;
   max-height: 140px;
-  padding: 13px 14px;
+  padding: 13px 0 13px 14px;
   background: none;
   border: 0;
   resize: none;
+  overflow-y: hidden;    /* JS lets it scroll once it stops growing */
   color: var(--on-shop);
   font-family: var(--ui);
   font-size: 1rem;      /* 16px: stops iOS zooming on focus */
-  line-height: 1.4;
+  line-height: 22px;    /* 13 + 22 + 13 is the 48 above, exactly */
 }
 #user-input:focus { outline: none; }
 #user-input::placeholder { color: var(--steel-dim); }
@@ -845,7 +851,9 @@ button.rail-head {
 }
 @keyframes pulse { 50% { opacity: .55; } }
 
-.input-actions { display: flex; gap: 2px; }
+.input-actions { display: flex; }
+/* As tall as the box beside it, border and all. */
+.chat-form .send-btn { width: 50px; height: 50px; }
 
 .send-btn {
   background: var(--union);
