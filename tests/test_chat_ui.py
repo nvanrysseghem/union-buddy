@@ -150,12 +150,152 @@ def test_the_plant_is_on_screen_and_changes_from_there(page):
     assert "isn\u2019t loaded yet" in page.inner_text(".welcome-meta")
     assert "isn\u2019t loaded yet" in page.inner_text(".toast")
     assert "No channel on file" in page.text_content("#local-channels")
-    # And from the menu, back into the header.
-    page.click("#mobile-menu-btn")
-    page.wait_for_timeout(350)
-    page.select_option("#plant-selector", "sterling-heights")
+    page.select_option("#plant-now", "sterling-heights")
     assert "Local 1700" in page.text_content("#plant-now-name")
     assert page.evaluate("localStorage.unionBuddyPlant") == "sterling-heights"
+
+
+@pytest.mark.parametrize("width,where", [(360, "#plant-now"),
+                                         (859, "#plant-now"),
+                                         (860, "#plant-selector"),
+                                         (1200, "#plant-selector")])
+def test_there_is_one_place_to_pick_a_plant(page, width, where):
+    page.set_viewport_size({"width": width, "height": 740})
+    if width < 860:
+        page.click("#mobile-menu-btn")
+        page.wait_for_timeout(350)
+    shown = [s for s in ("#plant-now", "#plant-selector")
+             if page.is_visible(s)]
+    assert shown == [where]
+    page.select_option(where, "mack")
+    assert page.evaluate("localStorage.unionBuddyPlant") == "mack"
+
+
+# --- new conversation ---------------------------------------------------
+
+def later(page):
+    """Answers wait until asked for. Returns let(words)."""
+    waiting = []
+    page.route("**/chat", lambda r: waiting.append(r))
+
+    def let(words):
+        for _ in range(50):
+            if waiting:
+                break
+            page.wait_for_timeout(50)
+        waiting.pop(0).fulfill(json={
+            "answer": words, "citations": [], "footnotes": []})
+        page.wait_for_timeout(300)
+    return let
+
+
+def put(page, words):
+    page.fill("#user-input", words)
+    page.click("#send-button")
+
+
+def saved(page):
+    return page.evaluate(
+        "Object.fromEntries(JSON.parse(localStorage.unionBuddyChats || '[]')"
+        ".map(c => [c.title, c.turns.map(t => t.text)]))")
+
+
+def test_new_is_offered_only_when_there_is_something_to_leave(page):
+    let = later(page)
+    # Nothing asked: it would lead to where you are.
+    assert page.is_hidden(".new-top")
+    page.click("#mobile-menu-btn")
+    page.wait_for_timeout(350)
+    assert page.is_visible("#nav-contract")
+    assert page.is_hidden(".new-chat-btn")
+    page.click("#nav-contract")
+    page.wait_for_timeout(350)
+    put(page, "one")
+    let("First answer.")
+    title = page.locator(".mobile-title").bounding_box()
+    assert title["x"] + title["width"] / 2 == pytest.approx(180, abs=1)
+    assert page.is_visible(".new-top")
+    # Another screen is not the chat, and coming back does not lose it.
+    nav(page, "#nav-stub")
+    assert page.is_hidden(".new-top")
+    nav(page, "#nav-contract")
+    assert page.is_visible("text=First answer.")
+    page.click(".new-top")
+    assert page.is_visible(".welcome-title") and page.is_hidden(".new-top")
+    assert page.is_hidden("text=First answer.")
+
+
+def test_a_computer_has_it_in_the_side_menu(page):
+    let = later(page)
+    page.set_viewport_size({"width": 1100, "height": 740})
+    assert page.is_hidden(".new-chat-btn")
+    put(page, "one")
+    let("First answer.")
+    page.click("#nav-stub")
+    page.click(".new-chat-btn")
+    assert page.is_visible(".welcome-title") and page.is_hidden("#stub")
+    assert page.is_hidden(".new-chat-btn")
+
+
+def test_an_answer_goes_to_the_conversation_that_asked(page):
+    """It used to land in whichever conversation was on screen."""
+    let = later(page)
+    put(page, "first question")
+    page.click(".new-top")
+    let("Late answer.")
+    assert page.is_hidden("text=Late answer.")
+    assert page.is_visible(".welcome-title")
+    assert saved(page) == {"first question": ["first question",
+                                              "Late answer."]}
+    # And the next one starts clean.
+    put(page, "second question")
+    let("Second answer.")
+    page.wait_for_timeout(900)
+    assert saved(page)["second question"] == ["second question",
+                                              "Second answer."]
+    # Opening an old conversation while waiting is the same mistake.
+    put(page, "third question")
+    page.evaluate("[...document.querySelectorAll('#recent-chats .rail-item')]"
+                  ".find(b => b.textContent.includes('first')).click()")
+    let("Third answer.")
+    assert page.is_visible("text=Late answer.")
+    assert page.is_hidden("text=Third answer.")
+    kept = saved(page)
+    assert kept["first question"] == ["first question", "Late answer."]
+    assert kept["second question"][-1] == "Third answer."
+
+
+def test_leaving_while_an_answer_is_being_written(page):
+    let = later(page)
+    put(page, "long one")
+    let("\n\n".join(f"Part {n}." for n in range(1, 8)))
+    assert page.is_visible("text=Part 1.")
+    page.click(".new-top")
+    page.wait_for_timeout(1200)
+    assert page.is_visible(".welcome-title")
+    assert page.is_hidden("text=Part 1.") and page.is_hidden("text=Part 3.")
+    # All of it is kept, not only the part that had been drawn.
+    assert saved(page)["long one"][1].endswith("Part 7.")
+    assert page.get_attribute("#send-button", "aria-label") == "Send message"
+    put(page, "next")
+    let("Next answer.")
+    assert page.is_visible("text=Next answer.")
+
+
+def test_two_answers_being_written_do_not_mix(page):
+    let = later(page)
+    put(page, "long one")
+    let("\n\n".join(f"Part {n}." for n in range(1, 8)))
+    page.click(".new-top")
+    put(page, "next")
+    let("\n\n".join(f"Piece {n}." for n in range(1, 5)))
+    page.wait_for_selector("text=Piece 4.")
+    page.wait_for_timeout(900)
+    assert page.locator(".message.assistant").count() == 1
+    assert page.locator("text=/Part \d/").count() == 0
+    kept = saved(page)
+    assert kept["long one"][1].endswith("Part 7.")
+    assert kept["next"][1].endswith("Piece 4.") and len(kept["next"]) == 2
 
 
 def test_the_plant_rides_along_on_the_question(page):
@@ -346,7 +486,7 @@ def test_an_answer_with_no_footnotes_is_shown_as_written(page):
 def test_a_saved_chat_reopens_with_its_citations_written_out(page):
     """The clauses are not saved, so there would be nothing to open."""
     shift(page)
-    nav(page, "#new-chat")
+    page.click(".new-top")
     page.evaluate("document.querySelector('#recent-chats .rail-item').click()")
     page.wait_for_selector(".message.assistant")
     assert B8 in page.inner_text(".message.assistant .message-text")

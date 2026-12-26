@@ -7,9 +7,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const mobileMenuBtn = document.getElementById('mobile-menu-btn');
   const sidebar = document.getElementById('sidebar');
   const sidebarOverlay = document.getElementById('sidebar-overlay');
-  const newChatButton = document.getElementById('new-chat');
-  const mobileSearchBtn = document.getElementById('mobile-search-btn');
-  const mobileSettingsBtn = document.getElementById('mobile-settings-btn');
+  const newChatButtons = document.querySelectorAll('.start-new');
   const voiceButton = document.getElementById('voice-button');
   const plantSelector = document.getElementById('plant-selector');
   const languageButtons = document.querySelectorAll('.language-btn');
@@ -150,11 +148,6 @@ document.addEventListener('DOMContentLoaded', () => {
     if (mobileMenuBtn) {
       mobileMenuBtn.addEventListener('click', toggleSidebar);
     }
-    // Plant, language and privacy are at the foot of the menu.
-    mobileSettingsBtn?.addEventListener('click', () => {
-      openSidebar();
-      if (sidebar) sidebar.scrollTop = sidebar.scrollHeight;
-    });
     
     // Initialize submenu toggles
     const menuToggles = document.querySelectorAll('.menu-toggle');
@@ -1123,6 +1116,30 @@ document.addEventListener('DOMContentLoaded', () => {
     renderRecentChats();
   };
 
+  // An answer that arrives after its conversation was left goes to that
+  // conversation, not to the one now on screen.
+  const keepFor = (id, response) => {
+    const list = readChats();
+    const left = list.find(c => c.id === id);
+    if (!left) return;
+    left.turns.push({ role: 'assistant', text: response });
+    left.updated = Date.now();
+    writeChats(list);
+    renderRecentChats();
+  };
+
+  // Before the conversation on screen changes to another.
+  const leaveChat = () => {
+    saveCurrentChat();
+    lastCitations = [];
+    isGenerating = false;
+    toggleSendButton(false);
+  };
+
+  // With nothing asked yet, "New conversation" would lead to where you are.
+  const showNewChat = () => newChatButtons.forEach(
+    b => { b.hidden = !turns.length; });
+
   const relativeDay = (ms) => {
     const days = Math.floor((Date.now() - ms) / 86400000);
     if (days <= 0) return 'Today';
@@ -1135,12 +1152,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const chatRecord = readChats().find(c => c.id === id);
     if (!chatRecord || !chat) return;
 
-    saveCurrentChat();
-    currentConversationId = chatRecord.id;
-    turns = chatRecord.turns.slice();
     // A restored chat has the words but not the excerpts behind them, and
-    // the ones in hand belong to whatever was on screen before. Start clean.
-    lastCitations = [];
+    // the ones in hand belong to whatever was on screen before.
+    leaveChat();
+    currentConversationId = chatRecord.id;
+    turns = (readChats().find(c => c.id === id) || chatRecord).turns.slice();
+    showNewChat();
     chat.innerHTML = '';
     chatStarted = true;
 
@@ -1451,7 +1468,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const classFor = (kind) => (kind === 'plant_info' ? 'plant-info' : '');
 
   const simulateStreamingResponse = async (response, citations, kind,
-                                           notes = []) => {
+                                           notes = [],
+                                           id = currentConversationId) => {
+    const left = () => currentConversationId !== id;
+    if (left()) return keepFor(id, response);
     isGenerating = true;
     toggleSendButton(isGenerating);
 
@@ -1467,7 +1487,7 @@ document.addEventListener('DOMContentLoaded', () => {
     
     // Stream paragraphs
     for (let i = 0; i < paragraphs.length; i++) {
-      if (!isGenerating) break; // Allow stopping generation
+      if (!isGenerating || left()) break; // Allow stopping generation
       
       const paragraph = paragraphs.slice(0, i + 1).join('\n\n');
       appendMessage('assistant', paragraph, true, extra, notes);
@@ -1476,6 +1496,7 @@ document.addEventListener('DOMContentLoaded', () => {
       await new Promise(resolve => setTimeout(resolve, 300 + Math.random() * 500));
     }
     
+    if (left()) return keepFor(id, response);
     if (live) live.classList.remove('streaming');
     renderCitations(citations);
     turns.push({ role: 'assistant', text: response });
@@ -1501,8 +1522,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const text = input.value.trim();
     if (!text) return;
     
+    const id = currentConversationId;
+    const reply = (said, citations, kind, notes) =>
+      simulateStreamingResponse(said, citations, kind, notes, id);
     appendMessage('user', text);
     turns.push({ role: 'user', text: text });
+    showNewChat();
     input.value = '';
     
     // Reset input height
@@ -1550,7 +1575,7 @@ document.addEventListener('DOMContentLoaded', () => {
         let said = '';
         try { said = (await res.json()).error || ''; } catch (e) { /* not JSON */ }
         console.error(`API error: ${res.status} ${res.statusText} ${said}`);
-        simulateStreamingResponse(said || (
+        reply(said || (
           res.status >= 500
             ? 'The contract database had a problem answering that. Try again in a minute.'
             : `That request was refused (${res.status}). Try rewording the question.`
@@ -1564,21 +1589,23 @@ document.addEventListener('DOMContentLoaded', () => {
       if (data && data.answer) {
         // Kept so the next turn can hand them back if it only asks to
         // reword this answer. Replaced every turn, never accumulated.
-        lastCitations = Array.isArray(data.citations) ? data.citations : [];
+        if (id === currentConversationId) {
+          lastCitations = Array.isArray(data.citations) ? data.citations : [];
+        }
         window.UnionBuddyCount?.event('question_answered');
-        simulateStreamingResponse(data.answer, data.citations, data.kind,
+        reply(data.answer, data.citations, data.kind,
           Array.isArray(data.footnotes) ? data.footnotes : []);
       } else {
         console.warn('No answer in API response, using fallback response');
         const fallbackResponse = "I apologize, but I couldn't retrieve information from the contract database. Please try again later or contact your union representative for immediate assistance.";
-        simulateStreamingResponse(fallbackResponse);
+        reply(fallbackResponse);
       }
       
     } catch (err) {
       // Only a genuine transport failure reaches here now, so the message
       // can say that and mean it.
       console.error('Could not reach the backend:', err);
-      simulateStreamingResponse(
+      reply(
         "Couldn't reach Union Buddy just now \u2014 that's usually the " +
         "connection rather than the contract. Try again in a minute."
       );
@@ -1616,12 +1643,12 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     
     // New chat functionality
-    if (newChatButton) {
-      newChatButton.addEventListener('click', () => {
-        saveCurrentChat();
+    newChatButtons.forEach(button => {
+      button.addEventListener('click', () => {
+        leaveChat();
         turns = [];
-      lastCitations = [];
         currentConversationId = Date.now().toString();
+        showNewChat();
 
         // Create welcome screen
         createWelcomeScreen();
@@ -1633,7 +1660,7 @@ document.addEventListener('DOMContentLoaded', () => {
           closeSidebar();
         }
       });
-    }
+    });
     
     if (chat) chat.addEventListener('click', handleAnswerAction);
     if (chat) chat.addEventListener('click', handleNote);

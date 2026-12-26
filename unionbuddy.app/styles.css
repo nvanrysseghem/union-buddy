@@ -182,8 +182,13 @@ body {
   border-radius: 3px;
 }
 
-.mobile-actions { display: flex; }
-#mobile-search-btn { display: none; }
+/* As wide as the menu button whether or not it holds anything, so the title
+   stays in the middle. */
+.mobile-actions { display: flex; min-width: 48px; }
+.mobile-header .new-top { align-content: center; gap: 3px; }
+.new-top span { font: 600 .68rem/1 var(--ui); }
+/* It belongs to the chat, so it goes when another screen is up. */
+body:has(.chat-area[hidden]) .new-top { visibility: hidden; }
 
 /* ---------- Sidebar ----------------------------------------------------- */
 
@@ -248,7 +253,7 @@ body.sidebar-open .sidebar-overlay { opacity: 1; pointer-events: auto; }
   line-height: 1;
 }
 
-.sidebar-header { padding: 0 var(--gutter) 14px; }
+.sidebar-header, .sidebar .plant-selector { display: none; }
 
 .new-chat-btn {
   width: 100%;
@@ -1222,6 +1227,9 @@ summary.source:focus-visible {
     width: 290px;
     padding-top: 22px;
   }
+  .sidebar-header { display: block; padding: 0 var(--gutter); }
+  .sidebar-header .start-new { margin-bottom: 14px; }
+  .sidebar .plant-selector { display: block; }
   .sidebar-overlay { display: none; }
 
   .main-content { padding-top: 0; }

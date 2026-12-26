@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#10293C" />
   <meta name="color-scheme" content="dark" />
   <title>Union Buddy | UAW&ndash;Stellantis contract answers (unofficial)</title>
-  <link rel="stylesheet" href="styles.css?v=20261225c" />
+  <link rel="stylesheet" href="styles.css?v=20261225d" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap" rel="stylesheet">
@@ -43,11 +43,10 @@
         </label>
       </div>
       <div class="mobile-actions">
-        <button id="mobile-search-btn" aria-label="Search">
-          <i class="fa-solid fa-magnifying-glass"></i>
-        </button>
-        <button id="mobile-settings-btn" aria-label="Settings">
-          <i class="fa-solid fa-gear"></i>
+        <!-- Only while there is a conversation to leave. -->
+        <button type="button" class="start-new new-top" aria-label="New conversation" hidden>
+          <i class="fa-solid fa-plus" aria-hidden="true"></i>
+          <span>New</span>
         </button>
       </div>
     </header>
@@ -63,12 +62,11 @@
         <span>Union Buddy</span>
       </div>
 
+      <!-- On a computer, where there is no top bar to hold it. -->
       <div class="sidebar-header">
-        <div class="sidebar-actions">
-          <button id="new-chat" class="new-chat-btn">
-            <i class="fa-solid fa-plus"></i> New conversation
-          </button>
-        </div>
+        <button type="button" class="start-new new-chat-btn" hidden>
+          <i class="fa-solid fa-plus" aria-hidden="true"></i> New conversation
+        </button>
       </div>
       
       <!-- Sidebar Menu Items -->
@@ -77,7 +75,7 @@
         <li class="nav-item active">
           <a href="#" id="nav-contract">
             <i class="fa-solid fa-file-contract"></i>
-            <span>Contract benefits</span>
+            <span>Ask the contract</span>
           </a>
         </li>
 
@@ -171,6 +169,8 @@
       
       <!-- Sidebar Footer -->
       <div class="sidebar-footer">
+        <!-- The one list of plants. On a phone it is picked in the top bar,
+             which copies this, and this copy is not shown. -->
         <div class="plant-selector">
           <select class="select-input" id="plant-selector" aria-label="Your plant">
             <optgroup label="Local agreement loaded" data-local>
@@ -596,9 +596,9 @@
        numbers. It is public by design. Empty: nothing loads from it. -->
   <script src="counting.js?v=20261225b" data-google="G-8YMFDTH5SC"></script>
   <script src="books.js?v=20261225a"></script>
-  <script src="script.js?v=20261225c"></script>
+  <script src="script.js?v=20261225d"></script>
   <script type="module" src="room.js?v=20261215c"></script>
-  <script type="module" src="updates.js?v=20261223a"></script>
+  <script type="module" src="updates.js?v=20261225a"></script>
   <script type="module" src="stub.js?v=20261225c"></script>
   <script type="module" src="views.js?v=20261225c"></script>
   <script type="module" src="timeoff.js?v=20261225c"></script>

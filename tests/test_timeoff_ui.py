@@ -146,7 +146,7 @@ def test_the_welcome_screen_opens_both(page):
     assert page.is_visible("#updates") and page.is_hidden("#stub")
     nav(page, "#nav-timeoff")
     assert page.is_visible("#timeoff") and page.is_hidden("#updates")
-    nav(page, "#new-chat")
+    nav(page, "#nav-contract")
     assert page.is_visible(".chat-area") and page.is_hidden("#timeoff")
     page.click(".door >> text=Check my pay stub")
     assert page.is_visible("#stub-form")

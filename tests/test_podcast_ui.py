@@ -257,7 +257,7 @@ def test_the_lit_nav_entry_follows_the_view(shelf):
     shelf.click("#nav-contract")
     active = shelf.locator(".nav-menu .nav-item.active")
     assert active.count() == 1
-    assert "Contract benefits" in active.inner_text()
+    assert "Ask the contract" in active.inner_text()
 
 
 def test_leaving_the_shelf_puts_the_chat_back(shelf):

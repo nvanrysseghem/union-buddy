@@ -230,7 +230,7 @@ export function showUpdates(on) {
 }
 
 // Which nav entry is lit. With two views nobody noticed that the class
-// never moved: "Contract benefits" stayed highlighted in the member
+// never moved: "Ask the contract" stayed highlighted in the member
 // chat too. With three it reads as a bug, and an interface that says
 // you are somewhere you are not is worse than one that says nothing.
 function markActive(id) {
@@ -249,7 +249,7 @@ document.getElementById('nav-updates')?.addEventListener('click', (e) => {
 // These put something in the chat, so the chat has to be on screen. From
 // any other view they used to work behind it and look like nothing happened.
 document.addEventListener('click', (e) => {
-  if (e.target.closest('#new-chat, .resource-link, #recent-chats .rail-item')
+  if (e.target.closest('.start-new, .resource-link, #recent-chats .rail-item')
       && document.querySelector('.chat-area')?.hidden) {
     document.getElementById('nav-contract')?.click();
   }
@@ -266,7 +266,7 @@ document.addEventListener('click', (e) => {
 
 // Getting back to the books must not depend on room.js.
 //
-// It did, and the browser test found it: "Contract benefits" worked
+// It did, and the browser test found it: "Ask the contract" worked
 // only because room.js's handler called showRoom(false), which happens
 // to un-hide the chat. room.js imports Firebase from a CDN, so if that
 // import fails -- blocked network, bad signal in the plant, an outage

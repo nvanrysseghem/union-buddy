@@ -228,18 +228,6 @@ def test_privacy_has_an_address_and_a_door(visit):
     assert box[0] <= box[1]
 
 
-def test_the_gear_opens_the_settings(page):
-    page.click("#mobile-settings-btn")
-    page.wait_for_timeout(400)
-    for target in ("#plant-selector", ".language-selector", "#nav-privacy"):
-        box = page.locator(target).bounding_box()
-        assert box["x"] >= 0 and box["y"] + box["height"] <= 740
-    page.click("#nav-privacy")
-    page.wait_for_timeout(400)
-    assert page.is_visible("#privacy")
-    assert page.locator("#nav-privacy").bounding_box()["x"] < 0
-
-
 def test_nowhere_but_the_real_address(page):
     here = page.url
     html = with_id(urllib.request.urlopen(here).read(), ID)

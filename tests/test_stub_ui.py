@@ -54,9 +54,9 @@ def test_the_page_opens_alone_and_leaves_cleanly(stub):
 
 
 @pytest.mark.parametrize("view", ["#nav-stub", "#nav-updates"])
-def test_a_new_conversation_brings_the_chat_back(page, view):
+def test_ask_the_contract_brings_the_chat_back(page, view):
     nav(page, view)
-    nav(page, "#new-chat")
+    nav(page, "#nav-contract")
     assert page.is_visible(".chat-area") and page.is_visible("#user-input")
     assert page.is_hidden("#stub") and page.is_hidden("#updates")
 
