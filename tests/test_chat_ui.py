@@ -292,7 +292,7 @@ def test_two_answers_being_written_do_not_mix(page):
     page.wait_for_selector("text=Piece 4.")
     page.wait_for_timeout(900)
     assert page.locator(".message.assistant").count() == 1
-    assert page.locator("text=/Part \d/").count() == 0
+    assert page.locator("text=/Part [0-9]/").count() == 0
     kept = saved(page)
     assert kept["long one"][1].endswith("Part 7.")
     assert kept["next"][1].endswith("Piece 4.") and len(kept["next"]) == 2
