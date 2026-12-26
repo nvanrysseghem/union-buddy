@@ -42,18 +42,19 @@
       ad_storage: 'denied', ad_user_data: 'denied',
       ad_personalization: 'denied', analytics_storage: 'granted',
     });
-    gtag('js', new Date());
     let from = '';
     try { from = new URL(document.referrer).origin; } catch (e) { /* none */ }
-    gtag('config', ID, {
+    // With 'set', and before 'js'. The tag now starts itself as soon as it
+    // loads and pays no attention to gtag('config'): on 25 December that
+    // sent a page view of its own with the whole address bar in it.
+    gtag('set', {
       send_page_view: false,
       allow_google_signals: false,
       allow_ad_personalization_signals: false,
-      // Written out, not read from the address bar, so nothing that is ever
-      // put in a link can reach Google.
-      page_location: `${HOME}/`,
       page_referrer: from,
     });
+    at('nav-contract');
+    gtag('js', new Date());
     const script = document.createElement('script');
     script.async = true;
     script.src = `https://www.googletagmanager.com/gtag/js?id=${ID}`;
@@ -65,9 +66,17 @@
     if (started && allowed()) gtag('event', name, about || {});
   }
 
+  // Where the member is, written out rather than read from the address bar,
+  // so nothing that is ever put in a link can reach Google.
+  function at(nav) {
+    const [title, path] = NAMES[nav];
+    gtag('set', { page_title: title, page_location: HOME + path });
+  }
+
   function screen(nav) {
-    const [title, path] = NAMES[nav] || [];
-    if (title) event('page_view', { page_title: title, page_location: HOME + path });
+    if (!NAMES[nav] || !started || !allowed()) return;
+    at(nav);
+    event('page_view');
   }
 
   function stop() {

@@ -1,16 +1,21 @@
 """What Google Analytics is and is not told, in a real browser.
 
 Not part of ./check tests. The site is served under its own address, since
-counting.js runs nowhere else, and Google's script is replaced by nothing:
-what matters is what the page hands to it.
+counting.js runs nowhere else. Most of these replace Google's script with
+nothing and look at what the page hands to it. One runs the real script and
+looks at what it tries to send, because on 25 December those differed.
+Nothing any of them does reaches Google's counts.
 """
 import json
+import re
+import urllib.parse
 import urllib.request
 
 import pytest
 
 pytest.importorskip("playwright.sync_api")
 from conftest import nav  # noqa: E402
+from harness import ROOT  # noqa: E402
 
 SITE = "https://unionbuddy.app/"
 ID = "G-TEST123456"
@@ -21,14 +26,20 @@ SENT = "JSON.stringify((window.dataLayer || []).map(a => [...a]))"
 def visit(page):
     """visit(id=..., setup=...) opens the site. Returns (page, seen)."""
     here = page.url
-    seen = {"google": [], "chat": []}
+    seen = {"google": [], "chat": [], "sent": []}
 
-    def go(google=ID, setup="", blocked=False, at=""):
+    def go(google=ID, setup="", blocked=False, at="", script=""):
         def serve(route):
             url = route.request.url
             if "googletagmanager" in url:
                 seen["google"].append(url)
-                return route.fulfill(body="", content_type="text/javascript")
+                return route.fulfill(body=script,
+                                     content_type="text/javascript")
+            if "google" in url and "collect" in url:
+                for line in (route.request.post_data or "").split("\r\n"):
+                    seen["sent"].append(dict(urllib.parse.parse_qsl(
+                        url.split("?", 1)[1] + "&" + line)))
+                return route.fulfill(status=204)
             if not url.startswith(SITE):
                 return route.abort()
             path = url[len(SITE):].split("#")[0]
@@ -46,8 +57,7 @@ def visit(page):
             got = urllib.request.urlopen(here + path)
             body = got.read()
             if not path.split("?")[0]:
-                body = body.replace(b'data-google=""',
-                                    f'data-google="{google}"'.encode())
+                body = with_id(body, google)
             route.fulfill(body=body, content_type=got.headers["Content-Type"])
         page.context.unroute_all()
         page.context.route("**/*", serve)
@@ -57,6 +67,13 @@ def visit(page):
         page.wait_for_selector("#local-channels .rail-item", state="attached")
         return page, seen
     return go
+
+
+def with_id(html, google):
+    html, n = re.subn(rb'data-google="[^"]*"',
+                      f'data-google="{google}"'.encode(), html)
+    assert n == 1
+    return html
 
 
 def sent(page):
@@ -86,17 +103,58 @@ def test_google_is_told_screens_and_nothing_else(visit):
     assert told[0][2] == {"ad_storage": "denied", "ad_user_data": "denied",
                           "ad_personalization": "denied",
                           "analytics_storage": "granted"}
-    config = next(x for x in told if x[0] == "config")[2]
-    assert config["allow_google_signals"] is False
-    assert config["allow_ad_personalization_signals"] is False
-    assert config["send_page_view"] is False
-    assert config["page_location"] == SITE
-    assert [x[2].get("page_title", x[1]) for x in told if x[0] == "event"] == [
-        "Contract answers", "question_answered", "My time off",
-        "Check my pay stub", "Plant updates"]
+    # All of it before 'js', which is when the tag may start itself.
+    assert [x[0] for x in told[:4]] == ["consent", "set", "set", "js"]
+    assert told[1][1] == {
+        "send_page_view": False, "allow_google_signals": False,
+        "allow_ad_personalization_signals": False, "page_referrer": ""}
+    assert told[2][1] == {"page_title": "Contract answers",
+                          "page_location": SITE}
+    assert [x[1] if x[0] == "event" else x[1]["page_title"]
+            for x in told[4:]] == [
+        "Contract answers", "page_view", "question_answered",
+        "My time off", "page_view", "Check my pay stub", "page_view",
+        "Plant updates", "page_view"]
     said = json.dumps(told).lower()
     for leak in ("secret", "sterling", "1700", "chat", "room"):
         assert leak not in said
+
+
+def test_what_the_real_script_sends(visit):
+    """Google changes this script without telling anybody."""
+    ours = re.search(r'data-google="(G-[A-Z0-9]{10})"',
+                     (ROOT / "unionbuddy.app" / "index.html").read_text())
+    assert ours, "no measurement ID in index.html"
+    try:
+        script = urllib.request.urlopen(
+            f"https://www.googletagmanager.com/gtag/js?id={ours.group(1)}",
+            timeout=20).read().decode()
+    except OSError as e:
+        pytest.skip(f"Google is out of reach here: {e}")
+    page, seen = visit(google=ours.group(1), script=script,
+                       at="?q=SECRETLINK")
+    page.wait_for_timeout(2500)
+    page.tap("#user-input")
+    page.keyboard.type("SECRETQUESTION 586-555-0100 secret@example.com")
+    page.tap("#send-button")
+    page.wait_for_selector("text=SECRETANSWER")
+    nav(page, "#nav-stub")
+    page.wait_for_timeout(8000)
+    assert [(x["en"], x["dl"], x["dt"]) for x in seen["sent"]] == [
+        ("page_view", SITE, "Contract answers"),
+        ("question_answered", SITE, "Contract answers"),
+        ("page_view", SITE + "check-my-pay-stub", "Check my pay stub")]
+    said = json.dumps(seen["sent"]).lower()
+    for leak in ("secret", "586", "example.com", "sterling"):
+        assert leak not in said
+    # No Google signals, no personalized ads.
+    assert {(x["ngs"], x["npa"]) for x in seen["sent"]} == {("1", "1")}
+    page.evaluate("document.getElementById('count-me').click()")
+    count = len(seen["sent"])
+    nav(page, "#nav-contract")
+    page.wait_for_timeout(8000)
+    assert len(seen["sent"]) == count
+    assert page.evaluate("document.cookie") == ""
 
 
 def test_a_rating_is_counted_without_its_words(visit):
@@ -184,8 +242,7 @@ def test_the_gear_opens_the_settings(page):
 
 def test_nowhere_but_the_real_address(page):
     here = page.url
-    html = urllib.request.urlopen(here).read().replace(
-        b'data-google=""', f'data-google="{ID}"'.encode())
+    html = with_id(urllib.request.urlopen(here).read(), ID)
     page.context.route(here, lambda r: r.fulfill(
         body=html, content_type="text/html"))
     page.goto(here)
