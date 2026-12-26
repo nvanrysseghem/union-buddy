@@ -5,8 +5,15 @@
 
 const BODY = document.getElementById('contacts-body');
 const DEPT_KEY = 'unionBuddyDepartment';
-const picked = { value: '' };
-try { picked.value = localStorage.getItem(DEPT_KEY) || ''; } catch { /* private */ }
+const SHIFT_KEY = 'unionBuddyShift';
+const picked = { dept: '', shift: '' };
+try {
+  picked.dept = localStorage.getItem(DEPT_KEY) || '';
+  picked.shift = localStorage.getItem(SHIFT_KEY) || '';
+} catch { /* private */ }
+const keep = (key, value) => {
+  try { localStorage.setItem(key, value); } catch { /* private */ }
+};
 
 function el(tag, className, ...inside) {
   const node = document.createElement(tag);
@@ -42,34 +49,68 @@ function fold(title, hint, people) {
   return box;
 }
 
-function committee(page) {
+function shiftPicker(changed) {
+  const set = el('fieldset', 'shifts', el('legend', '', 'Your shift'));
+  ['1st', '2nd', '3rd'].forEach(shift => {
+    const box = el('input');
+    Object.assign(box, { type: 'radio', name: 'who-shift', value: shift,
+                         checked: picked.shift === shift });
+    box.addEventListener('change', () => {
+      picked.shift = shift;
+      keep(SHIFT_KEY, shift);
+      changed();
+    });
+    set.append(el('label', '', box, shift));
+  });
+  return set;
+}
+
+function mine(page) {
+  const has = page.stewards.length > 0;
   const pick = el('select', 'off-pick', new Option('Pick your department', ''));
   pick.id = 'who-dept';
-  page.divisions.flatMap(d => d.departments.map(x => [x, d]))
-    .sort(([a], [b]) => a.number.localeCompare(b.number))
-    .forEach(([x]) => pick.append(new Option(
-      `${x.number}${x.name ? ` ${x.name}` : ''}`, x.number)));
+  const depts = new Map();
+  [...page.divisions, ...page.stewards].forEach(p => p.departments.forEach(
+    d => { if (!depts.get(d.number)) depts.set(d.number, d.name); }));
+  [...depts].sort(([a], [b]) => a.localeCompare(b)).forEach(([number, name]) =>
+    pick.append(new Option(name ? `${number} ${name}` : number, number)));
   const label = el('label', '', 'Your department');
   label.htmlFor = pick.id;
   const answer = el('div');
   answer.setAttribute('aria-live', 'polite');
 
   const show = () => {
-    const mine = page.divisions.find(
-      d => d.departments.some(x => x.number === pick.value));
-    answer.replaceChildren(...(mine ? [person(mine, true)] : [
-      el('p', 'off-note', 'Department not listed? Call the hall and ask.')]));
+    const here = (p) => p.departments.some(d => d.number === pick.value);
+    const boss = page.divisions.filter(here);
+    const stewards = page.stewards.filter(
+      p => here(p) && p.shift === picked.shift);
+    if (!pick.value) {
+      answer.replaceChildren(el('p', 'off-note',
+        'Department not listed? Call the hall and ask.'));
+    } else if (has && !picked.shift) {
+      answer.replaceChildren(el('p', 'off-note',
+        'Pick your shift to see your steward.'),
+      ...boss.map(p => person(p)));
+    } else {
+      answer.replaceChildren(...stewards.map(p => person(p, true)),
+        has && !stewards.length ? el('p', 'off-note',
+          `We don\u2019t have a ${picked.shift} shift steward listed for this `
+          + 'department. Your committeeman can tell you who it is.') : '',
+        ...boss.map(p => person(p, !stewards.length)));
+    }
   };
-  pick.value = picked.value;
+  pick.value = picked.dept;
   if (pick.selectedIndex < 0) pick.value = '';
   pick.addEventListener('change', () => {
-    picked.value = pick.value;
-    try { localStorage.setItem(DEPT_KEY, pick.value); } catch { /* private */ }
+    picked.dept = pick.value;
+    keep(DEPT_KEY, pick.value);
     show();
   });
   show();
-  return el('section', 'off-card', el('h3', '', 'Your committeeman'),
-    label, pick, answer);
+  return el('section', 'off-card',
+    el('h3', '', has ? 'Your steward and committeeman' : 'Your committeeman'),
+    has ? shiftPicker(show) : '', label, pick, answer,
+    page.no_stewards ? el('p', 'off-note', page.no_stewards) : '');
 }
 
 function crisis() {
@@ -97,7 +138,7 @@ function draw(page) {
     call(page.hall, true), fold('Officers and board', '', page.officers));
   const when = new Date(`${page.as_of}T12:00:00`).toLocaleDateString('en-US',
     { month: 'long', day: 'numeric', year: 'numeric' });
-  BODY.replaceChildren(committee(page), about, hall,
+  BODY.replaceChildren(mine(page), about, hall,
     el('p', 'shelf-note', `From Local 1700\u2019s own list, checked ${when}. `
       + 'Reps change, so if a number is wrong, call the hall.'));
 }

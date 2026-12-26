@@ -40,6 +40,14 @@ ROSTER = {
         who("Bo Board", "Division 1 Board Member")]}
 
 
+STEWARDS = [
+    who("Stu First", "Steward, 1st shift (Dept 9150 Trim)", "555-010-0011"),
+    who("Una Second", "Steward, 2nd shift (Depts 9150 Trim, 9999)",
+        "555-010-0012"),
+    who("Vic Second", "Steward, 2nd shift (Dept 9150 Trim)")]
+WITH = {**ROSTER, "people": ROSTER["people"] + STEWARDS}
+
+
 def names(text):
     return re.findall(r"\*\*([A-Z][a-z]+ [A-Z]\w+)\*\*,", text or "")
 
@@ -90,6 +98,7 @@ def test_the_menu_and_the_file_agree():
 def test_everybody_in_the_real_list_is_on_the_page_once():
     page = contacts.page(REAL)
     shown = [p["name"] for p in page["divisions"] + page["officers"]
+             + page["stewards"]
              + [x for g in page["groups"] for x in g["people"]]]
     everybody = [p["name"] for p in REAL["people"]
                  if p["name"] != "Local 1700 Hall"]
@@ -200,6 +209,50 @@ def test_the_attendance_rep_comes_with_the_line():
     assert names(said) == ["Ann Tend"]
     assert said.index(OFF) < said.index("Ann Tend")
     assert OFF not in contacts.answer("who are the eap reps", ROSTER)
+
+
+# --- stewards -----------------------------------------------------------------
+
+def test_stewards_are_sorted_by_shift_and_department():
+    page = contacts.page(WITH)
+    assert [(s["shift"], s["name"], [d["number"] for d in s["departments"]])
+            for s in page["stewards"]] == [
+        ("1st", "Stu First", ["9150"]), ("2nd", "Una Second", ["9150", "9999"]),
+        ("2nd", "Vic Second", ["9150"])]
+    assert page["stewards"][0]["role"] == "1st shift steward"
+    assert "no_stewards" not in page
+    assert "Each shift has its own" in contacts.page(ROSTER)["no_stewards"]
+
+
+@pytest.mark.parametrize("asked,people", [
+    ("who is my steward in trim on 2nd shift", ["Una Second", "Vic Second",
+                                                "Dee Two"]),
+    ("who's the first shift steward for 9150", ["Stu First", "Dee Two"]),
+    ("whos our steward on days in trim", ["Stu First", "Dee Two"]),
+    ("who is my steward in trim", ["Stu First", "Una Second", "Vic Second",
+                                   "Dee Two"]),
+    # Nobody listed there: who can say, and not somebody else's steward.
+    ("who is my steward in 9170 on 3rd shift", ["Cy Three"]),
+    ("who is my steward", ["Al One", "Dee Two", "Cy Three"]),
+    ("who is my committeeman in trim", ["Dee Two"])])
+def test_asking_for_a_steward(asked, people):
+    assert names(contacts.answer(asked, WITH)) == people
+
+
+def test_with_no_stewards_on_file_it_says_so():
+    for asked in ("who is my steward", "who is my steward in trim"):
+        said = contacts.answer(asked, ROSTER)
+        assert "We don't have their names yet" in said
+        assert "Dee Two" in said
+    assert "stewards" not in contacts.answer("who is my committeeman", ROSTER)
+
+
+@pytest.mark.parametrize("asked", [
+    "do I have to have a steward in a disciplinary hearing",
+    "can I ask for my steward", "how long does the steward have to answer",
+    "what does the steward do in step 1"])
+def test_the_rules_about_stewards_stay_with_the_contract(asked):
+    assert contacts.answer(asked, WITH) is None
 
 
 def test_the_chat_answers_without_the_contract(site):

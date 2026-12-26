@@ -44,6 +44,21 @@ OFFICER = re.compile(
 DIVISION = re.compile(r"Committeeman,? Division (\d+) \(Depts? ([^)]*)\)")
 
 
+# "Steward, 2nd shift (Dept 9170 Chassis)". A steward answers for a shift, so
+# with none in the file the page does not ask for one.
+STEWARD = re.compile(r"Steward, (1st|2nd|3rd) shift \(Depts? ([^)]*)\)")
+NO_STEWARDS = ("Each shift has its own stewards, and they come first. We don't "
+               "have their names yet. Your committeeman or the hall can tell "
+               "you who yours is.")
+SHIFTS = {"1st": r"1st|first|days?", "2nd": r"2nd|second|afternoons?",
+          "3rd": r"3rd|third|midnights?|nights?"}
+
+
+def departments(text):
+    return [{"number": d.split()[0], "name": " ".join(d.split()[1:])}
+            for d in text.split(", ")]
+
+
 def load(path=None):
     """The roster, or None while it is not for the public."""
     try:
@@ -56,6 +71,7 @@ def load(path=None):
 def person(p):
     role = re.sub(r"^UAW ", "", p["role"])
     role = DIVISION.sub(r"Division \1 committeeman", role)
+    role = STEWARD.sub(r"\1 shift steward", role)
     return {"name": p["name"], "role": role,
             "phones": p.get("phones") or [], "ext": p.get("ext") or ""}
 
@@ -64,7 +80,7 @@ def page(roster):
     """Everybody once, sorted by what a member would come looking for."""
     out = {"as_of": roster["as_of"], "hall": roster["hall"],
            "call_off": roster["call_off"], "not_a_rep": NOT_A_REP,
-           "divisions": [], "groups": [], "officers": []}
+           "divisions": [], "stewards": [], "groups": [], "officers": []}
     groups = {key: [] for key, *_ in GROUPS}
     other = []
     for p in roster["people"]:
@@ -72,9 +88,12 @@ def page(roster):
         division = DIVISION.search(role)
         if division:
             out["divisions"].append({"division": int(division[1]), **who,
-                                     "departments": [
-                {"number": d.split()[0], "name": " ".join(d.split()[1:])}
-                for d in division[2].split(", ")]})
+                                     "departments":
+                                     departments(division[2])})
+        elif STEWARD.search(role):
+            shift, depts = STEWARD.search(role).groups()
+            out["stewards"].append({"shift": shift, **who,
+                                    "departments": departments(depts)})
         elif p.get("phones") == [roster["hall"]]:
             continue            # the hall itself, which has its own place
         elif OFFICER.search(role):
@@ -84,6 +103,8 @@ def page(roster):
                         if re.search(roles, role)), None)
             (groups[key] if key else other).append(who)
     out["divisions"].sort(key=lambda d: d["division"])
+    if not out["stewards"]:
+        out["no_stewards"] = NO_STEWARDS
     for key, title, hint, *_ in GROUPS:
         if groups[key]:
             out["groups"].append({"key": key, "title": title, "hint": hint,
@@ -109,7 +130,7 @@ CALL = re.compile(
 COMMITTEE = r"committee ?(?:man|men|person|people|persons|woman|women)"
 WHO_IS = re.compile(
     r"\bwho(?:['\u2019]?s| is| are)\s+(?:the|my|our)\s+(?:[\w&/]+\s+){0,3}?"
-    rf"(?:reps?|representatives?|{COMMITTEE})\b", re.I)
+    rf"(?:reps?|representatives?|stewards?|{COMMITTEE})\b", re.I)
 HALL = re.compile(r"\b(?:union |local )?hall\b", re.I)
 
 
@@ -157,15 +178,35 @@ def answer(question, roster):
         title, people = "", [person(p) for p in named]
     elif not asking and not WHO_IS.search(question):
         return None
-    elif re.search(rf"\b{COMMITTEE}\b", question, re.I):
+    elif re.search(rf"\b(?:stewards?|{COMMITTEE})\b", question, re.I):
         words = set(re.findall(r"[a-z0-9]+", question.lower()))
-        mine = [d for d in data["divisions"] if any(
-            {x["number"], x["name"].lower()} & words
-            for x in d["departments"])]
-        title = "" if mine else "Your committeeman depends on your department"
-        people = [{**d, "role": f"{d['role']} (" + ", ".join(
-            f"{x['number']} {x['name']}".strip() for x in d["departments"])
-            + ")"} for d in mine or data["divisions"]]
+
+        def mine(group):
+            return [d for d in group if any(
+                {x["number"], x["name"].lower()} & words
+                for x in d["departments"])]
+
+        def where(group):
+            return [{**d, "role": f"{d['role']} (" + ", ".join(
+                f"{x['number']} {x['name']}".strip()
+                for x in d["departments"]) + ")"} for d in group]
+        people, title = where(mine(data["divisions"])), ""
+        if re.search(r"\bstewards?\b", question, re.I):
+            shift = next((s for s, said in SHIFTS.items() if re.search(
+                rf"\b(?:{said})\b", question, re.I)), None)
+            stewards = [s for s in mine(data["stewards"])
+                        if shift in (None, s["shift"])]
+            if stewards:
+                people = where(stewards) + people
+            elif data["stewards"]:
+                title = "Your steward depends on your department and shift"
+                note = ("Open **Who do I call?** in the menu and pick both. "
+                        "Or start with your committeeman:")
+            else:
+                note = NO_STEWARDS
+        elif not people:
+            title = "Your committeeman depends on your department"
+        people = people or where(data["divisions"])
     else:
         key = next((k for k, *_, said in GROUPS
                     if re.search(rf"\b(?:{said})\b", question, re.I)), None)

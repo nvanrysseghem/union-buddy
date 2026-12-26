@@ -1,13 +1,15 @@
 """The Who do I call? page, in a browser. Not part of ./check tests."""
+import io
 import json
 
 import pytest
 
 pytest.importorskip("playwright.sync_api")
+from PIL import Image  # noqa: E402
 import contacts  # noqa: E402
 from conftest import nav  # noqa: E402
 from test_chat_ui import FAINT  # noqa: E402
-from test_contacts import ROSTER  # noqa: E402
+from test_contacts import ROSTER, WITH  # noqa: E402
 
 
 @pytest.fixture
@@ -45,6 +47,66 @@ def test_a_department_finds_its_committeeman_and_is_remembered(who):
     who.select_option("#who-dept", "")
     assert who.locator(".who-big").count() == 0
     assert "call the hall" in who.inner_text("#contacts-body").lower()
+
+
+def test_until_there_are_stewards_the_page_says_so(who):
+    assert who.inner_text("#contacts h3 >> nth=0") == "Your committeeman"
+    assert who.locator(".shifts").count() == 0
+    assert "Each shift has its own stewards" in who.inner_text(
+        "#contacts-body")
+
+
+def test_a_shift_and_a_department_find_the_steward(who, monkeypatch):
+    monkeypatch.setattr(contacts, "load", lambda path=None: WITH)
+    nav(who, "#nav-contacts")
+    who.wait_for_selector(".shifts")
+    who.select_option("#who-dept", "9150")
+    said = who.locator("#contacts .off-card >> nth=0")
+    assert "Pick your shift" in said.inner_text()
+    assert "Dee Two" in said.inner_text() and "Second" not in said.inner_text()
+    who.click(".shifts >> text=2nd")
+    big = who.locator(".who-big").all_inner_texts()
+    assert ["Una Second" in big[0], "Vic Second" in big[1]] == [True, True]
+    assert "Stu First" not in said.inner_text()
+    # The committeeman is still there, after them.
+    assert said.inner_text().index("Vic Second") < said.inner_text().index(
+        "Dee Two")
+    who.click(".shifts >> text=3rd")
+    assert "don\u2019t have a 3rd shift steward" in said.inner_text()
+    assert "Dee Two" in who.inner_text(".who-big")
+    # A department only a steward has is still in the list.
+    who.click(".shifts >> text=2nd")
+    who.select_option("#who-dept", "9999")
+    assert "Una Second" in who.inner_text(".who-big")
+    nav(who, "#nav-contract")
+    nav(who, "#nav-contacts")
+    who.wait_for_selector(".who-big")
+    assert who.is_checked(".shifts input[value='2nd']")
+    assert who.evaluate(FAINT, "#contacts") == []
+    small = who.eval_on_selector_all(".shifts label",
+        "es => es.filter(e => e.getBoundingClientRect().height < 44).length")
+    assert small == 0
+
+
+def test_a_dark_theme_for_websites_does_not_black_out_a_box(who):
+    """Seen on a member's Android on 25 December: white boxes painted black."""
+    browser = who.context.browser.browser_type.launch(
+        args=["--blink-settings=forceDarkModeEnabled=true"])
+    ctx = browser.new_context(viewport={"width": 360, "height": 740},
+                              color_scheme="dark")
+    ctx.add_init_script("localStorage.setItem('uawUnionBuddyHasVisited', '1')")
+    ctx.route(lambda url: "127.0.0.1" not in url, lambda r: r.abort())
+    dark = ctx.new_page()
+    dark.goto(who.url)
+    white = (255, 255, 255)
+    for screen, box in (("#nav-contacts", "#who-dept"),
+                        ("#nav-stub", ".stub-row input[inputmode]")):
+        dark.evaluate(f"document.querySelector('{screen}').click()")
+        field = dark.locator(box).first
+        field.wait_for()
+        shot = Image.open(io.BytesIO(field.screenshot())).convert("RGB")
+        assert shot.getpixel((shot.width // 2, 8)) == white, box
+    browser.close()
 
 
 def test_a_problem_opens_to_the_people_for_it(who):

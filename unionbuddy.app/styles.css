@@ -1761,7 +1761,8 @@ summary.source:focus-visible {
   border-radius: 7px;
   background: #FFF;
   color: var(--ink);
-  color-scheme: light;
+  /* "only": Android's dark theme for websites repaints a plain "light". */
+  color-scheme: only light;
   font: 500 16px var(--ui);
   font-variant-numeric: tabular-nums;
 }
@@ -1820,7 +1821,7 @@ summary.source:focus-visible {
   font-size: .85rem;
   color: var(--ink-soft);
 }
-.stub-tick input { width: 20px; height: 20px; margin: 0; accent-color: var(--union); color-scheme: light; }
+.stub-tick input { width: 20px; height: 20px; margin: 0; accent-color: var(--union); color-scheme: only light; }
 
 .stub-add, .stub-drop, .stub-result button {
   min-height: 48px;
@@ -1947,7 +1948,7 @@ summary.source:focus-visible {
   border-radius: 7px;
   background: #FFF;
   color: var(--ink);
-  color-scheme: light;
+  color-scheme: only light;
   font: 500 16px var(--ui);
 }
 .off-pick:focus-visible, .off-ask:focus-visible, .off-fold summary:focus-visible {
@@ -2087,6 +2088,23 @@ summary.source:focus-visible {
 .who b, .who > span { display: block; }
 .who > span, .who small { font-size: .87rem; color: var(--ink-soft); }
 .who-calls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 9px; }
+.shifts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 14px; padding: 0; border: 0; }
+.shifts legend { margin-bottom: 6px; padding: 0; font-size: .9rem; color: var(--ink-soft); }
+.off-card .shifts label {
+  min-height: 48px;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  border: 1px solid #A39C8B;
+  border-radius: 7px;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+}
+.shifts input { position: absolute; opacity: 0; }
+.off-card .shifts label:has(:checked) { border-color: var(--ink); background: var(--ink); color: var(--page); }
+.shifts label:has(:focus-visible) { outline: 2px solid var(--union); outline-offset: 2px; }
+.who-big + .who { margin-top: 16px; }
 .who-big { margin-top: 14px; padding: 0; border: 0; }
 .who-big b { font-family: var(--book); font-size: 1.45rem; font-weight: 600; line-height: 1.2; }
 .off-card > .call-big { margin-bottom: 14px; }

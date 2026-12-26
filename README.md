@@ -63,6 +63,10 @@ To turn it off, set that to `false` and put `hidden` on the `nav-contacts` entry
 `index.html`; a test fails if only one is done. After an election or a new appointment,
 change the person and `as_of`. `call_off` is the number for calling off work.
 
+Stewards go in the same file as people with a role like `Steward, 2nd shift (Dept 9170
+Chassis)`, or `(Depts 9110, 9112)` for more than one. The page asks for a shift as soon as
+there is one steward in it.
+
 `contacts.crisis()` answers somebody who may hurt themselves with 988 before anything else
 runs. It works whatever `public` says, and such a message is never logged, counted, saved
 in Recent or sent on.
