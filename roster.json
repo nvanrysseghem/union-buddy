@@ -52,7 +52,7 @@
     "open without signing in. Then take 'hidden' off the nav-contacts entry",
     "in index.html; a test fails if the two disagree."
   ],
-  "public": false,
+  "public": true,
   "source": "uaw1700.com, Appointed Reps and Executive Board Members",
   "as_of": "2026-12-09",
   "hall": "313-893-0300",

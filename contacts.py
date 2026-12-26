@@ -36,6 +36,9 @@ GROUPS = [
     ("training", "Training and plant programs", "",
      r"Trainer|Facilitator|Pillar|TPM", r"training|trainer|facilitator"),
 ]
+# Said with the group, on the page and in the chat.
+NOTES = {"attendance": "Reporting off? Use the plant's call-in number. "
+                       "Talking to a rep may not count as calling in."}
 OFFICER = re.compile(
     r"President|Secretary|Trustee|Sergeant|Guide|Board Member|Chairperson")
 DIVISION = re.compile(r"Committeeman,? Division (\d+) \(Depts? ([^)]*)\)")
@@ -83,6 +86,7 @@ def page(roster):
     for key, title, hint, *_ in GROUPS:
         if groups[key]:
             out["groups"].append({"key": key, "title": title, "hint": hint,
+                                  "note": NOTES.get(key, ""),
                                   "people": groups[key]})
     if other:
         out["groups"].append({"key": "other", "title": "Other reps",
@@ -124,7 +128,7 @@ def answer(question, roster):
     if not roster:
         return None
     data = page(roster)
-    asking = CALL.search(question)
+    asking, note = CALL.search(question), ""
     named = [p for p in roster["people"] if p["name"] != "Local 1700 Hall"
              and any(re.search(rf"\b{re.escape(n)}\b", question, re.I)
                      for n in [p["name"], *(p.get("aliases") or [])]
@@ -147,7 +151,7 @@ def answer(question, roster):
                     if re.search(rf"\b(?:{said})\b", question, re.I)), None)
         group = next((g for g in data["groups"] if g["key"] == key), None)
         if group:
-            title, people = group["title"], group["people"]
+            title, people, note = group["title"], group["people"], group["note"]
         elif asking and HALL.search(question):
             title, people = "", [{"name": "Local 1700 hall",
                                   "role": "switchboard",
@@ -156,7 +160,7 @@ def answer(question, roster):
             return None
     when = date.fromisoformat(roster["as_of"])
     return "\n\n".join(x for x in (
-        f"**{title}**" if title else "",
+        f"**{title}**" if title else "", note,
         "\n".join(line(p) for p in people),
         f"Union hall: {link(roster['hall'])}" if people[0]["phones"]
         != [roster["hall"]] else "",

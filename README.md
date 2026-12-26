@@ -59,7 +59,7 @@ If any of this changes, or what is logged or kept does, change the Privacy page 
 
 `roster.json` holds the people; `contacts.py` sorts them for the page and for the chat
 ("who's my committeeman in Trim?"). Nothing shows while the file says `"public": false`.
-To turn it on, set that to `true` and take `hidden` off the `nav-contacts` entry in
+To turn it off, set that to `false` and put `hidden` on the `nav-contacts` entry in
 `index.html`; a test fails if only one is done. After an election or a new appointment,
 change the person and `as_of`.
 

@@ -86,6 +86,7 @@ function draw(page) {
     ...page.groups.map(g => {
       const box = fold(g.title, g.hint, g.people);
       if (g.key === 'eap') box.firstChild.after(crisis());
+      if (g.note) box.firstChild.after(el('p', 'who-now', g.note));
       return box;
     }));
   const hall = el('section', 'off-card', el('h3', '', 'Not sure? Call the hall'),

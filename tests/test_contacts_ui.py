@@ -13,7 +13,7 @@ from test_contacts import ROSTER  # noqa: E402
 @pytest.fixture
 def who(page, monkeypatch):
     monkeypatch.setattr(contacts, "load", lambda path=None: ROSTER)
-    # The entry stays out of the menu until the real list may be shown.
+    # Whether or not the real list is being shown just now.
     page.evaluate("document.getElementById('nav-contacts')"
                   ".closest('li').hidden = false")
     nav(page, "#nav-contacts")
@@ -54,6 +54,8 @@ def test_a_problem_opens_to_the_people_for_it(who):
     # Before the reps, who may not pick up at 3 a.m.
     text = who.inner_text("details:has(a[href='tel:988'])")
     assert text.index("988") < text.index("Eve Listen")
+    who.click("summary >> text=Attendance")
+    assert who.is_visible("text=may not count as calling in")
     who.click("summary >> text=Supplemental")
     assert who.is_visible("text=No number listed")
     who.click("summary >> text=Officers and board")

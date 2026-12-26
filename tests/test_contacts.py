@@ -33,6 +33,7 @@ ROSTER = {
         who("Bea Benefit", "UAW Benefit Representative", "555-010-0005"),
         who("Eve Listen", "UAW EAP Representative", "555-010-0006",
             "555-010-0007"),
+        who("Ann Tend", "UAW Attendance Representative", "555-010-0010"),
         who("Sid Safe", "UAW Health & Safety, 1st shift", "555-010-0008"),
         who("Sam Supp", "UAW Supplemental Coordinator"),
         who("Nora New", "Something Nobody Planned For", "555-010-0009"),
@@ -159,6 +160,13 @@ def test_the_answer_can_be_dialled_and_says_where_it_is_from():
     assert "no number listed, ask through the hall" in said
     said = contacts.answer("phone number for the hall", ROSTER)
     assert said.count("555-010-0000") == 1
+
+
+def test_an_attendance_rep_is_not_taken_for_the_call_in_line():
+    said = contacts.answer("who is our attendance rep", ROSTER)
+    assert names(said) == ["Ann Tend"]
+    assert said.index("may not count as calling in") < said.index("Ann Tend")
+    assert "calling in" not in contacts.answer("who are the eap reps", ROSTER)
 
 
 def test_the_chat_answers_without_the_contract(site):
