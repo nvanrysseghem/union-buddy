@@ -55,6 +55,18 @@ browser, so turn it off on any phone or computer used for testing.
 If any of this changes, or what is logged or kept does, change the Privacy page in
 `index.html` too.
 
+## Who do I call? (reps and phone numbers)
+
+`roster.json` holds the people; `contacts.py` sorts them for the page and for the chat
+("who's my committeeman in Trim?"). Nothing shows while the file says `"public": false`.
+To turn it on, set that to `true` and take `hidden` off the `nav-contacts` entry in
+`index.html`; a test fails if only one is done. After an election or a new appointment,
+change the person and `as_of`.
+
+`contacts.crisis()` answers somebody who may hurt themselves with 988 before anything else
+runs. It works whatever `public` says, and such a message is never logged, counted, saved
+in Recent or sent on.
+
 ## Podcast episodes (Cloud Shell)
 
 The Pi drafts new episodes every six hours and never publishes one.

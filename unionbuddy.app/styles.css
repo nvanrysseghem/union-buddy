@@ -384,8 +384,7 @@ button.rail-head {
   padding: 0 10px;
 }
 
-.nav-item > a,
-.submenu a {
+.nav-item > a {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -396,44 +395,15 @@ button.rail-head {
   font-size: .94rem;
   border-radius: 8px;
 }
-.nav-item > a > i:first-child,
-.submenu a > i:first-child { width: 18px; text-align: center; font-size: .9rem; }
+.nav-item > a > i:first-child { width: 18px; text-align: center; font-size: .9rem; }
 
-.nav-item > a:active,
-.submenu a:active { background: var(--shop-raised); }
+.nav-item > a:active { background: var(--shop-raised); }
 
 .nav-item.active > a {
   color: var(--on-shop);
   background: var(--shop-raised);
   box-shadow: inset 2px 0 0 var(--union);
 }
-
-.toggle-icon {
-  margin-left: auto;
-  font-size: .7rem;
-  transition: transform .2s;
-}
-.toggle-icon.rotated { transform: rotate(180deg); }
-
-.submenu {
-  list-style: none;
-  margin: 0;
-  padding: 0 0 0 28px;
-  max-height: 0;
-  overflow: hidden;
-  /* visibility, not just height: a zero-height overflow-hidden list still
-     holds its links in the tab order, so a keyboard member tabbed into five
-     invisible destinations. Delayed on close so the collapse still animates. */
-  visibility: hidden;
-  transition: max-height .25s ease, visibility 0s linear .25s;
-}
-/* The class goes on the nav-item, which is what the toggle sets. */
-.nav-item.expanded > .submenu {
-  max-height: 420px;
-  visibility: visible;
-  transition: max-height .25s ease, visibility 0s;
-}
-.submenu a { font-size: .9rem; min-height: 44px; }
 
 .sidebar-footer {
   margin-top: auto;
@@ -1247,7 +1217,7 @@ summary.source:focus-visible {
 
   /* Pointer devices get hover; touch devices never see these. */
   @media (hover: hover) {
-    .nav-item > a:hover, .submenu a:hover { background: var(--shop-raised); color: var(--on-shop); }
+    .nav-item > a:hover { background: var(--shop-raised); color: var(--on-shop); }
     .example:hover { background: var(--shop); }
     .rail-item:hover { background: var(--shop-raised); color: var(--on-shop); }
     .new-chat-btn:hover, .send-btn:hover, .primary-btn:hover { background: var(--union-deep); }
@@ -2082,3 +2052,54 @@ summary.source:focus-visible {
   font-size: .85rem;
   color: var(--steel);
 }
+
+/* ----------------------------------------------------------- who do I call */
+.call {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid #A39C8B;
+  border-radius: 8px;
+  color: var(--ink);
+  font-size: .95rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.call i { font-size: .8rem; color: var(--union-ink); }
+.call:active { background: var(--page-edge); }
+.call:focus-visible { outline: 2px solid var(--union); outline-offset: 2px; }
+.call-big {
+  width: 100%;
+  min-height: 52px;
+  justify-content: center;
+  border-color: var(--union);
+  background: var(--union);
+  color: var(--on-accent);
+  font-size: 1.1rem;
+}
+.call-big i { color: inherit; }
+.call-big:active { background: var(--union-deep); }
+.who { padding: 11px 0 13px; border-top: 1px solid var(--page-edge); }
+.who b, .who > span { display: block; }
+.who > span, .who small { font-size: .87rem; color: var(--ink-soft); }
+.who-calls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 9px; }
+.who-big { margin-top: 14px; padding: 0; border: 0; }
+.who-big b { font-family: var(--book); font-size: 1.45rem; font-weight: 600; line-height: 1.2; }
+.off-card > .call-big { margin-bottom: 14px; }
+.off-card h3 + .who-fold { margin-top: 0; }
+.who-fold + .who-fold { margin-top: 0; }
+.who-fold summary { padding: 7px 0; }
+.who-fold summary small { display: block; font-weight: 400; font-size: .85rem; color: var(--ink-soft); }
+.who-now { margin: 0 0 12px; padding: 12px 0 0; border-top: 1px solid var(--page-edge); font-size: .95rem; }
+.who-now a { color: var(--union-ink); font-weight: 700; }
+.shelf-body > .who-now { max-width: 36rem; margin: 0 auto; border-color: var(--shop-line); color: var(--on-shop); }
+.shelf-body > .who-now a { color: var(--on-shop); }
+
+.message-text a[href^="tel:"] { white-space: nowrap; }
+
+/* Somebody asked for help. Not plant information, and not a citation. */
+.message.assistant.help .message-actions { display: none; }

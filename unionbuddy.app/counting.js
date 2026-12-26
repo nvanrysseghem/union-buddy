@@ -19,6 +19,7 @@
     'nav-updates': ['Plant updates', '/plant-updates'],
     'nav-timeoff': ['My time off', '/my-time-off'],
     'nav-stub': ['Check my pay stub', '/check-my-pay-stub'],
+    'nav-contacts': ['Who do I call', '/who-do-i-call'],
     'nav-privacy': ['Privacy', '/privacy'],
   };
 

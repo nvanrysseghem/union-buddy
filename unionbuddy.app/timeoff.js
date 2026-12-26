@@ -5,7 +5,7 @@
 // here is only how to show it. A part the server could not read whole comes
 // as null, and the page says so instead of showing what it has of it.
 
-import { ask } from './views.js?v=20261225c';
+import { ask } from './views.js?v=20261225f';
 
 const BODY = document.getElementById('timeoff-body');
 const BAND_KEY = 'unionBuddySeniority';

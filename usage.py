@@ -70,6 +70,7 @@ def report(rows, ratings, first, last, out=print):
             ("Food trucks and podcast asks", t["updates"]),
             ("My time off opened", t["time_off"]),
             ("Pay stubs checked", t["stubs"]),
+            ("Who do I call, opened or asked", t["contacts"]),
             ("Said it helped", ratings["up"]),
             ("Said it was not right", ratings["down"])):
         out(f"  {label:<34}{value:>6}")

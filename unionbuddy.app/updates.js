@@ -249,7 +249,7 @@ document.getElementById('nav-updates')?.addEventListener('click', (e) => {
 // These put something in the chat, so the chat has to be on screen. From
 // any other view they used to work behind it and look like nothing happened.
 document.addEventListener('click', (e) => {
-  if (e.target.closest('.start-new, .resource-link, #recent-chats .rail-item')
+  if (e.target.closest('.start-new, #recent-chats .rail-item')
       && document.querySelector('.chat-area')?.hidden) {
     document.getElementById('nav-contract')?.click();
   }

@@ -5,7 +5,7 @@
 // screen meant finding all the others' lists. Here a screen is one line.
 
 const SCREENS = { 'nav-timeoff': 'timeoff', 'nav-stub': 'stub',
-                  'nav-privacy': 'privacy' };
+                  'nav-contacts': 'contacts', 'nav-privacy': 'privacy' };
 // These show themselves, in script.js, updates.js and room.js.
 const OTHERS = ['nav-contract', 'nav-room', 'nav-updates'];
 

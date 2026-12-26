@@ -11,7 +11,6 @@ document.addEventListener('DOMContentLoaded', () => {
   const voiceButton = document.getElementById('voice-button');
   const plantSelector = document.getElementById('plant-selector');
   const languageButtons = document.querySelectorAll('.language-btn');
-  const resourceLinks = document.querySelectorAll('.resource-link');
   const feedbackModal = document.getElementById('feedback-modal');
   const closeFeedbackModalButton = document.getElementById('close-feedback-modal');
   const submitFeedbackButton = document.getElementById('submit-feedback');
@@ -45,27 +44,12 @@ document.addEventListener('DOMContentLoaded', () => {
       // an ellipsis. A host label earns its place only where the
       // destination isn't obvious, as fcagroup.com does behind "The Hub".
       { name: 'Local 1700 website', url: 'https://www.uaw1700.com/', kind: 'link' },
-      // Food trucks belong here rather than under Resources. Resources
-      // puts questions to the books; this is a place to go, so it needs no
-      // explaining of why it arrives without a citation. It is also per
-      // plant, as the schedule is: Sterling Heights' trucks tell a member
+      // Per plant, as the schedule is: Sterling Heights' trucks tell a member
       // at Warren Truck nothing.
       { name: 'Food truck schedule', kind: 'truck',
         url: 'https://www.uaw1700.com/index.cfm?zone=/unionactive/private_view_page.cfm&page=FOOD20SCHEDULES',
         label: 'uaw1700.com' }
     ]
-  };
-
-  // The Resources menu asks these. Each is phrased the way a member would
-  // say it out loud, so retrieval has something to match against.
-  // Health Benefits and Education answer thinly until Exhibit B and the
-  // training materials are loaded; the answer says so rather than guessing.
-  const RESOURCE_QUESTIONS = {
-    collective: 'What is the grievance procedure and what are the steps?',
-    healthcare: 'What health care coverage does the contract provide?',
-    timeoff: 'How much vacation time am I entitled to, and how is it scheduled?',
-    safety: 'What are my rights to refuse unsafe work?',
-    education: 'What tuition assistance or training does the contract provide?'
   };
 
   // Shown to every member whatever their plant.
@@ -148,23 +132,6 @@ document.addEventListener('DOMContentLoaded', () => {
     if (mobileMenuBtn) {
       mobileMenuBtn.addEventListener('click', toggleSidebar);
     }
-    
-    // Initialize submenu toggles
-    const menuToggles = document.querySelectorAll('.menu-toggle');
-    menuToggles.forEach(toggle => {
-      toggle.addEventListener('click', (e) => {
-        e.preventDefault();
-        const parentItem = toggle.closest('.nav-item');
-        const toggleIcon = toggle.querySelector('.toggle-icon');
-        if (parentItem) {
-          const open = parentItem.classList.toggle('expanded');
-          toggle.setAttribute('aria-expanded', String(open));
-          if (toggleIcon) {
-            toggleIcon.classList.toggle('rotated', open);
-          }
-        }
-      });
-    });
   };
 
   // Check for first-time user and show onboarding
@@ -676,26 +643,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }[lang] || 'Answers will come in English.');
   };
 
-  // Handle resource topic selection
-  //
-  // A topic is a question put to the books, not a page of stored text.
-  // It takes the same road as everything else a member asks: retrieval,
-  // then an answer that names the book and section. A contract tool must
-  // never hold an answer of its own, because the books get renegotiated
-  // and a stored answer does not.
-  const handleResourceSelection = (topic) => {
-    const question = RESOURCE_QUESTIONS[topic];
-    if (!question || !input) return;
-
-    input.value = question;
-    handleFormSubmit();
-
-    // Close sidebar on mobile
-    if (window.innerWidth <= 768) {
-      closeSidebar();
-    }
-  };
-
   // Append a message to the chat
 
   // Reading a long answer should not mean scrolling back up to find its
@@ -773,6 +720,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const outward = (root) => {
     if (!root) return;
     root.querySelectorAll('a[href]').forEach(a => {
+      if (/^tel:/.test(a.getAttribute('href'))) return;   // a call, not a page
       a.target = '_blank';
       a.rel = 'noopener noreferrer';
     });
@@ -1136,7 +1084,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // With nothing asked yet, "New conversation" would lead to where you are.
   const showNewChat = () => newChatButtons.forEach(
-    b => { b.hidden = !turns.length; });
+    b => { b.hidden = !chat?.querySelector('.message'); });
 
   const relativeDay = (ms) => {
     const days = Math.floor((Date.now() - ms) / 86400000);
@@ -1155,11 +1103,11 @@ document.addEventListener('DOMContentLoaded', () => {
     leaveChat();
     currentConversationId = chatRecord.id;
     turns = (readChats().find(c => c.id === id) || chatRecord).turns.slice();
-    showNewChat();
     chat.innerHTML = '';
     chatStarted = true;
 
     turns.forEach(t => appendMessage(t.role, t.text));
+    showNewChat();
     // A chat being reopened is read from where it was left, not re-read
     // from the last question.
     scrollToEnd();
@@ -1463,7 +1411,8 @@ document.addEventListener('DOMContentLoaded', () => {
   // podcast summary are plant information: true when posted, uncited, and
   // not the contract. The gold rule and the label say so, so a member
   // never mistakes one for a clause. Anything else renders as usual.
-  const classFor = (kind) => (kind === 'plant_info' ? 'plant-info' : '');
+  const classFor = (kind) => (kind === 'plant_info' ? 'plant-info'
+    : kind === 'help' ? 'help' : '');
 
   const simulateStreamingResponse = async (response, citations, kind,
                                            notes = [],
@@ -1497,8 +1446,13 @@ document.addEventListener('DOMContentLoaded', () => {
     if (left()) return keepFor(id, response);
     if (live) live.classList.remove('streaming');
     renderCitations(citations);
-    turns.push({ role: 'assistant', text: response });
-    saveCurrentChat();
+    // Somebody who asked for help: not in the list of recent questions for
+    // the next person to hold this phone, and not sent along with the next.
+    if (kind === 'help') turns.pop();
+    else {
+      turns.push({ role: 'assistant', text: response });
+      saveCurrentChat();
+    }
 
     isGenerating = false;
     toggleSendButton(isGenerating);
@@ -1590,7 +1544,9 @@ document.addEventListener('DOMContentLoaded', () => {
         if (id === currentConversationId) {
           lastCitations = Array.isArray(data.citations) ? data.citations : [];
         }
-        window.UnionBuddyCount?.event('question_answered');
+        if (data.kind !== 'help') {
+          window.UnionBuddyCount?.event('question_answered');
+        }
         reply(data.answer, data.citations, data.kind,
           Array.isArray(data.footnotes) ? data.footnotes : []);
       } else {
@@ -1646,10 +1602,10 @@ document.addEventListener('DOMContentLoaded', () => {
         leaveChat();
         turns = [];
         currentConversationId = Date.now().toString();
-        showNewChat();
 
         // Create welcome screen
         createWelcomeScreen();
+        showNewChat();
         chatStarted = false;
         renderRecentChats();
         
@@ -1705,14 +1661,6 @@ document.addEventListener('DOMContentLoaded', () => {
     languageButtons.forEach(button => {
       button.addEventListener('click', () => {
         switchLanguage(button.dataset.lang);
-      });
-    });
-    
-    // Resource links
-    resourceLinks.forEach(link => {
-      link.addEventListener('click', (e) => {
-        e.preventDefault();
-        handleResourceSelection(link.dataset.topic);
       });
     });
     

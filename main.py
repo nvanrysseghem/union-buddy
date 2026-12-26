@@ -16,6 +16,7 @@ from google.cloud import firestore
 from google.cloud.firestore_v1.vector import Vector
 from google.cloud.firestore_v1.base_vector_query import DistanceMeasure
 
+import contacts
 import stub_check
 import time_off
 import usage
@@ -2498,6 +2499,22 @@ def chat():
             language = "en"
         history = clean_history(payload.get("history"))
 
+        # First of all, and neither logged nor counted. The one thing the
+        # books say on the subject is an exclusion from a benefit.
+        help_now = contacts.crisis(
+            user_query, language,
+            contacts.load() if plant == contacts.PLANT else None)
+        if help_now:
+            return jsonify({"answer": help_now, "citations": [],
+                            "kind": "help"})
+
+        if plant == contacts.PLANT:
+            people = contacts.answer(user_query, contacts.load())
+            if people:
+                count("contacts")
+                return jsonify({"answer": people, "citations": [],
+                                "kind": "plant_info"})
+
         # Before retrieval, not after. A food truck question must never
         # reach the books, pick up a citation on the way back, and arrive
         # looking like contract language. kind marks it so the browser can
@@ -2659,6 +2676,20 @@ def time_off_page():
     # "Still to come" is worked out from today, so yesterday's copy is wrong.
     res.headers["Cache-Control"] = "no-store"
     return res
+
+
+@app.route("/contacts", methods=["GET"])
+def contacts_page():
+    """The Local's reps, sorted for a member. 404 until they may be shown."""
+    if over_rate_limit(client_ip()):
+        return jsonify({"error": "Too many at once. Give it a minute and "
+                                 "try again."}), 429
+    roster = contacts.load()
+    if not roster:
+        return jsonify({"error": "Not available yet."}), 404
+    count("contacts")
+    ours = (request.args.get("plant") or "") == contacts.PLANT
+    return jsonify(contacts.page(roster) if ours else {})
 
 
 @app.route("/stub-check", methods=["POST"])

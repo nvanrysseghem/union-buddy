@@ -1,0 +1,224 @@
+"""Who do I call? Local 1700's reps, for the page and for the chat.
+
+Everything about a person comes from roster.json. What is here only sorts
+them. Nobody is ever dropped: a role nothing below recognises goes under
+"Other reps", so a new entry in the file shows up without touching this.
+
+roster.json has "public": false until the Local's list is known to be open
+to everybody, and while it is false nothing here says a name or a number.
+"""
+import json
+import re
+from datetime import date
+from pathlib import Path
+
+ROSTER = Path(__file__).with_name("roster.json")
+PLANT = "sterling-heights"      # whose list this is
+
+# key, title, hint, the roles in it, what a member calls it. First match wins.
+GROUPS = [
+    ("benefits", "Benefits", "Health care, SUB, pension", r"Benefit Rep",
+     r"benefits?|insurance|health ?care|dental|vision|sub pay|pension"),
+    ("attendance", "Attendance", "", r"Attendance", r"attendance"),
+    ("eap", "Personal or family trouble",
+     "Stress, alcohol, drugs, family (EAP)", r"\bEAP\b",
+     r"e\.?a\.?p\.?|employee assistance|alcohol|drinking|drugs?|addiction"
+     r"|rehab|stress|depress\w*|counsel\w*"),
+    ("safety", "Health and safety", "", r"Health & Safety|Ergonomics",
+     r"safety|unsafe|hazards?|ergonomics?|ergo"),
+    ("tuition", "Tuition help", "TAP", r"^TAP\b",
+     r"tuition|school|college|\btap\b"),
+    ("leaders", "Team leader selection", "", r"Team Leader Selection",
+     r"team leader"),
+    ("supplemental", "Supplemental employees", "", r"Supplemental",
+     r"supplementals?|temps?|part[- ]?timers?|tpts?"),
+    ("trades", "Skilled trades", "", r"Trades", r"trades?|apprentice\w*"),
+    ("training", "Training and plant programs", "",
+     r"Trainer|Facilitator|Pillar|TPM", r"training|trainer|facilitator"),
+]
+OFFICER = re.compile(
+    r"President|Secretary|Trustee|Sergeant|Guide|Board Member|Chairperson")
+DIVISION = re.compile(r"Committeeman,? Division (\d+) \(Depts? ([^)]*)\)")
+
+
+def load(path=None):
+    """The roster, or None while it is not for the public."""
+    try:
+        roster = json.loads(Path(path or ROSTER).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return roster if roster.get("public") is True else None
+
+
+def person(p):
+    role = re.sub(r"^UAW ", "", p["role"])
+    role = DIVISION.sub(r"Division \1 committeeman", role)
+    return {"name": p["name"], "role": role,
+            "phones": p.get("phones") or [], "ext": p.get("ext") or ""}
+
+
+def page(roster):
+    """Everybody once, sorted by what a member would come looking for."""
+    out = {"as_of": roster["as_of"], "hall": roster["hall"],
+           "divisions": [], "groups": [], "officers": []}
+    groups = {key: [] for key, *_ in GROUPS}
+    other = []
+    for p in roster["people"]:
+        role, who = p["role"], person(p)
+        division = DIVISION.search(role)
+        if division:
+            out["divisions"].append({"division": int(division[1]), **who,
+                                     "departments": [
+                {"number": d.split()[0], "name": " ".join(d.split()[1:])}
+                for d in division[2].split(", ")]})
+        elif p.get("phones") == [roster["hall"]]:
+            continue            # the hall itself, which has its own place
+        elif OFFICER.search(role):
+            out["officers"].append(who)
+        else:
+            key = next((k for k, _, _, roles, _ in GROUPS
+                        if re.search(roles, role)), None)
+            (groups[key] if key else other).append(who)
+    out["divisions"].sort(key=lambda d: d["division"])
+    for key, title, hint, *_ in GROUPS:
+        if groups[key]:
+            out["groups"].append({"key": key, "title": title, "hint": hint,
+                                  "people": groups[key]})
+    if other:
+        out["groups"].append({"key": "other", "title": "Other reps",
+                              "hint": "", "people": other})
+    return out
+
+
+# --- in the chat ----------------------------------------------------------
+
+# Two ways of asking for a person. Anything else is a question for the
+# contract, and "who" alone is not enough: "who is covered by dental" is one.
+CALL = re.compile(
+    r"\bwho\b[^?.!]{0,30}\b(?:call|contact|talk to|speak (?:to|with)|see|ask"
+    r"|text|reach|go to)\b"
+    r"|\bhow (?:do|can) (?:i|we) (?:call|contact|reach|get (?:a )?hold of"
+    r"|get in touch with)\b"
+    r"|\b(?:phone|cell|telephone|contact) (?:number|info\w*)\b"
+    r"|\bnumber (?:for|to) (?:the |my |our |a |an )?(?:[\w&]+ ){0,3}"
+    r"(?:reps?|office|hall|committee\w+|president|department)\b", re.I)
+COMMITTEE = r"committee ?(?:man|men|person|people|persons|woman|women)"
+WHO_IS = re.compile(
+    r"\bwho(?:['\u2019]?s| is| are)\s+(?:the|my|our)\s+(?:[\w&/]+\s+){0,3}?"
+    rf"(?:reps?|representatives?|{COMMITTEE})\b", re.I)
+HALL = re.compile(r"\b(?:union |local )?hall\b", re.I)
+
+
+def link(number):
+    return f"[{number}](tel:+1{re.sub(r'[^0-9]', '', number)})"
+
+
+def line(who):
+    where = " or ".join(link(n) for n in who["phones"])
+    return f"- **{who['name']}**, {who['role']}: " + (
+        where or "no number listed, ask through the hall")
+
+
+def answer(question, roster):
+    """The people a member asked for, or None to leave it to the contract."""
+    if not roster:
+        return None
+    data = page(roster)
+    asking = CALL.search(question)
+    named = [p for p in roster["people"] if p["name"] != "Local 1700 Hall"
+             and any(re.search(rf"\b{re.escape(n)}\b", question, re.I)
+                     for n in [p["name"], *(p.get("aliases") or [])]
+                     if " " in n)]
+    if named:
+        title, people = "", [person(p) for p in named]
+    elif not asking and not WHO_IS.search(question):
+        return None
+    elif re.search(rf"\b{COMMITTEE}\b", question, re.I):
+        words = set(re.findall(r"[a-z0-9]+", question.lower()))
+        mine = [d for d in data["divisions"] if any(
+            {x["number"], x["name"].lower()} & words
+            for x in d["departments"])]
+        title = "" if mine else "Your committeeman depends on your department"
+        people = [{**d, "role": f"{d['role']} (" + ", ".join(
+            f"{x['number']} {x['name']}".strip() for x in d["departments"])
+            + ")"} for d in mine or data["divisions"]]
+    else:
+        key = next((k for k, *_, said in GROUPS
+                    if re.search(rf"\b(?:{said})\b", question, re.I)), None)
+        group = next((g for g in data["groups"] if g["key"] == key), None)
+        if group:
+            title, people = group["title"], group["people"]
+        elif asking and HALL.search(question):
+            title, people = "", [{"name": "Local 1700 hall",
+                                  "role": "switchboard",
+                                  "phones": [roster["hall"]]}]
+        else:
+            return None
+    when = date.fromisoformat(roster["as_of"])
+    return "\n\n".join(x for x in (
+        f"**{title}**" if title else "",
+        "\n".join(line(p) for p in people),
+        f"Union hall: {link(roster['hall'])}" if people[0]["phones"]
+        != [roster["hall"]] else "",
+        f"From Local 1700's own list, checked {when:%B} {when.day}, "
+        f"{when.year}. Reps change, so if a number is wrong, call the hall.",
+    ) if x)
+
+
+# --- somebody in danger -----------------------------------------------------
+
+# Before anything else the chat does, and never logged or counted. Not "hurt
+# myself": "I hurt myself at work" is a question about workers' comp.
+CRISIS = re.compile(
+    r"\bkill(?:ing)? (?:my|him|her|them)sel(?:f|ves)\b"
+    # Nor "I'm going to hurt myself lifting these", which is about the job.
+    r"|\b(?:want(?:s|ed|ing)? to|thinking (?:about|of)) (?:hurt|harm)(?:ing)?"
+    r" (?:my|him|her|them)sel(?:f|ves)\b"
+    r"|\bend(?:ing)? (?:my|his|her|their) (?:own )?li(?:fe|ves)\b"
+    r"|\btak(?:e|ing) (?:my|his|her|their) own li(?:fe|ves)\b"
+    r"|\bwants? to die\b|\bwish i (?:was|were) dead\b"
+    r"|\b(?:don['\u2019]?t|do not|doesn['\u2019]?t) want to (?:live|be alive)\b"
+    r"|\bsuicidal\b"
+    r"|\b(?:thinking (?:about|of)|considering|commit(?:ting)?) suicide\b"
+    r"|\bmatarme\b|\bsuicidarme\b|\bquitarme la vida\b|\bquiero morir\b"
+    r"|\bme (?:tuer|suicider)\b|\benvie de mourir\b"
+    r"|\bmettre fin (?:\u00e0|a) mes jours\b", re.I)
+
+CRISIS_WORDS = {
+    "en": ("**Call or text [988](tel:988) now.** It's free and open "
+           "any time, day or night. Call for yourself, or because you're "
+           "worried about somebody else.\n\n"
+           "If anyone is in danger right now, call [911](tel:911).\n\n"
+           "You don't have to handle this alone. If you can, go be with "
+           "someone you trust.",
+           "Your union EAP reps are there for this too:"),
+    "es": ("**Llama o env\u00eda un mensaje de texto al [988](tel:988) "
+           "ahora.** Es gratis y est\u00e1 abierto a cualquier hora. "
+           "En espa\u00f1ol: llama y oprime 2, o env\u00eda AYUDA. Llama por ti o porque te "
+           "preocupa otra persona.\n\n"
+           "Si alguien est\u00e1 en peligro ahora mismo, llama al "
+           "[911](tel:911).\n\n"
+           "No tienes que enfrentar esto a solas. Si puedes, ve con alguien "
+           "de confianza.",
+           "Los representantes de EAP de tu sindicato tambi\u00e9n "
+           "pueden ayudarte:"),
+    "fr": ("**Appelez ou textez le [988](tel:988) maintenant.** C'est "
+           "gratuit et ouvert \u00e0 toute heure. Appelez "
+           "pour vous ou parce que vous vous inqui\u00e9tez pour quelqu'un."
+           "\n\nSi quelqu'un est en danger en ce moment, appelez le "
+           "[911](tel:911).\n\n"
+           "Vous n'avez pas \u00e0 vivre cela seul. Si vous le pouvez, "
+           "rejoignez une personne de confiance.",
+           "Les repr\u00e9sentants EAP de votre syndicat sont l\u00e0 "
+           "aussi\u00a0:"),
+}
+
+
+def crisis(question, language="en", roster=None):
+    if not CRISIS.search(question):
+        return None
+    now, reps = CRISIS_WORDS.get(language, CRISIS_WORDS["en"])
+    group = next((g for g in page(roster)["groups"] if g["key"] == "eap"),
+                 None) if roster else None
+    return now + (f"\n\n{reps}\n\n" + "\n".join(
+        line(p) for p in group["people"]) if group else "")
