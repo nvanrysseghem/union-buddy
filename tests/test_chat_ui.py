@@ -143,7 +143,7 @@ def test_a_bad_answer_can_be_reported_without_typing(page):
 
 def test_the_plant_is_on_screen_and_changes_from_there(page):
     assert "Local 1700" in page.inner_text(".mobile-title")
-    assert "your plant\u2019s local agreement" in page.inner_text(".welcome-meta")
+    assert "isn\u2019t loaded" not in page.inner_text(".welcome-meta")
     page.select_option("#plant-now", "warren-truck")
     assert "Local 140" in page.inner_text(".mobile-title")
     assert page.input_value("#plant-selector") == "warren-truck"
@@ -169,6 +169,20 @@ def test_there_is_one_place_to_pick_a_plant(page, width, where):
     assert shown == [where]
     page.select_option(where, "mack")
     assert page.evaluate("localStorage.unionBuddyPlant") == "mack"
+
+
+@pytest.mark.parametrize("width", [320, 360, 1200])
+def test_the_line_under_the_headline_stays_short(page, width):
+    """It was six lines on a phone, above everything there is to tap."""
+    page.set_viewport_size({"width": width, "height": 740})
+    where = "#plant-now" if width < 860 else "#plant-selector"
+    lines = """() => { const e = document.querySelector('.welcome-meta');
+        return Math.round(e.getBoundingClientRect().height
+                          / parseFloat(getComputedStyle(e).lineHeight)); }"""
+    assert page.evaluate(lines) == 1
+    page.select_option(where, "mack")
+    assert page.evaluate(lines) <= 2
+    assert "ask your committeeperson" in page.inner_text(".welcome-meta")
 
 
 # --- new conversation ---------------------------------------------------

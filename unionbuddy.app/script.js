@@ -261,9 +261,12 @@ document.addEventListener('DOMContentLoaded', () => {
       case 1:
         stepContent = `
           <h2>This is not official</h2>
-          <p>Union Buddy reads the agreements and answers questions about them.
-          It is not the union and it is not the company. For anything urgent,
-          or anything you are about to act on, go to your committeeperson.</p>
+          <p>Union Buddy is not the union and it is not the company. For
+          anything urgent, or anything you are about to act on, go to your
+          committeeperson.</p>
+          <p>It answers from the 2023 UAW&ndash;Stellantis national agreement,
+          the letters and memoranda, your local agreement where we have it, and
+          the health care, SUB, profit sharing, savings and pension books.</p>
           <div class="onboarding-actions">
             <button id="skip-tour" class="secondary-btn">Skip</button>
             <button id="next-step" class="primary-btn">Next</button>
@@ -367,18 +370,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const welcomeMeta = document.createElement('p');
     welcomeMeta.className = 'welcome-meta';
-    // This is the only copy of these words. index.html used to carry a
-    // second static welcome screen that this function overwrote on load,
-    // which is how the line went on naming three books for the weeks after
-    // there were seven.
-    welcomeMeta.textContent = 'The 2023 UAW\u2013Stellantis national agreement, the Letters, '
-      + 'Memoranda and Agreements book, '
-      + (hasLocal() ? 'your plant\u2019s local agreement, ' : '')
-      + 'and the benefit books \u2014 health care, SUB pay and profit sharing, savings and '
-      + 'pension. Every answer names the book, the section, and the page printed in it, and '
-      + 'you can open the clause it came from.'
-      + (hasLocal() ? '' : ' Your plant\u2019s own local agreement isn\u2019t loaded yet, so '
-         + 'for anything local, ask your committeeperson.');
+    // One line. The list of books took six on a phone, above everything a
+    // member could tap; it is in the first-visit tour instead. A plant whose
+    // local agreement is missing has to be told so here, every time.
+    welcomeMeta.textContent = hasLocal()
+      ? 'Every answer shows the book and page.'
+      : 'Your local agreement isn\u2019t loaded yet. For local rules, ask your '
+        + 'committeeperson.';
     welcomeScreen.appendChild(welcomeMeta);
 
     // The two things here that are not a question. Both are in the menu,
