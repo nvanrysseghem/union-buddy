@@ -22,6 +22,9 @@ function el(tag, className, ...inside) {
   return node;
 }
 
+const longDate = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString(
+  'en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+
 // "313-893-0300", or "313-893-0300 ext. 14", which dials the extension too.
 function call(number, big) {
   const [main, ext] = number.split(/\s*ext\.?\s*/);
@@ -34,7 +37,9 @@ function call(number, big) {
 
 function person(who, big) {
   const row = el('div', big ? 'who who-big' : 'who',
-    el('b', '', who.name), el('span', '', who.role));
+    el('b', '', who.name), el('span', '', who.role),
+    who.teams ? el('span', 'who-teams', el('b', '', who.area),
+      ` ${who.teams.replace(/-/g, '\u2011')}`) : '');   // ranges stay whole
   const numbers = [...who.phones, who.ext].filter(Boolean);
   const calls = el('div', 'who-calls', ...numbers.map(n => call(n, big)));
   row.append(numbers.length ? calls
@@ -84,6 +89,8 @@ function mine(page) {
     const boss = page.divisions.filter(here);
     const stewards = page.stewards.filter(
       p => here(p) && p.shift === picked.shift);
+    // More than one is a department split by team number, or shared.
+    const several = stewards.length > 1;
     if (!pick.value) {
       answer.replaceChildren(el('p', 'off-note',
         'Department not listed? Call the hall and ask.'));
@@ -92,11 +99,16 @@ function mine(page) {
         'Pick your shift to see your steward.'),
       ...boss.map(p => person(p)));
     } else {
-      answer.replaceChildren(...stewards.map(p => person(p, true)),
+      answer.replaceChildren(
+        several && stewards.some(p => p.teams) ? el('p', 'off-note',
+          'Your steward depends on your team number.') : '',
+        ...stewards.map(p => person(p, !several)),
         has && !stewards.length ? el('p', 'off-note',
-          `We don\u2019t have a ${picked.shift} shift steward listed for this `
-          + 'department. Your committeeman can tell you who it is.') : '',
-        ...boss.map(p => person(p, !stewards.length)));
+          `The Local doesn\u2019t list a ${picked.shift} shift steward for this `
+          + `department. ${boss.length ? 'Your committeeman' : 'The hall'} can `
+          + 'tell you who it is.') : '',
+        ...boss.map(p => person(p, !stewards.length)),
+        !stewards.length && !boss.length ? call(page.hall, true) : '');
     }
   };
   pick.value = picked.dept;
@@ -110,7 +122,8 @@ function mine(page) {
   return el('section', 'off-card',
     el('h3', '', has ? 'Your steward and committeeman' : 'Your committeeman'),
     has ? shiftPicker(show) : '', label, pick, answer,
-    page.no_stewards ? el('p', 'off-note', page.no_stewards) : '');
+    el('p', 'off-note', page.no_stewards || 'Stewards are from the '
+      + `Local\u2019s page, last updated ${longDate(page.stewards_as_of)}.`));
 }
 
 function crisis() {
@@ -136,10 +149,8 @@ function draw(page) {
     }));
   const hall = el('section', 'off-card', el('h3', '', 'Not sure? Call the hall'),
     call(page.hall, true), fold('Officers and board', '', page.officers));
-  const when = new Date(`${page.as_of}T12:00:00`).toLocaleDateString('en-US',
-    { month: 'long', day: 'numeric', year: 'numeric' });
   BODY.replaceChildren(mine(page), about, hall,
-    el('p', 'shelf-note', `From Local 1700\u2019s own list, checked ${when}. `
+    el('p', 'shelf-note', `From Local 1700\u2019s own list, checked ${longDate(page.as_of)}. `
       + 'Reps change, so if a number is wrong, call the hall.'));
 }
 

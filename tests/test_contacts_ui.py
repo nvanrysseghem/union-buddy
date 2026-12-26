@@ -65,19 +65,27 @@ def test_a_shift_and_a_department_find_the_steward(who, monkeypatch):
     assert "Pick your shift" in said.inner_text()
     assert "Dee Two" in said.inner_text() and "Second" not in said.inner_text()
     who.click(".shifts >> text=2nd")
-    big = who.locator(".who-big").all_inner_texts()
-    assert ["Una Second" in big[0], "Vic Second" in big[1]] == [True, True]
-    assert "Stu First" not in said.inner_text()
-    # The committeeman is still there, after them.
-    assert said.inner_text().index("Vic Second") < said.inner_text().index(
-        "Dee Two")
-    who.click(".shifts >> text=3rd")
-    assert "don\u2019t have a 3rd shift steward" in said.inner_text()
-    assert "Dee Two" in who.inner_text(".who-big")
-    # A department only a steward has is still in the list.
-    who.click(".shifts >> text=2nd")
-    who.select_option("#who-dept", "9999")
     assert "Una Second" in who.inner_text(".who-big")
+    text = said.inner_text()
+    assert "Stu First" not in text
+    # The committeeman is still there, after the steward.
+    assert text.index("Una Second") < text.index("Dee Two")
+    assert "last updated March 31, 2026" in text
+    who.click(".shifts >> text=3rd")
+    assert "doesn\u2019t list a 3rd shift steward" in said.inner_text()
+    assert "Dee Two" in who.inner_text(".who-big")
+    # Nobody at all for this one, so the hall.
+    who.select_option("#who-dept", "9999")
+    assert "The hall can tell you" in said.inner_text()
+    assert said.locator("a[href='tel:+15550100000']").is_visible()
+    # Two stewards, told apart by team, and neither one offered as yours.
+    who.click(".shifts >> text=2nd")
+    who.select_option("#who-dept", "9170")
+    text = said.inner_text()
+    assert "depends on your team number" in text
+    assert "Chassis 1 teams 1\u20119, 15\u201119, 40" in text and "Cam Upper" in text
+    assert who.locator(".who-big").count() == 0
+    who.select_option("#who-dept", "9150")
     nav(who, "#nav-contract")
     nav(who, "#nav-contacts")
     who.wait_for_selector(".who-big")

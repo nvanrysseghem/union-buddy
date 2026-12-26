@@ -44,12 +44,12 @@ OFFICER = re.compile(
 DIVISION = re.compile(r"Committeeman,? Division (\d+) \(Depts? ([^)]*)\)")
 
 
-# "Steward, 2nd shift (Dept 9170 Chassis)". A steward answers for a shift, so
-# with none in the file the page does not ask for one.
-STEWARD = re.compile(r"Steward, (1st|2nd|3rd) shift \(Depts? ([^)]*)\)")
+# A steward answers for a shift, so with none in the file the page does not
+# ask for one.
 NO_STEWARDS = ("Each shift has its own stewards, and they come first. We don't "
                "have their names yet. Your committeeman or the hall can tell "
                "you who yours is.")
+UNITS = "Caravan Facilities and MacLellan"
 SHIFTS = {"1st": r"1st|first|days?", "2nd": r"2nd|second|afternoons?",
           "3rd": r"3rd|third|midnights?|nights?"}
 
@@ -71,9 +71,18 @@ def load(path=None):
 def person(p):
     role = re.sub(r"^UAW ", "", p["role"])
     role = DIVISION.sub(r"Division \1 committeeman", role)
-    role = STEWARD.sub(r"\1 shift steward", role)
     return {"name": p["name"], "role": role,
             "phones": p.get("phones") or [], "ext": p.get("ext") or ""}
+
+
+def steward(p, names):
+    """One of roster["stewards"]: a department's, or a contractor unit's."""
+    teams = f"teams {p['teams']}" if p.get("teams") else ""
+    return {**person({**p, "role": f"{p['unit']} steward, {p['shift']} shift"
+                      if p.get("unit") else f"{p['shift']} shift chief steward"}),
+            "shift": p["shift"], "teams": teams, "area": p.get("area") or "",
+            "departments": [{"number": d, "name": names.get(d, "")}
+                            for d in p.get("departments") or []]}
 
 
 def page(roster):
@@ -90,10 +99,6 @@ def page(roster):
             out["divisions"].append({"division": int(division[1]), **who,
                                      "departments":
                                      departments(division[2])})
-        elif STEWARD.search(role):
-            shift, depts = STEWARD.search(role).groups()
-            out["stewards"].append({"shift": shift, **who,
-                                    "departments": departments(depts)})
         elif p.get("phones") == [roster["hall"]]:
             continue            # the hall itself, which has its own place
         elif OFFICER.search(role):
@@ -103,12 +108,23 @@ def page(roster):
                         if re.search(roles, role)), None)
             (groups[key] if key else other).append(who)
     out["divisions"].sort(key=lambda d: d["division"])
-    if not out["stewards"]:
+    names = {d["number"]: d["name"] for x in out["divisions"]
+             for d in x["departments"]}
+    listed = roster.get("stewards") or {"people": []}
+    everyone = [steward(p, names) for p in listed["people"]]
+    out["stewards"] = [s for s in everyone if s["departments"]]
+    units = [s for s in everyone if not s["departments"]]
+    if out["stewards"]:
+        out["stewards_as_of"] = listed["as_of"]
+    else:
         out["no_stewards"] = NO_STEWARDS
     for key, title, hint, *_ in GROUPS:
         if groups[key]:
             out["groups"].append({"key": key, "title": title, "hint": hint,
                                   "people": groups[key]})
+    if units:
+        out["groups"].append({"key": "units", "title": UNITS, "hint":
+                              "Stewards for those units", "people": units})
     if other:
         out["groups"].append({"key": "other", "title": "Other reps",
                               "hint": "", "people": other})
@@ -156,6 +172,30 @@ def link(number):
     return f"[{number}](tel:+1{re.sub(r'[^0-9]', '', number)})"
 
 
+def day(iso):
+    d = date.fromisoformat(iso)
+    return f"{d:%B} {d.day}, {d.year}"
+
+
+def covers(p):
+    """"9170 Chassis 1, teams 1-9", or "3320, 3330, 3331"."""
+    depts = ", ".join(
+        f"{d['number']} {'' if p.get('area') else d['name']}".strip()
+        for d in p["departments"])
+    return ", ".join(x for x in (f"{depts} {p.get('area') or ''}".strip(),
+                                 p.get("teams")) if x)
+
+
+def in_teams(number, teams):
+    return any(int(a) <= number <= int(b or a) for a, b in
+               re.findall(r"(\d+)(?:-(\d+))?", teams))
+
+
+def hall(roster):
+    return {"name": "Local 1700 hall", "role": "switchboard",
+            "phones": [roster["hall"]]}
+
+
 def line(who):
     where = " or ".join(link(n) for n in who["phones"])
     return f"- **{who['name']}**, {who['role']}: " + (
@@ -169,7 +209,7 @@ def answer(question, roster):
     if CALL_OFF.search(question):
         return f"{call_off(roster)}\n\n{NOT_A_REP}"
     data = page(roster)
-    asking, note = CALL.search(question), ""
+    asking, note, checked = CALL.search(question), "", ""
     named = [p for p in roster["people"] if p["name"] != "Local 1700 Hall"
              and any(re.search(rf"\b{re.escape(n)}\b", question, re.I)
                      for n in [p["name"], *(p.get("aliases") or [])]
@@ -187,17 +227,33 @@ def answer(question, roster):
                 for x in d["departments"])]
 
         def where(group):
-            return [{**d, "role": f"{d['role']} (" + ", ".join(
-                f"{x['number']} {x['name']}".strip()
-                for x in d["departments"]) + ")"} for d in group]
+            return [{**d, "role": f"{d['role']} ({covers(d)})"} for d in group]
         people, title = where(mine(data["divisions"])), ""
-        if re.search(r"\bstewards?\b", question, re.I):
+        if re.search(r"\b(?:caravan|mac ?lellan)\b", question, re.I):
+            people = next((g["people"] for g in data["groups"]
+                           if g["key"] == "units"), None)
+            if not people:
+                return None
+            title = UNITS
+        elif re.search(r"\bstewards?\b", question, re.I):
             shift = next((s for s, said in SHIFTS.items() if re.search(
                 rf"\b(?:{said})\b", question, re.I)), None)
+            team = re.search(r"\bteam (\d+)\b", question, re.I)
             stewards = [s for s in mine(data["stewards"])
-                        if shift in (None, s["shift"])]
+                        if shift in (None, s["shift"])
+                        and not (team and s["teams"] and not
+                                 in_teams(int(team[1]), s["teams"]))]
+            named_area = [s for s in stewards if s["area"]
+                          and s["area"].lower() in question.lower()]
+            stewards = named_area or stewards
             if stewards:
                 people = where(stewards) + people
+            elif mine(data["stewards"]):
+                note = (f"The Local's page doesn't list a {shift or ''} shift "
+                        "steward for that. ").replace("  ", " ") + (
+                    "Your committeeman" if people else "The hall"
+                    ) + " can tell you who it is."
+                people = people or [hall(roster)]
             elif data["stewards"]:
                 title = "Your steward depends on your department and shift"
                 note = ("Open **Who do I call?** in the menu and pick both. "
@@ -206,6 +262,8 @@ def answer(question, roster):
                 note = NO_STEWARDS
         elif not people:
             title = "Your committeeman depends on your department"
+        checked = data.get("stewards_as_of") if any(
+            "steward" in p["role"] for p in people or []) else ""
         people = people or where(data["divisions"])
     else:
         key = next((k for k, *_, said in GROUPS
@@ -216,19 +274,18 @@ def answer(question, roster):
             if key == "attendance":
                 note = f"{call_off(roster)} {NOT_A_REP}"
         elif asking and HALL.search(question):
-            title, people = "", [{"name": "Local 1700 hall",
-                                  "role": "switchboard",
-                                  "phones": [roster["hall"]]}]
+            title, people = "", [hall(roster)]
         else:
             return None
-    when = date.fromisoformat(roster["as_of"])
     return "\n\n".join(x for x in (
         f"**{title}**" if title else "", note,
         "\n".join(line(p) for p in people),
         f"Union hall: {link(roster['hall'])}" if people[0]["phones"]
         != [roster["hall"]] else "",
-        f"From Local 1700's own list, checked {when:%B} {when.day}, "
-        f"{when.year}. Reps change, so if a number is wrong, call the hall.",
+        (f"Stewards are from Local 1700's page, last updated {day(checked)}."
+         if checked else
+         f"From Local 1700's own list, checked {day(roster['as_of'])}.")
+        + " Reps change, so if a number is wrong, call the hall.",
     ) if x)
 
 

@@ -40,12 +40,18 @@ ROSTER = {
         who("Bo Board", "Division 1 Board Member")]}
 
 
-STEWARDS = [
-    who("Stu First", "Steward, 1st shift (Dept 9150 Trim)", "555-010-0011"),
-    who("Una Second", "Steward, 2nd shift (Depts 9150 Trim, 9999)",
-        "555-010-0012"),
-    who("Vic Second", "Steward, 2nd shift (Dept 9150 Trim)")]
-WITH = {**ROSTER, "people": ROSTER["people"] + STEWARDS}
+def st(name, shift, phone, *depts, **more):
+    return {"name": name, "shift": shift, "departments": list(depts),
+            "phones": [phone] if phone else None, **more}
+
+
+WITH = {**ROSTER, "stewards": {"as_of": "2026-03-31", "people": [
+    st("Stu First", "1st", "555-010-0011", "9150"),
+    st("Una Second", "2nd", "555-010-0012", "9150", "9999"),
+    st("Cal Lower", "2nd", "555-010-0013", "9170", area="Chassis 1",
+       teams="1-9, 15-19, 40"),
+    st("Cam Upper", "2nd", "", "9170", area="Chassis 2", teams="30-32, 35"),
+    st("Uri Unit", "1st", "555-010-0014", unit="Caravan Facilities")]}}
 
 
 def names(text):
@@ -98,8 +104,8 @@ def test_the_menu_and_the_file_agree():
 def test_everybody_in_the_real_list_is_on_the_page_once():
     page = contacts.page(REAL)
     shown = [p["name"] for p in page["divisions"] + page["officers"]
-             + page["stewards"]
-             + [x for g in page["groups"] for x in g["people"]]]
+             + [x for g in page["groups"] if g["key"] != "units"
+                for x in g["people"]]]
     everybody = [p["name"] for p in REAL["people"]
                  if p["name"] != "Local 1700 Hall"]
     assert sorted(shown) == sorted(everybody)
@@ -216,27 +222,82 @@ def test_the_attendance_rep_comes_with_the_line():
 def test_stewards_are_sorted_by_shift_and_department():
     page = contacts.page(WITH)
     assert [(s["shift"], s["name"], [d["number"] for d in s["departments"]])
-            for s in page["stewards"]] == [
-        ("1st", "Stu First", ["9150"]), ("2nd", "Una Second", ["9150", "9999"]),
-        ("2nd", "Vic Second", ["9150"])]
-    assert page["stewards"][0]["role"] == "1st shift steward"
-    assert "no_stewards" not in page
+            for s in page["stewards"]][:2] == [
+        ("1st", "Stu First", ["9150"]), ("2nd", "Una Second", ["9150", "9999"])]
+    assert page["stewards"][0]["role"] == "1st shift chief steward"
+    # Named as the committeeman's entry names it.
+    assert page["stewards"][0]["departments"][0]["name"] == "Trim"
+    assert page["stewards_as_of"] == "2026-03-31" and "no_stewards" not in page
+    units = page["groups"][-2]
+    assert units["key"] == "units" and units["people"][0]["name"] == "Uri Unit"
     assert "Each shift has its own" in contacts.page(ROSTER)["no_stewards"]
 
 
 @pytest.mark.parametrize("asked,people", [
-    ("who is my steward in trim on 2nd shift", ["Una Second", "Vic Second",
-                                                "Dee Two"]),
+    ("who is my steward in trim on 2nd shift", ["Una Second", "Dee Two"]),
     ("who's the first shift steward for 9150", ["Stu First", "Dee Two"]),
     ("whos our steward on days in trim", ["Stu First", "Dee Two"]),
-    ("who is my steward in trim", ["Stu First", "Una Second", "Vic Second",
-                                   "Dee Two"]),
-    # Nobody listed there: who can say, and not somebody else's steward.
-    ("who is my steward in 9170 on 3rd shift", ["Cy Three"]),
+    ("who is my steward in trim", ["Stu First", "Una Second", "Dee Two"]),
+    ("who is my chassis steward on 2nd", ["Cal Lower", "Cam Upper",
+                                          "Cy Three"]),
+    ("who is my steward on 2nd shift, chassis team 17", ["Cal Lower",
+                                                         "Cy Three"]),
+    ("who is the chassis 2 steward on second shift", ["Cam Upper",
+                                                      "Cy Three"]),
+    ("who is the caravan steward", ["Uri Unit"]),
     ("who is my steward", ["Al One", "Dee Two", "Cy Three"]),
     ("who is my committeeman in trim", ["Dee Two"])])
 def test_asking_for_a_steward(asked, people):
     assert names(contacts.answer(asked, WITH)) == people
+
+
+def test_a_shift_nobody_is_listed_for_is_not_given_somebody_else():
+    said = contacts.answer("who is my steward in trim on 3rd shift", WITH)
+    assert "doesn't list a 3rd shift steward" in said
+    assert "Your committeeman can tell you" in said
+    assert names(said) == ["Dee Two"]
+    # And with no committeeman for it either, the hall.
+    said = contacts.answer("who is my steward in 9999 on nights", WITH)
+    assert "The hall can tell you" in said and "555-010-0000" in said
+    assert "Second" not in said
+
+
+def test_a_steward_comes_with_the_date_of_the_steward_page():
+    said = contacts.answer("who is my steward in trim", WITH)
+    assert "last updated March 31, 2026" in said
+    said = contacts.answer("who is my committeeman in trim", WITH)
+    assert "checked December 9, 2026" in said
+
+
+@pytest.mark.parametrize("team,yes", [(1, 1), (9, 1), (10, 0), (17, 1),
+                                      (40, 1), (4, 1), (41, 0), (30, 0)])
+def test_team_numbers(team, yes):
+    assert contacts.in_teams(team, "teams 1-9, 15-19, 40") == bool(yes)
+
+
+def test_the_real_stewards():
+    """By shape. The names were checked against the Local's page on loading."""
+    listed = REAL["stewards"]
+    page = contacts.page(REAL)
+    units = [p for g in page["groups"] if g["key"] == "units"
+             for p in g["people"]]
+    assert len(page["stewards"]) + len(units) == len(listed["people"]) == 29
+    assert "@" not in json.dumps(listed)
+    for s in listed["people"]:
+        assert s["shift"] in ("1st", "2nd", "3rd")
+        assert re.fullmatch(r"\d{3}-\d{3}-\d{4}", s["phones"][0]), s["name"]
+    # Every production department has somebody on every shift, and a second
+    # only where the teams say which. Trades have nobody listed on 3rd.
+    for dept in {d for s in listed["people"] for d in s.get("departments", [])}:
+        for shift in ("1st", "2nd", "3rd"):
+            who_ = [s for s in listed["people"] if s["shift"] == shift
+                    and dept in s.get("departments", [])]
+            trades = dept in ("3450", "3460", "3461", "3472")
+            want = ({"1st": 1, "2nd": 2, "3rd": 0}[shift] if trades
+                    else 2 if dept == "9170" else 1)
+            assert len(who_) == want, (dept, shift)
+            if dept == "9170":
+                assert len({s["teams"] for s in who_}) == 2
 
 
 def test_with_no_stewards_on_file_it_says_so():

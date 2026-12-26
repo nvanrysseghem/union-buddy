@@ -2087,6 +2087,8 @@ summary.source:focus-visible {
 .who { padding: 11px 0 13px; border-top: 1px solid var(--page-edge); }
 .who b, .who > span { display: block; }
 .who > span, .who small { font-size: .87rem; color: var(--ink-soft); }
+.who .who-teams { margin-top: 2px; font-size: .95rem; color: var(--ink); }
+.who .who-teams b { display: inline; }
 .who-calls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 9px; }
 .shifts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 14px; padding: 0; border: 0; }
 .shifts legend { margin-bottom: 6px; padding: 0; font-size: .9rem; color: var(--ink-soft); }
