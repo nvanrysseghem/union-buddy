@@ -72,7 +72,8 @@ If any of this changes, or what is logged or kept does, change the Privacy page 
 ("who's my committeeman in Trim?"). Nothing shows while the file says `"public": false`.
 To turn it off, set that to `false` and put `hidden` on the `nav-contacts` entry in
 `index.html`; a test fails if only one is done. After an election or a new appointment,
-change the person and `as_of`. `call_off` is the number for calling off work.
+change the person and `as_of`. `reps_as_of` is the Appointed Reps page's own "last
+updated" date. `call_off` is the number for calling off work.
 
 Stewards are under `stewards` in the same file, from the Local's Chief Stewards page, with
 that page's own "last updated" date as `as_of`. Give each a `shift` and `departments`, plus

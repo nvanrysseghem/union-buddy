@@ -120,6 +120,8 @@ def test_a_dark_theme_for_websites_does_not_black_out_a_box(who):
 def test_a_problem_opens_to_the_people_for_it(who):
     who.click("summary >> text=Benefits")
     assert who.is_visible("text=Bea Benefit")
+    assert who.is_visible("text=Office hours 4:00 am to 5:00 pm")
+    assert "last updated August 26, 2025" in who.inner_text("#contacts-body")
     who.click("summary >> text=Personal or family trouble")
     # Before the reps, who may not pick up at 3 a.m.
     text = who.inner_text("details:has(a[href='tel:988'])")

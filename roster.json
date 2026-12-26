@@ -50,13 +50,20 @@
     "not answer 'who do I call' and the page is not in the menu. Set it to",
     "true only once the Local has said yes, or its rep pages are seen to",
     "open without signing in. Then take 'hidden' off the nav-contacts entry",
-    "in index.html; a test fails if the two disagree."
+    "in index.html; a test fails if the two disagree. Turned on 25 December",
+    "2026: Nicholas saved the Chief Stewards and Appointed Reps pages without",
+    "signing in, so the Local already shows both to anybody.",
+    "",
+    "reps_as_of is the Appointed Reps page's own 'last updated' date. All 20",
+    "were checked against it on 25 December. as_of is when a person last read",
+    "the board page, for the officers and committeemen."
   ],
   "public": true,
   "source": "uaw1700.com, Appointed Reps and Executive Board Members",
   "as_of": "2026-12-09",
   "hall": "313-893-0300",
   "call_off": "800-810-2271",
+  "reps_as_of": "2025-08-26",
   "stewards": {
     "_comment": [
       "Chief Stewards page of uaw1700.com, saved by Nicholas on 25 December",
@@ -344,6 +351,7 @@
     },
     {
       "name": "Timothy Davenport",
+      "hours": "4:00 am to 5:00 pm",
       "role": "UAW Benefit Representative",
       "phones": [
         "586-978-6615"
@@ -361,6 +369,7 @@
     },
     {
       "name": "Damon Sanders",
+      "hours": "4:00 am to 5:00 pm",
       "role": "UAW Benefit Representative",
       "phones": [
         "586-978-6245"

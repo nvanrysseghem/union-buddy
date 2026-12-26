@@ -72,7 +72,8 @@ def person(p):
     role = re.sub(r"^UAW ", "", p["role"])
     role = DIVISION.sub(r"Division \1 committeeman", role)
     return {"name": p["name"], "role": role,
-            "phones": p.get("phones") or [], "ext": p.get("ext") or ""}
+            "phones": p.get("phones") or [], "ext": p.get("ext") or "",
+            "hours": p.get("hours") or ""}
 
 
 def steward(p, names):
@@ -87,7 +88,8 @@ def steward(p, names):
 
 def page(roster):
     """Everybody once, sorted by what a member would come looking for."""
-    out = {"as_of": roster["as_of"], "hall": roster["hall"],
+    out = {"as_of": roster["as_of"], "reps_as_of": roster["reps_as_of"],
+           "hall": roster["hall"],
            "call_off": roster["call_off"], "not_a_rep": NOT_A_REP,
            "divisions": [], "stewards": [], "groups": [], "officers": []}
     groups = {key: [] for key, *_ in GROUPS}
@@ -114,9 +116,9 @@ def page(roster):
     everyone = [steward(p, names) for p in listed["people"]]
     out["stewards"] = [s for s in everyone if s["departments"]]
     units = [s for s in everyone if not s["departments"]]
-    if out["stewards"]:
+    if everyone:
         out["stewards_as_of"] = listed["as_of"]
-    else:
+    if not out["stewards"]:
         out["no_stewards"] = NO_STEWARDS
     for key, title, hint, *_ in GROUPS:
         if groups[key]:
@@ -199,7 +201,25 @@ def hall(roster):
 def line(who):
     where = " or ".join(link(n) for n in who["phones"])
     return f"- **{who['name']}**, {who['role']}: " + (
-        where or "no number listed, ask through the hall")
+        where or "no number listed, ask through the hall") + (
+        f". Office hours {who['hours']}" if who.get("hours") else "")
+
+
+def source(people, data):
+    """Which of the Local's pages these came from, and how old it is."""
+    names = {p["name"] for p in people}
+
+    def among(group):
+        return names & {p["name"] for p in group}
+    units, reps = ([p for g in data["groups"] if (g["key"] == "units") is unit
+                    for p in g["people"]] for unit in (True, False))
+    if among(data["stewards"] + units):
+        return ("Stewards are from Local 1700's page, last updated "
+                f"{day(data['stewards_as_of'])}.")
+    if among(reps):
+        return ("From Local 1700's page of reps, last updated "
+                f"{day(data['reps_as_of'])}.")
+    return f"From Local 1700's own list, checked {day(data['as_of'])}."
 
 
 def answer(question, roster):
@@ -209,7 +229,7 @@ def answer(question, roster):
     if CALL_OFF.search(question):
         return f"{call_off(roster)}\n\n{NOT_A_REP}"
     data = page(roster)
-    asking, note, checked = CALL.search(question), "", ""
+    asking, note = CALL.search(question), ""
     named = [p for p in roster["people"] if p["name"] != "Local 1700 Hall"
              and any(re.search(rf"\b{re.escape(n)}\b", question, re.I)
                      for n in [p["name"], *(p.get("aliases") or [])]
@@ -262,8 +282,6 @@ def answer(question, roster):
                 note = NO_STEWARDS
         elif not people:
             title = "Your committeeman depends on your department"
-        checked = data.get("stewards_as_of") if any(
-            "steward" in p["role"] for p in people or []) else ""
         people = people or where(data["divisions"])
     else:
         key = next((k for k, *_, said in GROUPS
@@ -282,10 +300,7 @@ def answer(question, roster):
         "\n".join(line(p) for p in people),
         f"Union hall: {link(roster['hall'])}" if people[0]["phones"]
         != [roster["hall"]] else "",
-        (f"Stewards are from Local 1700's page, last updated {day(checked)}."
-         if checked else
-         f"From Local 1700's own list, checked {day(roster['as_of'])}.")
-        + " Reps change, so if a number is wrong, call the hall.",
+        source(people, data) + " Reps change, so if a number is wrong, call the hall.",
     ) if x)
 
 

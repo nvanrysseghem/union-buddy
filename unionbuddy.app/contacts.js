@@ -42,6 +42,7 @@ function person(who, big) {
       ` ${who.teams.replace(/-/g, '\u2011')}`) : '');   // ranges stay whole
   const numbers = [...who.phones, who.ext].filter(Boolean);
   const calls = el('div', 'who-calls', ...numbers.map(n => call(n, big)));
+  if (who.hours) row.append(el('span', '', `Office hours ${who.hours}`));
   row.append(numbers.length ? calls
     : el('small', '', 'No number listed. Ask through the hall.'));
   return row;
@@ -146,11 +147,13 @@ function draw(page) {
           el('div', 'who-calls', call(page.call_off, true))));
       }
       return box;
-    }));
+    }),
+    el('p', 'off-note', 'Reps are from the Local\u2019s page, last updated '
+      + `${longDate(page.reps_as_of)}.`));
   const hall = el('section', 'off-card', el('h3', '', 'Not sure? Call the hall'),
     call(page.hall, true), fold('Officers and board', '', page.officers));
   BODY.replaceChildren(mine(page), about, hall,
-    el('p', 'shelf-note', `From Local 1700\u2019s own list, checked ${longDate(page.as_of)}. `
+    el('p', 'shelf-note', `Officers and committeemen checked ${longDate(page.as_of)}. `
       + 'Reps change, so if a number is wrong, call the hall.'));
 }
 

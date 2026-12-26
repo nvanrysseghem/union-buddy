@@ -19,7 +19,7 @@ def who(name, role, *phones, **more):
 
 ROSTER = {
     "public": True, "as_of": "2026-12-09", "hall": "555-010-0000",
-    "call_off": "555-010-0099", "people": [
+    "reps_as_of": "2025-08-26", "call_off": "555-010-0099", "people": [
         who("Local 1700 Hall", "Union hall switchboard", "555-010-0000",
             aliases=["the hall", "the local"]),
         who("Pat President", "President", "555-010-0001",
@@ -30,7 +30,8 @@ ROSTER = {
             "555-010-0003", aliases=["Big Al", "Al Won"]),
         who("Cy Three", "Shop Chairperson, Committeeman Division 3 "
             "(Dept 9170 Chassis)", "555-010-0004"),
-        who("Bea Benefit", "UAW Benefit Representative", "555-010-0005"),
+        who("Bea Benefit", "UAW Benefit Representative", "555-010-0005",
+            hours="4:00 am to 5:00 pm"),
         who("Eve Listen", "UAW EAP Representative", "555-010-0006",
             "555-010-0007"),
         who("Ann Tend", "UAW Attendance Representative", "555-010-0010"),
@@ -123,6 +124,17 @@ def test_no_email_address_is_in_the_file():
     assert "@" not in json.dumps(REAL["people"])
 
 
+def test_each_answer_has_the_age_of_the_page_it_came_from():
+    for asked, dated in (("who is my committeeman", "December 9, 2026"),
+                         ("who do I call about benefits", "August 26, 2025"),
+                         ("who is my steward in trim", "March 31, 2026"),
+                         ("who is the caravan steward", "March 31, 2026")):
+        said = contacts.answer(asked, WITH)
+        assert re.findall(r"[A-Z][a-z]+ \d+, 20\d\d", said) == [dated], asked
+    said = contacts.answer("who do I call about benefits", ROSTER)
+    assert "Office hours 4:00 am to 5:00 pm" in said
+
+
 def test_the_call_off_line():
     """From Nicholas, 25 December 2026. Locals 1166 and 1264 list the same."""
     assert REAL["call_off"] == "800-810-2271"
@@ -175,7 +187,7 @@ def test_the_answer_can_be_dialled_and_says_where_it_is_from():
     assert ("[555-010-0006](tel:+15550100006) or "
             "[555-010-0007](tel:+15550100007)") in said
     assert "Union hall: [555-010-0000]" in said
-    assert "Local 1700's own list, checked December 9, 2026" in said
+    assert "page of reps, last updated August 26, 2025" in said
     said = contacts.answer("who do i call about supplemental stuff", ROSTER)
     assert "no number listed, ask through the hall" in said
     said = contacts.answer("phone number for the hall", ROSTER)
