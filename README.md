@@ -30,6 +30,17 @@ Other modes: `./check tests`, `./check context "question"`, `./check section 79`
 `./check probe`, `./check --answers`. Each kind keeps its last run, as in
 `~/.check-phrasing.log`, and `~/.check.log` is the latest of any kind.
 
+## Every week (Cloud Shell)
+
+```
+cd ~/union-buddy && ./weekly
+```
+
+Gets the latest code and podcast drafts, shows members' reports and the week's numbers, and
+ends with what is left to do. It publishes and deploys nothing. In the first week of a month
+the list includes the monthly checks: `./check`, `./check phrasing`, the Pi's log, and
+whether the Local has updated its steward and rep pages.
+
 ## What members say about the answers (Cloud Shell)
 
 ```

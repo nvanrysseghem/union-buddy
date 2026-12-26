@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# The once-a-week look, in one command. In Cloud Shell:
+#
+#   cd ~/union-buddy && ./weekly
+#
+# Gets the latest code, brings in podcast drafts, and shows what is waiting,
+# what members reported and how much the site was used. It publishes nothing
+# and deploys nothing; it ends with a list of what is left for you to do.
+# In the first week of a month that list includes the monthly checks.
+#
+# Not one part stops the next: a pull that fails is no reason to miss a
+# member's report.
+set -uo pipefail
+cd "$(dirname "$0")"
+
+todo=()
+part() { printf '\n========== %s\n\n' "$1"; }
+
+# All in a function, so bash has read the whole file before the pull can
+# replace it underneath.
+main() {
+  part "1 of 4   Latest code"
+  before=$(git rev-parse HEAD)
+  if git pull --ff-only --quiet; then
+    if [ "$before" = "$(git rev-parse HEAD)" ]; then
+      echo "Nothing new."
+    else
+      git log --format='  %s' "$before..HEAD"
+      todo+=("New code came in. Put it live:  ./deploy")
+    fi
+  else
+    todo+=("The code did not update. Send Claude what part 1 says.")
+  fi
+
+  part "2 of 4   Podcast episodes"
+  if ! python3 draft_episode.py fetch; then
+    todo+=("Podcast drafts could not be read. Send Claude what part 2 says.")
+  fi
+  waiting=$(python3 draft_episode.py approve 2>&1)
+  if ! grep -q "Nothing is waiting" <<<"$waiting"; then
+    printf '%s\n' "$waiting"
+    todo+=("Review the episode(s) in part 2:  python3 draft_episode.py approve <id>")
+  fi
+
+  part "3 of 4   What members said"
+  if reports=$(./check feedback); then
+    printf '%s\n' "$reports"
+    grep -q "^  0 to look at" <<<"$reports" ||
+      todo+=("Send Claude a screenshot of the reports in part 3.")
+  else
+    printf '%s\n' "$reports"
+    todo+=("Reports could not be read. Send Claude what part 3 says.")
+  fi
+
+  part "4 of 4   The last 7 days"
+  ./check usage 7 | grep -v "full run:\|full output in" ||
+    todo+=("Usage could not be read. Send Claude what part 4 says.")
+
+  if [ "$(date +%-d)" -le 7 ]; then
+    todo+=("Monthly:  ./check            (want 36 of 36)")
+    todo+=("Monthly:  ./check phrasing   (want 29 or 30 of 30)")
+    todo+=("Monthly:  see that the Pi's drafter says \"waking\" in the last 6 hours")
+    todo+=("Monthly:  see if the Local's steward and rep pages have changed")
+  fi
+
+  part "Left for you to do"
+  if [ ${#todo[@]} -eq 0 ]; then
+    echo "  Nothing. See you next week."
+  else
+    printf '  - %s\n' "${todo[@]}"
+  fi
+  echo
+}
+main "$@"
+exit
